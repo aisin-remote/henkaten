@@ -17,7 +17,6 @@ use App\Models\Henkaten;
 use App\Models\MhActive;
 use App\Models\Position;
 use App\Models\PicActive;
-use App\Models\Attendance;
 use App\Models\HenkatenMan;
 use Illuminate\Support\Str;
 use App\Models\Troubleshoot;
