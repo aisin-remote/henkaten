@@ -376,9 +376,9 @@
         </div>
 
         <div class="modal fade" id="editLineModal{{ $line->id }}" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-                <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
-                    <div class="modal-header border-0 bg-white">
+            <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1200px;">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; height: 90vh;">
+                    <div class="modal-header border-0 bg-white" style="flex: 0 0 auto;">
                         <div>
                             <h4 class="modal-title mb-1 fw-bold">Edit Line</h4>
                             <div style="font-size: 14px; opacity: 0.75;">
@@ -388,11 +388,14 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
 
-                    <form action="{{ route('lines.update', $line->id) }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('lines.update', $line->id) }}" method="POST" enctype="multipart/form-data"
+                        style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
                         @csrf
                         @method('PUT')
 
-                        <div class="modal-body" style="background-color: #f8f9fa; padding: 24px;">
+                        <div class="modal-body"
+                            style="background-color: #f8f9fa; padding: 24px; overflow-y: auto; flex: 1 1 auto; min-height: 0;">
+
                             <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
                                 <div class="card-body">
                                     <h5 class="fw-bold mb-3">Line Information</h5>
@@ -492,7 +495,7 @@
                             </div>
                         </div>
 
-                        <div class="modal-footer border-0 bg-white px-4 py-3">
+                        <div class="modal-footer border-0 bg-white px-4 py-3" style="flex: 0 0 auto;">
                             <button type="button" class="btn btn-light border px-4"
                                 data-bs-dismiss="modal">Close</button>
                             <button type="submit" class="btn btn-primary px-4">Update</button>
