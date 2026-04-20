@@ -221,7 +221,7 @@
                                         <h5 class="fw-bold mb-3">Photo</h5>
                                         <div class="text-center">
                                             @if ($line->photo)
-                                                <img src="{{ asset('storage/' . $line->photo) }}"
+                                                <img src="{{ asset('assets/images/' . $line->photo) }}"
                                                     alt="{{ $line->name }}" class="img-fluid rounded"
                                                     style="max-height: 260px; width: 100%; object-fit: cover; border: 1px solid #e9ecef;">
                                             @else
@@ -423,7 +423,7 @@
 
                             <div class="mb-3">
                                 @if ($line->photo)
-                                    <img src="{{ asset('storage/' . $line->photo) }}" alt="{{ $line->name }}"
+                                    <img src="{{ asset('assets/images/' . $line->photo) }}" alt="{{ $line->name }}"
                                         class="img-fluid rounded border" style="max-height: 150px;">
                                 @endif
                             </div>
