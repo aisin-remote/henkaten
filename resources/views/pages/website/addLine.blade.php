@@ -431,8 +431,8 @@
                                     @if ($line->photo)
                                         <div class="mt-2">
                                             <label class="mb-2 d-block">Current Photo</label>
-                                            <img src="{{ asset('storage/' . $line->photo) }}" alt="{{ $line->name }}"
-                                                class="img-fluid rounded border"
+                                            <img src="{{ asset('assets/images/' . $line->photo) }}"
+                                                alt="{{ $line->name }}" class="img-fluid rounded border"
                                                 style="max-height: 180px; object-fit: cover;">
                                         </div>
                                     @endif
