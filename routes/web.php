@@ -171,6 +171,8 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('lines')->name('lines.')->group(function () {
         Route::get('/{originId?}', [LineController::class, 'index'])->name('index');
         Route::post('/store', [LineController::class, 'store'])->name('store');
+        Route::put('/update/{id}', [LineController::class, 'update'])->name('update');
+        Route::delete('/delete/{id}', [LineController::class, 'destroy'])->name('destroy');
     });
 
     // logout

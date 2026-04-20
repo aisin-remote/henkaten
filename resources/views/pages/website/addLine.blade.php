@@ -30,7 +30,7 @@
         @endif
 
         @php
-            $oldPositions = old('positions', [['pos' => '', 'size' => '', 'top' => '', 'left' => '']]);
+            $oldPositions = old('positions', [['pos' => '1', 'size' => '', 'top' => '', 'left' => '']]);
         @endphp
 
         <div class="card shadow" id="addLineCard" style="{{ $errors->any() ? '' : 'display: none' }}">
@@ -161,6 +161,7 @@
                             <th>Line Group</th>
                             <th>Line Name</th>
                             <th class="text-center">Detail</th>
+                            <th class="text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -175,6 +176,21 @@
                                         <i class="ti ti-eye"></i> Detail
                                     </button>
                                 </td>
+                                <td class="text-center">
+                                    <button class="btn btn-warning btn-sm" data-bs-toggle="modal"
+                                        data-bs-target="#editLineModal{{ $line->id }}">
+                                        <i class="ti ti-edit"></i> Edit
+                                    </button>
+
+                                    <form action="{{ route('lines.destroy', $line->id) }}" method="POST"
+                                        class="d-inline" onsubmit="return confirm('Yakin ingin menghapus line ini?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-danger btn-sm">
+                                            <i class="ti ti-trash"></i> Delete
+                                        </button>
+                                    </form>
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -183,13 +199,10 @@
         </div>
     </div>
 
-    {{-- Modal detail diletakkan di luar table agar tidak merusak layout --}}
     @foreach ($lines as $line)
         <div class="modal fade" id="lineDetailModal{{ $line->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
-
-                    {{-- Header --}}
                     <div class="modal-header border-0">
                         <div>
                             <h4 class="modal-title mb-1 fw-bold">Detail Line</h4>
@@ -197,22 +210,18 @@
                                 {{ $line->origin->name ?? '-' }} • {{ $line->name }}
                             </div>
                         </div>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
-                            aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
 
                     <div class="modal-body" style="background-color: #f8f9fa; padding: 24px;">
                         <div class="row g-4">
-
-                            {{-- Left side: Photo --}}
                             <div class="col-lg-4">
                                 <div class="card border-0 shadow-sm h-100" style="border-radius: 16px;">
                                     <div class="card-body">
                                         <h5 class="fw-bold mb-3">Photo</h5>
-
                                         <div class="text-center">
                                             @if ($line->photo)
-                                                <img src="{{ asset('assets/images/' . $line->photo) }}"
+                                                <img src="{{ asset('storage/' . $line->photo) }}"
                                                     alt="{{ $line->name }}" class="img-fluid rounded"
                                                     style="max-height: 260px; width: 100%; object-fit: cover; border: 1px solid #e9ecef;">
                                             @else
@@ -226,7 +235,6 @@
                                 </div>
                             </div>
 
-                            {{-- Right side: Summary --}}
                             <div class="col-lg-8">
                                 <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
                                     <div class="card-body">
@@ -256,7 +264,7 @@
 
                                             <div class="col-md-6">
                                                 <div class="p-3 rounded" style="background-color: #f8f9fa;">
-                                                    <div class="text-muted small mb-2">Total Pos</div>
+                                                    <div class="text-muted small mb-2">Total Position</div>
                                                     <div class="fw-semibold">{{ $line->position->count() }}</div>
                                                 </div>
                                             </div>
@@ -272,11 +280,7 @@
                                             <div class="col-md-3 col-6">
                                                 <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
                                                     <div class="small text-muted mb-2">Man</div>
-                                                    <span
-                                                        class="badge rounded-pill px-3 py-2 
-                                                    @if ($line->status_man == 'running') bg-success
-                                                    @elseif($line->status_man == 'henkaten') bg-warning text-dark
-                                                    @else bg-danger @endif">
+                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
                                                         {{ ucfirst($line->status_man) }}
                                                     </span>
                                                 </div>
@@ -285,11 +289,7 @@
                                             <div class="col-md-3 col-6">
                                                 <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
                                                     <div class="small text-muted mb-2">Method</div>
-                                                    <span
-                                                        class="badge rounded-pill px-3 py-2 
-                                                    @if ($line->status_method == 'running') bg-success
-                                                    @elseif($line->status_method == 'henkaten') bg-warning text-dark
-                                                    @else bg-danger @endif">
+                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
                                                         {{ ucfirst($line->status_method) }}
                                                     </span>
                                                 </div>
@@ -298,11 +298,7 @@
                                             <div class="col-md-3 col-6">
                                                 <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
                                                     <div class="small text-muted mb-2">Machine</div>
-                                                    <span
-                                                        class="badge rounded-pill px-3 py-2 
-                                                    @if ($line->status_machine == 'running') bg-success
-                                                    @elseif($line->status_machine == 'henkaten') bg-warning text-dark
-                                                    @else bg-danger @endif">
+                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
                                                         {{ ucfirst($line->status_machine) }}
                                                     </span>
                                                 </div>
@@ -311,11 +307,7 @@
                                             <div class="col-md-3 col-6">
                                                 <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
                                                     <div class="small text-muted mb-2">Material</div>
-                                                    <span
-                                                        class="badge rounded-pill px-3 py-2 
-                                                    @if ($line->status_material == 'running') bg-success
-                                                    @elseif($line->status_material == 'henkaten') bg-warning text-dark
-                                                    @else bg-danger @endif">
+                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
                                                         {{ ucfirst($line->status_material) }}
                                                     </span>
                                                 </div>
@@ -325,14 +317,13 @@
                                 </div>
                             </div>
 
-                            {{-- Position List --}}
                             <div class="col-12">
                                 <div class="card border-0 shadow-sm" style="border-radius: 16px;">
                                     <div class="card-body">
                                         <div class="d-flex justify-content-between align-items-center mb-3">
-                                            <h5 class="fw-bold mb-0">Pos List</h5>
+                                            <h5 class="fw-bold mb-0">Position List</h5>
                                             <span class="badge bg-primary rounded-pill px-3 py-2">
-                                                {{ $line->position->count() }} Pos
+                                                {{ $line->position->count() }} Position
                                             </span>
                                         </div>
 
@@ -341,7 +332,7 @@
                                                 <thead style="background-color: #f8f9fa;">
                                                     <tr>
                                                         <th width="60">No</th>
-                                                        <th>Pos</th>
+                                                        <th>Position</th>
                                                         <th width="120">Size</th>
                                                         <th width="120">Top</th>
                                                         <th width="120">Left</th>
@@ -354,10 +345,8 @@
                                                             <td>
                                                                 <div class="fw-semibold">{{ $position->pos }}</div>
                                                             </td>
-                                                            <td>
-                                                                <span class="badge bg-light text-dark border">
-                                                                    {{ $position->size }}
-                                                                </span>
+                                                            <td><span
+                                                                    class="badge bg-light text-dark border">{{ $position->size }}</span>
                                                             </td>
                                                             <td>{{ $position->top ?? '-' }}</td>
                                                             <td>{{ $position->left ?? '-' }}</td>
@@ -365,7 +354,7 @@
                                                     @empty
                                                         <tr>
                                                             <td colspan="5" class="text-center text-muted py-4">
-                                                                No pos data
+                                                                No position data
                                                             </td>
                                                         </tr>
                                                     @endforelse
@@ -382,6 +371,123 @@
                     <div class="modal-footer border-0 bg-white px-4 pb-4">
                         <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Close</button>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="editLineModal{{ $line->id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
+                    <div class="modal-header border-0">
+                        <div>
+                            <h4 class="modal-title mb-1 fw-bold">Edit Line</h4>
+                            <div style="font-size: 14px; opacity: 0.9;">
+                                {{ $line->origin->name ?? '-' }} • {{ $line->name }}
+                            </div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+
+                    <form action="{{ route('lines.update', $line->id) }}" method="POST" enctype="multipart/form-data">
+                        @csrf
+                        @method('PUT')
+
+                        <div class="modal-body" style="background-color: #f8f9fa; padding: 24px;">
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="mb-1">Line Group</label>
+                                    <select name="origin_id" class="form-control" required>
+                                        <option value="">-- Select Line Group --</option>
+                                        @foreach ($origins as $origin)
+                                            <option value="{{ $origin->id }}"
+                                                {{ $line->origin_id == $origin->id ? 'selected' : '' }}>
+                                                {{ $origin->name }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div class="col-md-4 mb-3">
+                                    <label class="mb-1">Line Name</label>
+                                    <input type="text" class="form-control" name="name"
+                                        value="{{ $line->name }}" required>
+                                </div>
+
+                                <div class="col-md-4 mb-3">
+                                    <label class="mb-1">Photo</label>
+                                    <input type="file" class="form-control" name="photo"
+                                        accept=".jpg,.jpeg,.png,.webp">
+                                    <small class="text-muted">Kosongkan jika tidak ingin ganti photo.</small>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                @if ($line->photo)
+                                    <img src="{{ asset('storage/' . $line->photo) }}" alt="{{ $line->name }}"
+                                        class="img-fluid rounded border" style="max-height: 150px;">
+                                @endif
+                            </div>
+
+                            <hr>
+
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h5 class="mb-0">Position</h5>
+                                <button type="button" class="btn btn-info addEditPosition"
+                                    data-target="#editPositionWrapper{{ $line->id }}">
+                                    <i class="ti ti-plus"></i> Add Position
+                                </button>
+                            </div>
+
+                            <div id="editPositionWrapper{{ $line->id }}" class="edit-position-wrapper">
+                                @foreach ($line->position->sortBy('pos')->values() as $pIndex => $position)
+                                    <div class="position-item border rounded p-3 mb-3">
+                                        <div class="row">
+                                            <div class="col-md-3 mb-3">
+                                                <label class="mb-1">Pos</label>
+                                                <input type="text"
+                                                    class="form-control edit-position-input edit-position-name"
+                                                    data-field="pos" name="positions[{{ $pIndex }}][pos]"
+                                                    value="{{ $pIndex + 1 }}" readonly required>
+                                            </div>
+
+                                            <div class="col-md-3 mb-3">
+                                                <label class="mb-1">Size</label>
+                                                <input type="number" class="form-control edit-position-input"
+                                                    data-field="size" name="positions[{{ $pIndex }}][size]"
+                                                    value="{{ $position->size }}" min="1" required>
+                                            </div>
+
+                                            <div class="col-md-3 mb-3">
+                                                <label class="mb-1">Top (Optional)</label>
+                                                <input type="number" class="form-control edit-position-input"
+                                                    data-field="top" name="positions[{{ $pIndex }}][top]"
+                                                    value="{{ $position->top }}" min="0">
+                                            </div>
+
+                                            <div class="col-md-3 mb-3">
+                                                <label class="mb-1">Left (Optional)</label>
+                                                <input type="number" class="form-control edit-position-input"
+                                                    data-field="left" name="positions[{{ $pIndex }}][left]"
+                                                    value="{{ $position->left }}" min="0">
+                                            </div>
+                                        </div>
+
+                                        <div class="text-end">
+                                            <button type="button" class="btn btn-danger removeEditPosition">
+                                                <i class="ti ti-trash"></i> Remove
+                                            </button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="modal-footer border-0 bg-white px-4 pb-4">
+                            <button type="button" class="btn btn-light border px-4"
+                                data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-primary px-4">Update</button>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>
@@ -420,7 +526,6 @@
                     $(this).attr('name', `positions[${index}][${field}]`);
                 });
 
-                // auto isi nama position incremental
                 $(this).find('.position-name').val(number);
             });
         }
@@ -430,50 +535,50 @@
             let number = index + 1;
 
             let html = `
-        <div class="position-item border rounded p-3 mb-3">
-            <div class="row">
-                <div class="col-md-3 mb-3">
-                    <label class="mb-1">Pos</label>
-                    <input type="text" class="form-control position-input position-name"
-                        data-field="pos"
-                        name="positions[${index}][pos]"
-                        value="${number}"
-                        readonly
-                        required>
-                </div>
+                <div class="position-item border rounded p-3 mb-3">
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Pos</label>
+                            <input type="text" class="form-control position-input position-name"
+                                data-field="pos"
+                                name="positions[${index}][pos]"
+                                value="${number}"
+                                readonly
+                                required>
+                        </div>
 
-                <div class="col-md-3 mb-3">
-                    <label class="mb-1">Size</label>
-                    <input type="number" class="form-control position-input"
-                        data-field="size"
-                        name="positions[${index}][size]"
-                        placeholder="Contoh: 50" min="1" required>
-                </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Size</label>
+                            <input type="number" class="form-control position-input"
+                                data-field="size"
+                                name="positions[${index}][size]"
+                                placeholder="Contoh: 50" min="1" required>
+                        </div>
 
-                <div class="col-md-3 mb-3">
-                    <label class="mb-1">Top (Optional)</label>
-                    <input type="number" class="form-control position-input"
-                        data-field="top"
-                        name="positions[${index}][top]"
-                        placeholder="Contoh: 100" min="0">
-                </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Top (Optional)</label>
+                            <input type="number" class="form-control position-input"
+                                data-field="top"
+                                name="positions[${index}][top]"
+                                placeholder="Contoh: 100" min="0">
+                        </div>
 
-                <div class="col-md-3 mb-3">
-                    <label class="mb-1">Left (Optional)</label>
-                    <input type="number" class="form-control position-input"
-                        data-field="left"
-                        name="positions[${index}][left]"
-                        placeholder="Contoh: 150" min="0">
-                </div>
-            </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Left (Optional)</label>
+                            <input type="number" class="form-control position-input"
+                                data-field="left"
+                                name="positions[${index}][left]"
+                                placeholder="Contoh: 150" min="0">
+                        </div>
+                    </div>
 
-            <div class="text-end">
-                <button type="button" class="btn btn-danger removePosition">
-                    <i class="ti ti-trash"></i> Remove
-                </button>
-            </div>
-        </div>
-    `;
+                    <div class="text-end">
+                        <button type="button" class="btn btn-danger removePosition">
+                            <i class="ti ti-trash"></i> Remove
+                        </button>
+                    </div>
+                </div>
+            `;
 
             $('#positionWrapper').append(html);
             resetPositionIndexes();
@@ -487,6 +592,90 @@
 
             $(this).closest('.position-item').remove();
             resetPositionIndexes();
+        });
+
+        function resetEditPositionIndexes(wrapper) {
+            $(wrapper).find('.position-item').each(function(index) {
+                const number = index + 1;
+
+                $(this).find('.edit-position-input').each(function() {
+                    let field = $(this).data('field');
+                    $(this).attr('name', `positions[${index}][${field}]`);
+                });
+
+                $(this).find('.edit-position-name').val(number);
+            });
+        }
+
+        $(document).on('click', '.addEditPosition', function() {
+            let target = $(this).data('target');
+            let wrapper = $(target);
+            let index = wrapper.find('.position-item').length;
+            let number = index + 1;
+
+            let html = `
+                <div class="position-item border rounded p-3 mb-3">
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Pos</label>
+                            <input type="text" class="form-control edit-position-input edit-position-name"
+                                data-field="pos"
+                                name="positions[${index}][pos]"
+                                value="${number}"
+                                readonly required>
+                        </div>
+
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Size</label>
+                            <input type="number" class="form-control edit-position-input"
+                                data-field="size"
+                                name="positions[${index}][size]"
+                                min="1" required>
+                        </div>
+
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Top (Optional)</label>
+                            <input type="number" class="form-control edit-position-input"
+                                data-field="top"
+                                name="positions[${index}][top]"
+                                min="0">
+                        </div>
+
+                        <div class="col-md-3 mb-3">
+                            <label class="mb-1">Left (Optional)</label>
+                            <input type="number" class="form-control edit-position-input"
+                                data-field="left"
+                                name="positions[${index}][left]"
+                                min="0">
+                        </div>
+                    </div>
+
+                    <div class="text-end">
+                        <button type="button" class="btn btn-danger removeEditPosition">
+                            <i class="ti ti-trash"></i> Remove
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            wrapper.append(html);
+            resetEditPositionIndexes(wrapper);
+        });
+
+        $(document).on('click', '.removeEditPosition', function() {
+            let wrapper = $(this).closest('.edit-position-wrapper');
+
+            if (wrapper.find('.position-item').length <= 1) {
+                alert('Minimal harus ada 1 position.');
+                return;
+            }
+
+            $(this).closest('.position-item').remove();
+            resetEditPositionIndexes(wrapper);
+        });
+
+        $('.edit-position-wrapper').each(function() {
+            resetEditPositionIndexes(this);
         });
 
         resetPositionIndexes();
