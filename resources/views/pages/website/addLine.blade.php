@@ -378,10 +378,10 @@
         <div class="modal fade" id="editLineModal{{ $line->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
-                    <div class="modal-header border-0">
+                    <div class="modal-header border-0 bg-white">
                         <div>
                             <h4 class="modal-title mb-1 fw-bold">Edit Line</h4>
-                            <div style="font-size: 14px; opacity: 0.9;">
+                            <div style="font-size: 14px; opacity: 0.75;">
                                 {{ $line->origin->name ?? '-' }} • {{ $line->name }}
                             </div>
                         </div>
@@ -393,10 +393,106 @@
                         @method('PUT')
 
                         <div class="modal-body" style="background-color: #f8f9fa; padding: 24px;">
-                            {{-- isi form paduka --}}
+                            <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
+                                <div class="card-body">
+                                    <h5 class="fw-bold mb-3">Line Information</h5>
+
+                                    <div class="row">
+                                        <div class="col-md-4 mb-3">
+                                            <label class="mb-1">Line Group</label>
+                                            <select name="origin_id" class="form-control" required>
+                                                <option value="">-- Select Line Group --</option>
+                                                @foreach ($origins as $origin)
+                                                    <option value="{{ $origin->id }}"
+                                                        {{ $line->origin_id == $origin->id ? 'selected' : '' }}>
+                                                        {{ $origin->name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+
+                                        <div class="col-md-4 mb-3">
+                                            <label class="mb-1">Line Name</label>
+                                            <input type="text" class="form-control" name="name"
+                                                value="{{ $line->name }}" required>
+                                        </div>
+
+                                        <div class="col-md-4 mb-3">
+                                            <label class="mb-1">Photo</label>
+                                            <input type="file" class="form-control" name="photo"
+                                                accept=".jpg,.jpeg,.png,.webp">
+                                            <small class="text-muted">Kosongkan jika tidak ingin ganti photo.</small>
+                                        </div>
+                                    </div>
+
+                                    @if ($line->photo)
+                                        <div class="mt-2">
+                                            <label class="mb-2 d-block">Current Photo</label>
+                                            <img src="{{ asset('storage/' . $line->photo) }}" alt="{{ $line->name }}"
+                                                class="img-fluid rounded border"
+                                                style="max-height: 180px; object-fit: cover;">
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="card border-0 shadow-sm" style="border-radius: 16px;">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-center mb-3">
+                                        <h5 class="fw-bold mb-0">Position</h5>
+                                        <button type="button" class="btn btn-info addEditPosition"
+                                            data-target="#editPositionWrapper{{ $line->id }}">
+                                            <i class="ti ti-plus"></i> Add Position
+                                        </button>
+                                    </div>
+
+                                    <div id="editPositionWrapper{{ $line->id }}" class="edit-position-wrapper">
+                                        @foreach ($line->position->sortBy('pos')->values() as $pIndex => $position)
+                                            <div class="position-item border rounded p-3 mb-3 bg-light">
+                                                <div class="row">
+                                                    <div class="col-md-3 mb-3">
+                                                        <label class="mb-1">Pos</label>
+                                                        <input type="text"
+                                                            class="form-control edit-position-input edit-position-name"
+                                                            data-field="pos" name="positions[{{ $pIndex }}][pos]"
+                                                            value="{{ $pIndex + 1 }}" readonly required>
+                                                    </div>
+
+                                                    <div class="col-md-3 mb-3">
+                                                        <label class="mb-1">Size</label>
+                                                        <input type="number" class="form-control edit-position-input"
+                                                            data-field="size" name="positions[{{ $pIndex }}][size]"
+                                                            value="{{ $position->size }}" min="1" required>
+                                                    </div>
+
+                                                    <div class="col-md-3 mb-3">
+                                                        <label class="mb-1">Top (Optional)</label>
+                                                        <input type="number" class="form-control edit-position-input"
+                                                            data-field="top" name="positions[{{ $pIndex }}][top]"
+                                                            value="{{ $position->top }}" min="0">
+                                                    </div>
+
+                                                    <div class="col-md-3 mb-3">
+                                                        <label class="mb-1">Left (Optional)</label>
+                                                        <input type="number" class="form-control edit-position-input"
+                                                            data-field="left" name="positions[{{ $pIndex }}][left]"
+                                                            value="{{ $position->left }}" min="0">
+                                                    </div>
+                                                </div>
+
+                                                <div class="text-end">
+                                                    <button type="button" class="btn btn-danger removeEditPosition">
+                                                        <i class="ti ti-trash"></i> Remove
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
-                        <div class="modal-footer border-0 bg-white px-4 pb-4">
+                        <div class="modal-footer border-0 bg-white px-4 py-3">
                             <button type="button" class="btn btn-light border px-4"
                                 data-bs-dismiss="modal">Close</button>
                             <button type="submit" class="btn btn-primary px-4">Update</button>
