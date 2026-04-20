@@ -106,6 +106,12 @@
                             </a>
                         </li>
                         <li class="sidebar-item">
+                            <a href="/lines" class="sidebar-link" id="addLine-link">
+                                <i class="ti ti-line"></i>
+                                <span class="hide-menu">Line</span>
+                            </a>
+                        </li>
+                        <li class="sidebar-item">
                             <a href="/skill" class="sidebar-link" id="skill-link">
                                 <i class="ti ti-barbell"></i>
                                 <span class="hide-menu">Skill/Job</span>

@@ -1,21 +1,22 @@
 <?php
 
-use App\Models\Yell;
-use App\Models\Skill;
-use App\Models\Employee;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\OplController;
-use App\Http\Controllers\YellController;
-use App\Http\Controllers\LoginController;
-use App\Http\Controllers\skillController;
-use App\Http\Controllers\themeController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HenkatenController;
+use App\Http\Controllers\LineController;
+use App\Http\Controllers\LoginController;
+use App\Http\Controllers\OplController;
 use App\Http\Controllers\PlanningController;
 use App\Http\Controllers\RegisterController;
-use App\Http\Controllers\StandardController;
-use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\skillController;
 use App\Http\Controllers\SkillMatrixController;
+use App\Http\Controllers\StandardController;
+use App\Http\Controllers\themeController;
+use App\Http\Controllers\YellController;
+use App\Models\Employee;
+use App\Models\Skill;
+use App\Models\Yell;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -165,6 +166,11 @@ Route::middleware(['auth'])->group(function () {
     
     Route::get('/mappingAllLine', function () {
         return view('welcome');
+    });
+
+    Route::prefix('lines')->name('lines.')->group(function () {
+        Route::get('/{originId?}', [LineController::class, 'index'])->name('index');
+        Route::post('/store', [LineController::class, 'store'])->name('store');
     });
 
     // logout

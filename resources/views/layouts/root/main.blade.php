@@ -357,6 +357,7 @@
                 $('.planning-link').attr('href', '/employee/planning/' + storedOriginId);
                 $('#skill-link').attr('href', '/skill/' + storedOriginId);
                 $('#skillMinimum-link').attr('href', '/skill/minimum/' + storedOriginId);
+                $('#addLine-link').attr('href', '/lines/' + storedOriginId);
                 $('#henkatenManagement-link').attr('href', '/henkatenManagement/' + storedOriginId);
                 $('#safety-theme-link').attr('href', '/safetyThemeHistory/' + storedOriginId);
             }
