@@ -67,7 +67,13 @@ class LineController extends Controller
             $photoPath = null;
 
             if ($request->hasFile('photo')) {
-                $photoPath = $request->file('photo')->store('lines', 'public');
+                $file = $request->file('photo');
+
+                $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+
+                $file->move(public_path('assets/images'), $fileName);
+
+                $photoPath = $fileName;
             }
 
             $totalEmp = count($validated['positions']);
@@ -100,8 +106,8 @@ class LineController extends Controller
         } catch (\Throwable $th) {
             DB::rollBack();
 
-            if (!empty($photoPath) && Storage::disk('public')->exists($photoPath)) {
-                Storage::disk('public')->delete($photoPath);
+            if (!empty($photoPath) && file_exists(public_path('assets/images/' . $photoPath))) {
+                unlink(public_path('assets/images/' . $photoPath));
             }
 
             return redirect()
@@ -143,11 +149,17 @@ class LineController extends Controller
             $photoPath = $line->photo;
 
             if ($request->hasFile('photo')) {
-                if ($line->photo && Storage::disk('public')->exists($line->photo)) {
-                    Storage::disk('public')->delete($line->photo);
+                if ($line->photo && file_exists(public_path('assets/images/' . $line->photo))) {
+                    unlink(public_path('assets/images/' . $line->photo));
                 }
 
-                $photoPath = $request->file('photo')->store('lines', 'public');
+                $file = $request->file('photo');
+
+                $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+
+                $file->move(public_path('assets/images'), $fileName);
+
+                $photoPath = $fileName;
             }
 
             $line->update([
