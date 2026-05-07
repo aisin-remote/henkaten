@@ -742,6 +742,11 @@
                                                         $pic = $activePics->where('line.id', $line->id)->first();
                                                         $fullName = $pic->employee->name ?? '';
                                                         $displayName = explode(' ', trim($fullName))[0] ?? '';
+
+                                                        $display = 'MH';
+                                                        if ($line->name == 'DELIVERY' || $line->name == 'RECEIVING') {
+                                                            $display = 'Admin';
+                                                        }
                                                     @endphp
 
                                                     @if ($pic && $pic->employee->name)
@@ -754,7 +759,8 @@
                                             <div class="col-md-6">
                                                 <div class="p-3 bg-light-danger rounded text-center">
                                                     <i class="bi bi-person-fill fs-3 text-warning"></i>
-                                                    <h6 class="text-uppercase text-muted mt-2 mb-1">MH</h6>
+                                                    <h6 class="text-uppercase text-muted mt-2 mb-1">{{ $display }}
+                                                    </h6>
                                                     @php
                                                         $mh = $activeMhs->where('line.id', $line->id)->first();
                                                         $fullName = $mh->employee->name ?? '';
