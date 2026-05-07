@@ -157,9 +157,9 @@
                             <th>Planning Date</th>
                             <th class="text-center"><span class="badge bg-info">Employee List</span></th>
                             <th class="text-center"><span class="badge bg-warning">JP</span></th>
-                            <th class="text-center"><span class="badge bg-danger">MH</span></th>
+                            <th class="text-center"><span class="badge bg-danger">MH/Admin</span></th>
                             <th class="text-center">Action</th>
-                            @if ($origin->id == env('ORIGIN_ELC') || $origin->id == env('ORIGIN_SEAT') || $origin->id == env('ORIGIN_HANDLE'))
+                            @if ($origin->id == env('ORIGIN_ELC') || $origin->id == env('ORIGIN_PPIC') || $origin->id == env('ORIGIN_HANDLE'))
                                 <th class="text-center">Change Action</th>
                             @endif
                         </tr>
