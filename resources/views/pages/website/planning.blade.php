@@ -844,6 +844,12 @@
                                 name = 'Last Man';
                                 tag =
                                     `<input type="text" class="form-control" placeholder="Employee Name" name="pos[]" value="${name}" disabled>`;
+                            } else if (line == 'DELIVERY' || line == 'RECEIVING' && line
+                                .charAt(2) !== '0' && i === data.total && data.total !== 1
+                            ) {
+                                name = 'Admin';
+                                tag =
+                                    `<input type="text" class="form-control" placeholder="Employee Name" name="pos[]" value="${name}" disabled>`;
                             } else {
                                 name = 'Pos';
                                 tag =

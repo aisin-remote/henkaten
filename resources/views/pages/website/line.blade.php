@@ -556,6 +556,10 @@
                                         }
                                     }
                                 }
+                                $role = 'Material Handling';
+                                if ($line->name == 'DELIVERY' || $line->name == 'RECEIVING') {
+                                    $role = 'Admin';
+                                }
                             @endphp
 
                             <div class="col-lg-6 col-md-12">
@@ -564,14 +568,14 @@
                                         <img src="{{ asset('uploads/doc/' . $mhPhoto) }}" class="rounded-1"
                                             width="100" height="100" loading="lazy">
                                         <div class="mt-n2">
-                                            <span class="badge bg-info">MH</span>
+                                            <span class="badge bg-info">{{ strtoupper($mhRole) }}</span>
                                             <h3 class="card-title mt-3">{{ ucwords($mhName) }}</h3>
                                             <h6 class="card-subtitle">{{ $mhNpk }}</h6>
                                         </div>
                                         <div class="row mt-4">
                                             <div class="col-12">
                                                 <button class="btn btn-info" style="width: 100% !important">
-                                                    {{ strtoupper('Material Handling') }}</button>
+                                                    {{ strtoupper($role) }}</button>
                                             </div>
                                         </div>
                                     </div>
