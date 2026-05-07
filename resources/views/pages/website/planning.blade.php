@@ -845,8 +845,8 @@
                                 tag =
                                     `<input type="text" class="form-control" placeholder="Employee Name" name="pos[]" value="${name}" disabled>`;
                             } else if (line == 'DELIVERY' && i === data.total && data
-                                .total !== 1
-                            ) {
+                                .total !== 1 || line == 'RECEIVING' && i === data.total &&
+                                data.total !== 1) {
                                 name = 'Admin';
                                 tag =
                                     `<input type="text" class="form-control" placeholder="Employee Name" name="pos[]" value="${name}" disabled>`;
