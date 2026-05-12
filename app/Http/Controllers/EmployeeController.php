@@ -821,60 +821,113 @@ class EmployeeController extends Controller
         }
     }
 
-    public function editPlanning($line , $shift, $expired, $newShift, $newLine = null)
-    {        
-        $lineId = Line::where('name', $line)->value('id');
-        
-        // If $newLine is null, use the current line's ID
-        $newLineId = $newLine ?? $lineId;
-
-        $shiftId = Shift::where('name', $shift)->value('id');
-        
+    public function editPlanning($line, $shift, $expired, $newShift, $newLine = null)
+    {
         if (empty($shift)) {
-            return [
+            return response()->json([
                 'status' => 'error',
                 'message' => 'Shift tidak boleh kosong!',
-            ];
+            ], 422);
         }
+
+        if (empty($newShift)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Shift baru tidak boleh kosong!',
+            ], 422);
+        }
+
+        $lineId = Line::where('name', $line)->value('id');
+        $shiftId = Shift::where('name', $shift)->value('id');
+
+        if (!$lineId) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Line lama tidak ditemukan!',
+            ], 404);
+        }
+
+        if (!$shiftId) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Shift lama tidak ditemukan!',
+            ], 404);
+        }
+
+        /*
+        * Jika $newLine dikirim sebagai ID line, gunakan langsung.
+        * Jika null, berarti tetap pakai line lama.
+        */
+        $newLineId = $newLine ?: $lineId;
 
         try {
             DB::beginTransaction();
 
-            // Update EmployeeActive with the new shift and line
-            EmployeeActive::where('line_id', $lineId)
-                            ->where('shift_id', $shiftId)
-                            ->where('expired_at', $expired)
-                            ->update([
-                                'shift_id' => $newShift,
-                                'line_id' => $newLineId, // Update to new line if applicable
-                            ]);
+            /*
+            * Hapus data di tujuan terlebih dahulu.
+            * Tujuannya supaya ketika data lama dipindahkan ke line/shift baru,
+            * tidak terjadi data double pada kombinasi:
+            * new_line_id + new_shift_id + expired_at.
+            *
+            * Tapi jangan hapus jika tujuan sama dengan sumber.
+            */
+            $isSamePlanning = $lineId == $newLineId && $shiftId == $newShift;
 
-            // Update PicActive with the new shift and line
+            if (!$isSamePlanning) {
+                EmployeeActive::where('line_id', $newLineId)
+                    ->where('shift_id', $newShift)
+                    ->where('expired_at', $expired)
+                    ->delete();
+
+                PicActive::where('line_id', $newLineId)
+                    ->where('shift_id', $newShift)
+                    ->where('expired_at', $expired)
+                    ->delete();
+
+                MhActive::where('line_id', $newLineId)
+                    ->where('shift_id', $newShift)
+                    ->where('expired_at', $expired)
+                    ->delete();
+            }
+
+            /*
+            * Update data dari planning lama ke planning baru.
+            * Setelah ini, line_id dan shift_id lama otomatis tidak dipakai lagi
+            * oleh data yang dipindahkan.
+            */
+            EmployeeActive::where('line_id', $lineId)
+                ->where('shift_id', $shiftId)
+                ->where('expired_at', $expired)
+                ->update([
+                    'shift_id' => $newShift,
+                    'line_id' => $newLineId,
+                ]);
+
             PicActive::where('line_id', $lineId)
-                            ->where('shift_id', $shiftId)
-                            ->where('expired_at', $expired)
-                            ->update([
-                                'shift_id' => $newShift,
-                                'line_id' => $newLineId, // Update to new line if applicable
-                            ]);
-                            
-            // update Mhactive
+                ->where('shift_id', $shiftId)
+                ->where('expired_at', $expired)
+                ->update([
+                    'shift_id' => $newShift,
+                    'line_id' => $newLineId,
+                ]);
+
             MhActive::where('line_id', $lineId)
-                            ->where('shift_id', $shiftId)
-                            ->where('expired_at', $expired)
-                            ->update([
-                                'shift_id' => $newShift,
-                                'line_id' => $newLineId, // Update to new line if applicable
-                            ]);
+                ->where('shift_id', $shiftId)
+                ->where('expired_at', $expired)
+                ->update([
+                    'shift_id' => $newShift,
+                    'line_id' => $newLineId,
+                ]);
 
             DB::commit();
-            
+
             return response()->json([
                 'status' => 'success',
                 'data' => Shift::where('id', $newShift)->value('name'),
-                'line' => Line::where('id', $newLine)->value('name'),
-                'message' => 'Data berhasil diupdate!'
+                'line' => Line::where('id', $newLineId)->value('name'),
+                'message' => 'Data berhasil diupdate!',
             ], 200);
+
         } catch (\Throwable $th) {
             DB::rollBack();
 
