@@ -271,61 +271,14 @@ class skillController extends Controller
 
     public function minimumRegistUpdate(Request $request, $id)
     {
-        /*
-        * Ambil data yang sedang diedit.
-        */
-        $minimumSkill = MinimumSkill::findOrFail($id);
-
-        /*
-        * Cari record LAIN yang memiliki kombinasi line + pos sama.
-        * ID yang sedang diedit tidak ikut diperiksa.
-        */
-        $existingMinimumSkill = MinimumSkill::where('line_id', $request->line)
-            ->where('pos', $request->pos)
-            ->where('id', '!=', $minimumSkill->id)
-            ->first();
-
-        if (!is_null($existingMinimumSkill)) {
-            return redirect()
-                ->back()
-                ->withInput()
-                ->with(
-                    'error',
-                    'Kombinasi Line dan Pos sudah terdaftar!'
-                );
-        }
-
         DB::beginTransaction();
 
         try {
-            /*
-            * Form paduka mengirim nama skill.
-            * Cari ID skill berdasarkan nama tersebut.
-            */
-            $skill = Skill::where('name', $request->skill)->first();
-
-            if (is_null($skill)) {
-                DB::rollBack();
-
-                return redirect()
-                    ->back()
-                    ->withInput()
-                    ->with('error', 'Data skill tidak ditemukan!');
-            }
-
-            /*
-            * Update minimum skill.
-            */
-            $minimumSkill->skill_id = $skill->id;
-            $minimumSkill->pos = $request->pos;
-            $minimumSkill->line_id = $request->line;
-            $minimumSkill->save();
-
-            /*
-            * Level pada tampilan paduka berasal dari tabel skills.
-            */
-            $skill->level = $request->level;
-            $skill->save();
+            MinimumSkill::where('id', $id)->update([
+                'skill_id' => $request->skill,
+                'pos'      => $request->pos,
+                'line_id'  => $request->line,
+            ]);
 
             DB::commit();
 
