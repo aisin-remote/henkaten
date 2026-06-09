@@ -271,30 +271,39 @@ class skillController extends Controller
 
     public function minimumRegistUpdate(Request $request, $id)
     {
-        // Check if the MinimumSkill record already exists
         $existingMinimumSkill = MinimumSkill::where('pos', $request->pos)
             ->where('line_id', $request->line)
+            ->where('id', '!=', $id)
             ->exists();
 
-        if($existingMinimumSkill){
-            return redirect('skill/minimum')->with('error', 'Data yang di input sudah ada atau sama!');
+        if ($existingMinimumSkill) {
+            return redirect('skill/minimum')
+                ->with(
+                    'error',
+                    'Kombinasi Line dan Pos tersebut sudah terdaftar!'
+                );
         }
 
-        try {
-            DB::beginTransaction();
+        DB::beginTransaction();
 
-            // update skill
-            MinimumSkill::where('id', $id)->update([
-                'skill_id' => $request->skill   ,
-                'pos' => $request->pos,
-                'line_id' => $request->line,
-            ]);
+        try {
+            $minimumSkill = MinimumSkill::findOrFail($id);
+
+            $minimumSkill->skill_id = $request->skill;
+            $minimumSkill->pos = $request->pos;
+            $minimumSkill->line_id = $request->line;
+            $minimumSkill->save();
 
             DB::commit();
 
-            return redirect('skill/minimum')->with('success', 'Minimum skill berhasil diubah!');
-        } catch (\Throwable $th) {
-            return redirect()->back()->with('error', $th->getMessage());
+            return redirect('skill/minimum')
+                ->with('success', 'Minimum skill berhasil diubah!');
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return redirect()->back()
+                ->withInput()
+                ->with('error', $e->getMessage());
         }
     }
 
