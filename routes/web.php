@@ -112,17 +112,59 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/attendance/{originId?}', [EmployeeController::class, 'attendance'])->name('attendance.index');
 
     // regist employee skill
-    Route::get('/skill/{originId?}', [skillController::class, 'index'])->name('skill.index');
-    Route::prefix('/skill')->group(function () {
-        Route::post('/regist', [skillController::class, 'regist'])->name('skill.regist');
-        Route::get('/edit/{old}/{new}', [skillController::class, 'editSkill'])->name('skill.edit');
-        Route::get('/checkSkill', [skillController::class, 'checkSkill'])->name('skill.checkSkill');
-        Route::get('/minimum/{originId?}', [skillController::class, 'minimumIndex'])->name('skill.minimum.index');
-        Route::post('/minimumRegist', [skillController::class, 'minimumRegist'])->name('skill.minimum.regist');
-        Route::get('/minimumRegist/{id}/edit', [skillController::class, 'minimumRegistEdit'])->name('minimumSkill.edit');
-        Route::post('/minimumRegist/{id}', [skillController::class, 'minimumRegistUpdate'])->name('minimumSkill.update');
-        Route::delete('/minimum/{id}', [skillController::class, 'destroy'])->name('minimumSkill.destroy');
-        Route::delete('/{name}', [skillController::class, 'destroySkill'])->name('skill.destroy');
+    Route::prefix('skill')->group(function () {
+        Route::post(
+            '/regist',
+            [skillController::class, 'regist']
+        )->name('skill.regist');
+
+        Route::get(
+            '/edit/{old}/{new}',
+            [skillController::class, 'editSkill']
+        )->name('skill.edit');
+
+        Route::get(
+            '/checkSkill',
+            [skillController::class, 'checkSkill']
+        )->name('skill.checkSkill');
+
+        Route::get(
+            '/minimum/{originId?}',
+            [skillController::class, 'minimumIndex']
+        )->name('skill.minimum.index');
+
+        Route::post(
+            '/minimumRegist',
+            [skillController::class, 'minimumRegist']
+        )->name('skill.minimum.regist');
+
+        Route::get(
+            '/minimumRegist/{id}/edit',
+            [skillController::class, 'minimumRegistEdit']
+        )->name('minimumSkill.edit');
+
+        Route::post(
+            '/minimumRegist/{id}',
+            [skillController::class, 'minimumRegistUpdate']
+        )->name('minimumSkill.update');
+
+        Route::delete(
+            '/minimum/{id}',
+            [skillController::class, 'destroy']
+        )->name('minimumSkill.destroy');
+
+        Route::delete(
+            '/{name}',
+            [skillController::class, 'destroySkill']
+        )->name('skill.destroy');
+
+        /*
+        * Route paling umum wajib diletakkan paling bawah.
+        */
+        Route::get(
+            '/{originId?}',
+            [skillController::class, 'index']
+        )->name('skill.index');
     });
 
     Route::get('/history/{originId?}', [HenkatenController::class, 'history'])->name('history');
