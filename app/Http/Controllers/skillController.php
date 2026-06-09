@@ -271,27 +271,61 @@ class skillController extends Controller
 
     public function minimumRegistUpdate(Request $request, $id)
     {
-        $existingMinimumSkill = MinimumSkill::where('pos', $request->pos)
-            ->where('line_id', $request->line)
-            ->where('id', '!=', $id)
-            ->exists();
+        $request->validate([
+            'line'  => 'required',
+            'pos'   => 'required',
+            'skill' => 'required',
+            'level' => 'required',
+        ]);
+
+        $minimumSkill = MinimumSkill::findOrFail($id);
+
+        $lineId = trim((string) $request->line);
+        $pos = trim((string) $request->pos);
+
+        /*
+        * Cek kombinasi line + pos pada record lain.
+        * Record yang sedang diedit dikecualikan.
+        */
+        $existingMinimumSkill = MinimumSkill::where('line_id', $lineId)
+            ->where('pos', $pos)
+            ->where('id', '<>', $minimumSkill->id)
+            ->first();
 
         if ($existingMinimumSkill) {
-            return redirect('skill/minimum')
+            return redirect()
+                ->back()
+                ->withInput()
                 ->with(
                     'error',
-                    'Kombinasi Line dan Pos tersebut sudah terdaftar!'
+                    'Kombinasi Line dan Pos sudah terdaftar pada ID '
+                    . $existingMinimumSkill->id
+                    . '. Line ID: '
+                    . $lineId
+                    . ', Pos: '
+                    . $pos
                 );
+        }
+
+        /*
+        * Karena form mengirim nama skill,
+        * cari dahulu ID skill-nya.
+        */
+        $skill = Skill::where('name', $request->skill)->first();
+
+        if (!$skill) {
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'Skill tidak ditemukan!');
         }
 
         DB::beginTransaction();
 
         try {
-            $minimumSkill = MinimumSkill::findOrFail($id);
-
-            $minimumSkill->skill_id = $request->skill;
-            $minimumSkill->pos = $request->pos;
-            $minimumSkill->line_id = $request->line;
+            $minimumSkill->skill_id = $skill->id;
+            $minimumSkill->pos = $pos;
+            $minimumSkill->line_id = $lineId;
             $minimumSkill->save();
 
             DB::commit();
@@ -301,7 +335,8 @@ class skillController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
 
-            return redirect()->back()
+            return redirect()
+                ->back()
                 ->withInput()
                 ->with('error', $e->getMessage());
         }
