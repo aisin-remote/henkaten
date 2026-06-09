@@ -271,62 +271,61 @@ class skillController extends Controller
 
     public function minimumRegistUpdate(Request $request, $id)
     {
-        $request->validate([
-            'line'  => 'required',
-            'pos'   => 'required',
-            'skill' => 'required',
-            'level' => 'required',
-        ]);
-
+        /*
+        * Ambil data yang sedang diedit.
+        */
         $minimumSkill = MinimumSkill::findOrFail($id);
 
-        $lineId = trim((string) $request->line);
-        $pos = trim((string) $request->pos);
-
         /*
-        * Cek kombinasi line + pos pada record lain.
-        * Record yang sedang diedit dikecualikan.
+        * Cari record LAIN yang memiliki kombinasi line + pos sama.
+        * ID yang sedang diedit tidak ikut diperiksa.
         */
-        $existingMinimumSkill = MinimumSkill::where('line_id', $lineId)
-            ->where('pos', $pos)
-            ->where('id', '<>', $minimumSkill->id)
+        $existingMinimumSkill = MinimumSkill::where('line_id', $request->line)
+            ->where('pos', $request->pos)
+            ->where('id', '!=', $minimumSkill->id)
             ->first();
 
-        if ($existingMinimumSkill) {
+        if (!is_null($existingMinimumSkill)) {
             return redirect()
                 ->back()
                 ->withInput()
                 ->with(
                     'error',
-                    'Kombinasi Line dan Pos sudah terdaftar pada ID '
-                    . $existingMinimumSkill->id
-                    . '. Line ID: '
-                    . $lineId
-                    . ', Pos: '
-                    . $pos
+                    'Kombinasi Line dan Pos sudah terdaftar!'
                 );
-        }
-
-        /*
-        * Karena form mengirim nama skill,
-        * cari dahulu ID skill-nya.
-        */
-        $skill = Skill::where('name', $request->skill)->first();
-
-        if (!$skill) {
-            return redirect()
-                ->back()
-                ->withInput()
-                ->with('error', 'Skill tidak ditemukan!');
         }
 
         DB::beginTransaction();
 
         try {
+            /*
+            * Form paduka mengirim nama skill.
+            * Cari ID skill berdasarkan nama tersebut.
+            */
+            $skill = Skill::where('name', $request->skill)->first();
+
+            if (is_null($skill)) {
+                DB::rollBack();
+
+                return redirect()
+                    ->back()
+                    ->withInput()
+                    ->with('error', 'Data skill tidak ditemukan!');
+            }
+
+            /*
+            * Update minimum skill.
+            */
             $minimumSkill->skill_id = $skill->id;
-            $minimumSkill->pos = $pos;
-            $minimumSkill->line_id = $lineId;
+            $minimumSkill->pos = $request->pos;
+            $minimumSkill->line_id = $request->line;
             $minimumSkill->save();
+
+            /*
+            * Level pada tampilan paduka berasal dari tabel skills.
+            */
+            $skill->level = $request->level;
+            $skill->save();
 
             DB::commit();
 
