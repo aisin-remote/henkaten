@@ -304,7 +304,7 @@ class skillController extends Controller
             $employee = MinimumSkill::findOrFail($id);
             $employee->delete();
 
-            return redirect('/employee')->with('success', 'Minimum Skill deleted successfully!');
+            return redirect()->back()->with('success', 'Minimum Skill deleted successfully!');
         } else {
             // Handle unsupported methods
             return response()->json(['error' => 'Method not allowed'], 405);
