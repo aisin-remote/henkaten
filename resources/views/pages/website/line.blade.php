@@ -354,7 +354,7 @@
                         $photo = $photoMap[$emp->employee_id] ?? $emp->employee->photo;
                     @endphp
 
-                    @if ($origin->id !== env('ORIGIN_SEAT') && $origin->id !== env('ORIGIN_HANDLE'))
+                    @if ($origin->id !== env('ORIGIN_BODY'))
                         @php
                             $isPresent = $attendance->contains('employee_active_id', $emp->id);
                         @endphp
@@ -380,7 +380,7 @@
                         $positionStyle = "position: absolute; top: {$emp->pos->top}vh; left: {$emp->pos->left}vh;";
                         $sizeStyle = "width: {$emp->pos->size}; height: {$emp->pos->size};";
                     @endphp
-                    @if ($origin->id !== env('ORIGIN_SEAT') && $origin->id !== env('ORIGIN_HANDLE'))
+                    @if ($origin->id !== env('ORIGIN_BODY'))
                         @php
                             $isPresent = $attendance->contains('employee_active_id', $emp->id);
                         @endphp

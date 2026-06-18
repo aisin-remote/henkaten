@@ -272,15 +272,15 @@ class skillController extends Controller
     public function minimumRegistUpdate(Request $request, $id)
     {
         // Check if the MinimumSkill record already exists
-        // $existingMinimumSkill = MinimumSkill::join('skills', 'minimum_skills.skill_id', '=', 'skills.id')
-        //             ->where('minimum_skills.pos', $request->pos)
-        //             ->where('minimum_skills.line_id', $request->line)
-        //             ->where('skills.name', $request->skill) 
-        //             ->get();
+        $existingMinimumSkill = MinimumSkill::join('skills', 'minimum_skills.skill_id', '=', 'skills.id')
+                    ->where('minimum_skills.pos', $request->pos)
+                    ->where('minimum_skills.line_id', $request->line)
+                    ->where('skills.name', $request->skill) 
+                    ->get();
 
-        // if($existingMinimumSkill){
-        //     return redirect('skill/minimum')->with('error', 'Data yang di input sudah ada atau sama!');
-        // }
+        if($existingMinimumSkill){
+            return redirect('skill/minimum')->with('error', 'Data yang di input sudah ada atau sama!');
+        }
 
         try {
             DB::beginTransaction();

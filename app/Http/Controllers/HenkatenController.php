@@ -121,8 +121,8 @@ class HenkatenController extends Controller
             env('ORIGIN_MA') => env('GROUP_ID_MA') . '@g.us',
             env('ORIGIN_DC') => env('GROUP_ID_DC') . '@g.us',
             env('ORIGIN_ELC') => env('GROUP_ID_ELC') . '@g.us',
-            env('ORIGIN_SEAT') => env('GROUP_ID_BODY') . '@g.us',
-            env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
+            env('ORIGIN_BODY') => env('GROUP_ID_BODY') . '@g.us',
+            // env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
         ];
         
         // Use the origin to get the group ID directly from the map, if available
@@ -429,8 +429,8 @@ class HenkatenController extends Controller
             env('ORIGIN_MA')     => env('GROUP_ID_MA') . '@g.us',
             env('ORIGIN_DC')     => env('GROUP_ID_DC') . '@g.us',
             env('ORIGIN_ELC')    => env('GROUP_ID_ELC') . '@g.us',
-            env('ORIGIN_SEAT')   => env('GROUP_ID_BODY') . '@g.us',
-            env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
+            env('ORIGIN_BODY')   => env('GROUP_ID_BODY') . '@g.us',
+            // env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
         ];
         $groupId = $originToGroupIdMap[$empOrigin] ?? null;
 
@@ -789,8 +789,8 @@ class HenkatenController extends Controller
             env('ORIGIN_MA') => env('GROUP_ID_MA') . '@g.us',
             env('ORIGIN_DC') => env('GROUP_ID_DC') . '@g.us',
             env('ORIGIN_ELC') => env('GROUP_ID_ELC') . '@g.us',
-            env('ORIGIN_SEAT') => env('GROUP_ID_BODY') . '@g.us',
-            env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
+            env('ORIGIN_BODY') => env('GROUP_ID_BODY') . '@g.us',
+            // env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
         ];
         
         // Use the origin to get the group ID directly from the map, if available
@@ -1262,13 +1262,13 @@ class HenkatenController extends Controller
 
             // 2. Update lines where origin_id is ELC and is_done is 1
             $linesNotToUpdate = Henkaten::whereHas('line', function ($query) use ($currentStatus) {
-                                        $query->whereIn('origin_id', [env('ORIGIN_ELC'), env('ORIGIN_SEAT'), env('ORIGIN_HANDLER')])
+                                        $query->whereIn('origin_id', [env('ORIGIN_ELC'), env('ORIGIN_BODY')])
                                                 ->where('is_done', '0');
                                         })
                                         ->pluck('line_id');
 
             $oppositeLines = Henkaten::whereHas('line', function ($query) use ($currentStatus, $linesNotToUpdate) {
-                            $query->whereIn('origin_id', [env('ORIGIN_ELC'), env('ORIGIN_SEAT'), env('ORIGIN_HANDLER')])
+                            $query->whereIn('origin_id', [env('ORIGIN_ELC'), env('ORIGIN_BODY')])
                                     ->where('is_done', '1')
                                     ->whereNotIn('line_id', $linesNotToUpdate);
                             })

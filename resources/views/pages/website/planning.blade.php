@@ -277,7 +277,7 @@
                                             <i class="fas fa-times"></i>
                                         </button>
                                     </td>
-                                @elseif($origin->id == env('ORIGIN_PPIC') || $origin->id == env('ORIGIN_HANDLE'))
+                                @elseif($origin->id == env('ORIGIN_PPIC') || $origin->id == env('ORIGIN_BODY'))
                                     <td class="text-center" id="body">
                                         <button class="btn btn-icon btn-warning fw-bolder edit-body" id="edit-body">
                                             Change Line/Shift
