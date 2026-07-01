@@ -506,10 +506,15 @@ class HenkatenController extends Controller
          */
         $employeeBefore = (array) $request->input('before', []);
         $employeeAfter  = (array) $request->input('after', []);
+        $normalizeEmployeeId = function ($value) {
+            $value = is_string($value) ? trim($value) : $value;
+
+            return ($value === null || $value === '' || $value === '0' || $value === 0) ? null : $value;
+        };
 
         if ($request->input('4M') === 'man') {
-            $filteredAfter = array_values(array_filter($employeeAfter, function ($v) {
-                return $v !== '0' && $v !== 0 && $v !== null && $v !== '';
+            $filteredAfter = array_values(array_filter($employeeAfter, function ($v) use ($normalizeEmployeeId) {
+                return $normalizeEmployeeId($v) !== null;
             }));
 
             if (!empty($filteredAfter)) {
@@ -582,27 +587,29 @@ class HenkatenController extends Controller
                  *   tapi tetap success. Sekarang: selalu minimal 1 record tersimpan.
                  */
 
-                $picAfter  = $request->input('picAfter', '0');
-                $picBefore = $request->input('picBefore', null);
+                $picAfter  = $normalizeEmployeeId($request->input('picAfter'));
+                $picBefore = $normalizeEmployeeId($request->input('picBefore'));
 
                 // 1) Siapkan list pairing employee before/after yang valid
                 $pairs = [];
                 foreach ($employeeAfter as $idx => $afterId) {
-                    if ($afterId !== '0' && $afterId !== 0 && $afterId !== null && $afterId !== '') {
+                    $afterId = $normalizeEmployeeId($afterId);
+
+                    if ($afterId !== null) {
                         $pairs[] = [
-                            'employee_before_id' => $employeeBefore[$idx] ?? null,
-                            'employee_after_id'  => (int) $afterId,
+                            'employee_before_id' => $normalizeEmployeeId($employeeBefore[$idx] ?? null),
+                            'employee_after_id'  => $afterId,
                         ];
                     }
                 }
 
                 // 2) Kalau ada PIC replacement, treat sebagai "pair" khusus
-                $hasPicReplacement = ($picAfter !== '0' && $picAfter !== 0 && $picAfter !== null && $picAfter !== '');
+                $hasPicReplacement = $picAfter !== null;
                 $picPair = null;
                 if ($hasPicReplacement) {
                     $picPair = [
-                        'pic_before_id' => $picBefore ? (int) $picBefore : null,
-                        'pic_after_id'  => (int) $picAfter,
+                        'pic_before_id' => $picBefore,
+                        'pic_after_id'  => $picAfter,
                     ];
                 }
 

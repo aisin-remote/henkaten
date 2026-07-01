@@ -345,6 +345,9 @@
                 @php
                     $photoMap = $manHenkaten
                         ->where('henkaten.is_done', '1')
+                        ->filter(function ($man) {
+                            return $man->manAfter;
+                        })
                         ->pluck('manAfter.photo', 'employee_before_id')
                         ->all();
                 @endphp
@@ -454,7 +457,7 @@
                                             $henkatenEmployeeId = $man->employee_before_id;
                                             $activeEmployeeId = $emp->employee_id;
 
-                                            if ($activeEmployeeId == $henkatenEmployeeId) {
+                                            if ($activeEmployeeId == $henkatenEmployeeId && $man->manAfter) {
                                                 $photo = $man->manAfter->photo;
                                                 $role = $man->manAfter->role;
                                                 $name = $man->manAfter->name;
@@ -596,7 +599,7 @@
                                         $henkatenEmployeeId = $man->pic_before_id;
                                         $activeEmployeeId = $activePic->employee_id;
 
-                                        if ($activeEmployeeId == $henkatenEmployeeId) {
+                                        if ($activeEmployeeId == $henkatenEmployeeId && $man->picAfter) {
                                             $picPhoto = $man->picAfter->photo;
                                             $picRole = $man->picAfter->role;
                                             $picName = $man->picAfter->name;
