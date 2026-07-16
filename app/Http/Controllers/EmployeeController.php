@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Storage;
 
 class EmployeeController extends Controller
 {
-    
+
     public function index($originId = null)
     {
         // Get the origin id from the authenticated user
@@ -114,10 +114,9 @@ class EmployeeController extends Controller
             $empOrigin = $originId ? $originId : auth()->user()->origin_id;
             $origins = Origin::where('id', $empOrigin)->first();
         }
-        
+
         $currentDate = Carbon::now()->format('Y-m-d');
         $currentTime = Carbon::now()->format('H:i:s');
-        
 
         $shifts = [
             'Non Shift' => ['start' => '07:15:00', 'end' => '16:20:00'],
@@ -127,15 +126,15 @@ class EmployeeController extends Controller
             'Shift 3' => ['start' => '22:16:00', 'end' => '06:00:00'], // Spanning midnight
             'Shift 3 Long' => ['start' => '18:00:00', 'end' => '06:00:00'],
         ];
-        
+
         // Initialize current shift
         $currentShifts = [];
-        
+
         // Determine the current shifts
         foreach ($shifts as $shiftName => $shiftTimes) {
             $startTime = $shiftTimes['start'];
             $endTime = $shiftTimes['end'];
-            
+
             if ($startTime > $endTime) { // Shift spans midnight
                 if (($currentTime >= $startTime && $currentTime <= '23:59:59') || ($currentTime >= '00:00:00' && $currentTime <= $endTime)) {
                     $currentShifts[] = $shiftName;
@@ -146,10 +145,16 @@ class EmployeeController extends Controller
                 }
             }
         }
-        
-        // get shift
-        $shift = Shift::where('time_start', '<=', $currentTime)->where('time_end', '>=', $currentTime)->first();
-        
+
+        // get shift (based on $currentShifts, which correctly handles shifts spanning midnight)
+        $shift = null;
+        foreach ($currentShifts as $currentShiftName) {
+            $shift = Shift::where('name', $currentShiftName)->first();
+            if ($shift) {
+                break;
+            }
+        }
+
         $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos'])
             ->where('active_from', '<=', Carbon::now())
             ->where('expired_at', '>=', Carbon::now())
@@ -160,7 +165,7 @@ class EmployeeController extends Controller
                 $query->where('origin_id', $empOrigin);
             })
             ->get();
-            
+
         $activePics = PicActive::with(['shift', 'employee'])
             ->where('active_from', '<=', Carbon::now())
             ->where('expired_at', '>=', Carbon::now())
@@ -174,12 +179,12 @@ class EmployeeController extends Controller
             ->unique('employee.name'); // Ensure only unique employee names are returned
 
             $activeEmployees = $activeEmployees->groupBy('line_id');
-            
-            // get line 
+
+            // get line
             $lines = Line::select('name','id')->where('origin_id', $empOrigin)->get();
-            
+
         return view('pages.website.attendance', [
-            'pics' => $activePics, 
+            'pics' => $activePics,
             'employees' => $activeEmployees,
             'shift' => $shift,
             'lines' => $lines,
@@ -212,14 +217,14 @@ class EmployeeController extends Controller
                 $query->where('npk', $npk);
             })
             ->first();
-            
+
         $picPlanned = PicActive::with('employee')
             ->whereHas('employee', function ($query) use ($npk) {
                 $query->where('npk', $npk);
             })
             ->first();
 
-            
+
         if (!$employeePlanned && !$picPlanned) {
             return response()->json([
                 'status' => 'error',
@@ -236,15 +241,15 @@ class EmployeeController extends Controller
             'Shift 3' => ['start' => '22:16:00', 'end' => '06:00:00'], // Spanning midnight
             'Shift 3 Long' => ['start' => '18:00:00', 'end' => '06:00:00'],
         ];
-        
+
         // Initialize current shift
         $currentShifts = [];
-        
+
         // Determine the current shifts
         foreach ($shifts as $shiftName => $shiftTimes) {
             $startTime = $shiftTimes['start'];
             $endTime = $shiftTimes['end'];
-            
+
             if ($startTime > $endTime) { // Shift spans midnight
                 if (($currentTime >= $startTime && $currentTime <= '23:59:59') || ($currentTime >= '00:00:00' && $currentTime <= $endTime)) {
                     $currentShifts[] = $shiftName;
@@ -328,7 +333,7 @@ class EmployeeController extends Controller
                     ->where('created_at', 'LIKE', $currentDate . '%')
                     ->first();
                 if ($attendance) {
-                    if($attendance->time_out == null){     
+                    if($attendance->time_out == null){
                         return response()->json([
                             'status' => 'error',
                             'message' => 'Karyawan npk ' . $npk . ' sudah absen!'
@@ -384,7 +389,7 @@ class EmployeeController extends Controller
                     ]);
                 }
             }
-            
+
         } catch (\Throwable $th) {
             DB::rollBack();
             return response()->json([
@@ -477,17 +482,17 @@ class EmployeeController extends Controller
                 if($skills[$i] == 0){
                     return redirect()->back()->with('warning', 'Belum input skill');
                 }
-                
+
                 if($levels[$i] == 0){
                     return redirect()->back()->with('warning', 'Belum input level');
                 }
-                
-                
+
+
                 $skillId = Skill::select('id')->where('name', $skills[$i])->where('level', $levels[$i])->first();
                 if (!$skillId) {
                     return redirect()->back()->with('error', 'Skill atau level berlum terdaftar!');
                 }
-    
+
                 array_push($arraySkill, $skillId);
             }
         }
@@ -556,7 +561,7 @@ class EmployeeController extends Controller
             $empOrigin = $originId ? $originId : auth()->user()->origin_id;
             $origins = Origin::where('id', $empOrigin)->first();
         }
-        
+
         // get current date
         $currentDate = Carbon::now();
         $firstDay = $currentDate->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
@@ -583,20 +588,20 @@ class EmployeeController extends Controller
                     $query->where('origin_id', $empOrigin);
                 })
                 ->get();
-                
+
         $activeMh = MhActive::with(['line','employee'])
                 ->where('active_from', '<=', Carbon::now())
-                ->where('expired_at', '>=', Carbon::now())  
+                ->where('expired_at', '>=', Carbon::now())
                 ->whereHas('line', function($query) use ($empOrigin){
                     $query->where('origin_id', $empOrigin);
                 })
                 ->get();
-    
+
         // Manually group by shift, line, and week
         $groupedEmployees = $activeEmployees->groupBy(function ($employee) {
             return $employee->shift_name . '|' . $employee->line_name . '|' . Carbon::parse($employee->active_from)->format('Y-m-d') . '|' . Carbon::parse($employee->expired_at)->format('Y-m-d') . '|' . $employee->line_id . '|' . $employee->shift_id;
         });
-        
+
         // Convert the grouped collection to a standard array
         $groupedArray = $groupedEmployees->toArray();
 
@@ -627,7 +632,7 @@ class EmployeeController extends Controller
     }
 
     public function employeePlanningStore(Request $request)
-    {   
+    {
         $request->validate([
             'shift' => 'required',
             'line' => 'required',
@@ -650,7 +655,7 @@ class EmployeeController extends Controller
         }else{
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
-        
+
         $employees = $request->employee_id;
         $pic = $request->pic_name;
         $pos = $request->pos;
@@ -686,7 +691,7 @@ class EmployeeController extends Controller
 
         // count same value of input
         $nameCounts = array_count_values(array_map('strtoupper', $employees));
-        
+
         // Check for duplicates
         $duplicates = [];
         foreach ($nameCounts as $value => $count) {
@@ -694,7 +699,7 @@ class EmployeeController extends Controller
                 $duplicates[] = $value;
             }
         }
-        
+
         // Check if there are duplicates
         if (!empty($duplicates)) {
             return redirect()->back()->with('error', 'Karyawan tidak boleh sama!');
@@ -710,22 +715,22 @@ class EmployeeController extends Controller
             $employeeSkills = EmployeeSkill::with(['skill', 'employee'])
                                 ->where('employee_id', $employeeId)
                                 ->get();
-        
+
             // if no skill
             if(count($employeeSkills) === 0){
                 return redirect()->back()->with('error', 'Karyawan tidak memiliki skill!');
             }
-            
+
             $minimumSkills = MinimumSkill::with('skill')
                             ->where('line_id', $request->line)
                             ->where('pos', $pos[$key])
                             ->get();
-                                
+
            // if employee skill lower than minimum skill required
             if(count($employeeSkills) < count($minimumSkills)){
                 return redirect()->back()->with('error', 'Tidak memiliki semua skill yang dibutuhkan!');
             }
-        
+
             // Check if employee has all the minimum required skills for the position
             foreach($minimumSkills as $minimumSkill){
                 $employeeSkillFound = false;
@@ -739,13 +744,13 @@ class EmployeeController extends Controller
                         }
                     }
                 }
-        
+
                 // If the required skill is not found, return an error
                 if(!$employeeSkillFound){
                     return redirect()->back()->with('error', 'Level skill ('. $minimumSkill->skill->name  .') karyawan : ' . $employeeSkill->employee->name . ' kurang dari ketentuan!');
                 }
             }
-        }               
+        }
 
         // current date
         $currentDate = Carbon::parse($request->active_from);
@@ -766,7 +771,7 @@ class EmployeeController extends Controller
                     Carbon::now()->endOfWeek()
                 ])
                 ->first();
-                            
+
             // if the "active_from" date isnt outside the range or the data is empty, you cant create new records
             if ($startDate) {
                 if (Carbon::parse($request->active_from)->between(Carbon::parse($startDate->active_from)->startOfWeek(), $startDate->expired_at)) {
@@ -774,7 +779,7 @@ class EmployeeController extends Controller
                 }
             }
         }
-        
+
         try {
             DB::beginTransaction();
             foreach ($employees as $key => $employeeId) {
@@ -782,7 +787,7 @@ class EmployeeController extends Controller
                                     ->where('line_id', $request->line)
                                     ->where('pos', $pos[$key])
                                     ->first();
-                                    
+
                 EmployeeActive::create([
                     'employee_id' => $employeeId,
                     'shift_id' => $request->shift,
@@ -792,7 +797,7 @@ class EmployeeController extends Controller
                     'expired_at' => $endDate
                 ]);
             }
-            
+
             // add to pic table
             if($pic[0] !== "0"){
                 PicActive::create([
@@ -979,7 +984,7 @@ class EmployeeController extends Controller
                 ->where('shift_id', $shift)
                 ->where('line_id', $line)
                 ->first();
-                
+
         if(!$pic){
             return response()->json([
                 'status' => 'error',
@@ -1014,33 +1019,33 @@ class EmployeeController extends Controller
         $line = $request->line;
         $pos = $request->pos;
         $employee = $request->employee;
-        
+
         if(!$line){
             return response()->json([
                 'status' => 'warning',
                 'message' => 'Pilih line!'
             ]);
         }
-        
+
         if(!$employee || !$employee === '0' || $employee === null){
             return response()->json([
                 'status' => 'warning',
                 'message' => 'Pilih karyawan!'
             ]);
         }
-        
+
         if(!$pos || $pos === '0' || $pos === null){
             return response()->json([
                 'status' => 'warning',
                 'message' => 'Pilih pos!'
             ]);
         }
-        
+
         $skills = MinimumSkill::with('skill')
             ->where('line_id', $request->line)
             ->where('pos', $request->pos)
             ->get();
-            
+
         if (!$skills) {
             return response()->json([
                 'status' => 'error',
@@ -1071,25 +1076,25 @@ class EmployeeController extends Controller
         $employeeId = $request->employeeId;
 
         $skills = EmployeeSkill::with('skill')->where('employee_id', $employeeId)->get();
-        
+
         // get xAxis (skill Name)
         $skillsName = $skills->pluck('skill.name');
         $skillsLevel = $skills->pluck('skill.level');
-    
+
         return response()->json([
             'status' => 'success',
             'x' => $skillsName,
-            'y' => $skillsLevel 
+            'y' => $skillsLevel
         ]);
     }
 
     public function employeeUpdate(Request $request,  $id)
     {
         $skills = $request->skill_name;
-        
+
         // count same value of input
         $nameCounts = array_count_values(array_map('strtoupper', $skills));
-        
+
         // Check for duplicates
         $duplicates = [];
         foreach ($nameCounts as $value => $count) {
@@ -1097,7 +1102,7 @@ class EmployeeController extends Controller
                 $duplicates[] = $value;
             }
         }
-        
+
         // Check if there are duplicates
         if (!empty($duplicates)) {
             return redirect()->back()->with('error', 'Skill cant be same!');
@@ -1112,7 +1117,7 @@ class EmployeeController extends Controller
                 if($skills[$i] == 0){
                     return redirect()->back()->with('warning', 'Belum input skill');
                 }
-                
+
                 if($levels[$i] == 0){
                     return redirect()->back()->with('warning', 'Belum input level');
                 }
@@ -1121,7 +1126,7 @@ class EmployeeController extends Controller
                 if (!$skillId) {
                     return redirect()->back()->with('error', 'Skill atau level belum terdaftar!');
                 }
-    
+
                 array_push($arraySkill, $skillId);
             }
         }
@@ -1143,7 +1148,7 @@ class EmployeeController extends Controller
                 return redirect()->back()->with('error', 'Npk sudah terdaftar!');
             }
         }
-        
+
 
         if ($request->has('photo')) {
             $doc = $request->file('photo');
@@ -1233,10 +1238,10 @@ class EmployeeController extends Controller
 
             // delete pic
             PicActive::where('shift_id', $request->shift)->where('line_id', $request->line)->delete();
-            
+
             // delete MH
             MhActive::where('shift_id', $request->shift)->where('line_id', $request->line)->delete();
-            
+
             DB::commit();
             return redirect()->to(url()->previous())->with('success', 'Planning deleted successfully!');
         } catch (\Throwable $th) {
@@ -1244,7 +1249,7 @@ class EmployeeController extends Controller
             return redirect()->to(url()->previous())->with('error', $th->getMessage());
         }
     }
-    
+
     public function destroyEmployee($id)
     {
         try {
