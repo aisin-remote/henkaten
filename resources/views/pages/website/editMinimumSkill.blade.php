@@ -16,8 +16,8 @@
                         <div class="col-lg-3 col-sm-12">
                             <label class="mb-1">Line</label>
                             <select class="select2 form-select select2-hidden-accessible" style="width: 100%; height: 36px"
-                                tabindex="-1" aria-hidden="true" name="line">
-                                <option>-- select line --</option>
+                                tabindex="-1" aria-hidden="true" name="line" id="lineSelect">
+                                <option value="0">-- select line --</option>
                                 @foreach ($lines as $line)
                                     <option value="{{ $line->id }}"
                                         {{ $line->id == $minimumSkill->line_id ? 'selected' : '' }}>{{ $line->name }}
@@ -27,26 +27,27 @@
                         </div>
                         <div class="col-lg-3 col-sm-12">
                             <label class="mb-1">Pos</label>
-                            <select class="form-select mr-sm-2" id="inlineFormCustomSelect" name="pos">
-                                <option>-- select pos --</option>
-                                <option value="1" {{ $minimumSkill->pos == '1' ? 'selected' : '' }}>1</option>
-                                <option value="2" {{ $minimumSkill->pos == '2' ? 'selected' : '' }}>2</option>
-                                <option value="lastman" {{ $minimumSkill->pos == 'lastman' ? 'selected' : '' }}>Lastman
-                                </option>
+                            <select class="form-select mr-sm-2" id="posSelect" name="pos">
+                                <option value="0">-- select pos --</option>
+                                @foreach ($selectedPositions as $position)
+                                    <option value="{{ $position }}"
+                                        {{ (string) $minimumSkill->pos === (string) $position ? 'selected' : '' }}>
+                                        {{ $position }}
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                         <div class="col-lg-3 col-sm-12">
-                            <?php
-                            $lineName = $line->where('id', $minimumSkill->line_id)->pluck('name')->first();
-                            $skillName = $skillName->where('id', $minimumSkill->skill_id)->first();
-                            ?>
+                            @php
+                                $currentSkill = $skillName->where('id', $minimumSkill->skill_id)->first();
+                            @endphp
                             <label class="mb-1">Skill</label>
                             <select class="select2 form-select select2-hidden-accessible" style="width: 100%; height: 36px"
                                 tabindex="-1" aria-hidden="true" name="skill">
-                                <option>-- select skill --</option>
+                                <option value="0">-- select skill --</option>
                                 @foreach ($skills as $skill)
                                     <option value="{{ $skill->name }}"
-                                        {{ $skill->name == $skillName->name ? 'selected' : '' }}>{{ $skill->name }}
+                                        {{ optional($currentSkill)->name == $skill->name ? 'selected' : '' }}>{{ $skill->name }}
                                     </option>
                                 @endforeach
                             </select>
@@ -54,11 +55,11 @@
                         <div class="col-lg-3 col-sm-12">
                             <label class="mb-1">Level</label>
                             <select class="form-select mr-sm-2" id="inlineFormCustomSelect" name="level">
-                                <option selected>-- select level --</option>
-                                <option value="1" {{ $skillName->level == '1' ? 'selected' : '' }}>1</option>
-                                <option value="2" {{ $skillName->level == '2' ? 'selected' : '' }}>2</option>
-                                <option value="3" {{ $skillName->level == '3' ? 'selected' : '' }}>3</option>
-                                <option value="4" {{ $skillName->level == '4' ? 'selected' : '' }}>4</option>
+                                <option value="0">-- select level --</option>
+                                <option value="1" {{ optional($currentSkill)->level == '1' ? 'selected' : '' }}>1</option>
+                                <option value="2" {{ optional($currentSkill)->level == '2' ? 'selected' : '' }}>2</option>
+                                <option value="3" {{ optional($currentSkill)->level == '3' ? 'selected' : '' }}>3</option>
+                                <option value="4" {{ optional($currentSkill)->level == '4' ? 'selected' : '' }}>4</option>
                             </select>
                         </div>
                     </div>
@@ -74,3 +75,29 @@
         </div>
     </div>
 @endsection
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const linePositions = @json($linePositions);
+        const lineSelect = document.getElementById('lineSelect');
+        const posSelect = document.getElementById('posSelect');
+
+        function fillPositions(lineId, selectedPos = null) {
+            const positions = linePositions[lineId] || [];
+
+            posSelect.innerHTML = '<option value="0">-- select pos --</option>';
+
+            positions.forEach(function(pos) {
+                const option = document.createElement('option');
+                option.value = pos;
+                option.textContent = pos;
+                option.selected = String(pos) === String(selectedPos);
+                posSelect.appendChild(option);
+            });
+        }
+
+        lineSelect.addEventListener('change', function() {
+            fillPositions(this.value);
+        });
+    });
+</script>

@@ -261,22 +261,52 @@ class skillController extends Controller
 
     public function minimumRegistEdit($id)
     {
-        $minimumSkill = MinimumSkill::find($id);
-        $lines = Line::all();
+        $minimumSkill = MinimumSkill::findOrFail($id);
+        $lines = Line::with('position')->get();
         $skills = Skill::selectRaw('MAX(id) as id, name')->groupBy('name')->get();
         $skillName = Skill::all();
+        $linePositions = $lines->mapWithKeys(function ($line) {
+            $positions = $line->position
+                ->sortBy(function ($position) {
+                    return is_numeric($position->pos) ? (int) $position->pos : PHP_INT_MAX;
+                })
+                ->pluck('pos')
+                ->values();
 
-        return view('pages.website.editMinimumSkill', compact('minimumSkill', 'lines', 'skills', 'skillName'));
+            return [$line->id => $positions];
+        });
+        $selectedPositions = $linePositions[$minimumSkill->line_id] ?? collect();
+
+        return view('pages.website.editMinimumSkill', compact('minimumSkill', 'lines', 'skills', 'skillName', 'linePositions', 'selectedPositions'));
     }
 
     public function minimumRegistUpdate(Request $request, $id)
     {
+        $minimumSkill = MinimumSkill::findOrFail($id);
+        $skill = Skill::where('name', $request->skill)
+            ->where('level', $request->level)
+            ->first();
+
+        if (!$skill) {
+            return redirect()->back()->with('error', 'Skill atau level belum terdaftar!');
+        }
+
+        $line = Line::with('position')->findOrFail($request->line);
+        $positionExists = $line->position->contains(function ($position) use ($request) {
+            return (string) $position->pos === (string) $request->pos;
+        });
+
+        if (!$positionExists) {
+            return redirect()->back()->with('error', 'Pos tidak sesuai dengan master line!');
+        }
+
         // Check if the MinimumSkill record already exists
         $existingMinimumSkill = MinimumSkill::join('skills', 'minimum_skills.skill_id', '=', 'skills.id')
+                    ->where('minimum_skills.id', '<>', $minimumSkill->id)
                     ->where('minimum_skills.pos', $request->pos)
                     ->where('minimum_skills.line_id', $request->line)
                     ->where('skills.name', $request->skill) 
-                    ->get();
+                    ->exists();
 
         if($existingMinimumSkill){
             return redirect('skill/minimum')->with('error', 'Data yang di input sudah ada atau sama!');
@@ -287,7 +317,7 @@ class skillController extends Controller
 
             // update skill
             MinimumSkill::where('id', $id)->update([
-                'skill_id' => $request->skill   ,
+                'skill_id' => $skill->id,
                 'pos' => $request->pos,
                 'line_id' => $request->line,
             ]);
@@ -296,6 +326,7 @@ class skillController extends Controller
 
             return redirect('skill/minimum')->with('success', 'Minimum skill berhasil diubah!');
         } catch (\Throwable $th) {
+            DB::rollBack();
             return redirect()->back()->with('error', $th->getMessage());
         }
     }

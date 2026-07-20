@@ -33,7 +33,7 @@
                             <select class="select2 form-select select2-hidden-accessible shift"
                                 style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true" id="shift"
                                 name="shift" required>
-                                <option>Select Shift</option>
+                                <option value="0">Select Shift</option>
                                 @foreach ($shifts as $shift)
                                     <option value="{{ $shift->id }}">{{ $shift->name }}</option>
                                 @endforeach
@@ -42,7 +42,7 @@
                         <div class="col-12 mb-3">
                             <select class="select2 form-select select2-hidden-accessible" style="width: 100%; height: 36px"
                                 tabindex="-1" aria-hidden="true" id="line" name="line" required>
-                                <option>Select Line</option>
+                                <option value="0">Select Line</option>
                                 @foreach ($lines as $line)
                                     <option value="{{ $line->id }}">{{ $line->name }}</option>
                                 @endforeach
@@ -107,7 +107,7 @@
                         <div class="mt-3 mb-3">
                             <label for="" class="pb-1 text-muted">Active from</label>
                             <input type="date" class="form-control" placeholder="Designation" name="active_from" required
-                                min="{{ date('Y-m-d') }}">
+                                min="{{ date('Y-m-d') }}" value="{{ request('active_from') }}">
                         </div>
                         <div class="mb-3">
                             <button type="submit"

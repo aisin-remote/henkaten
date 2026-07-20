@@ -541,7 +541,7 @@ class EmployeeController extends Controller
         }
     }
 
-    public function employeePlanning($originId = null)
+    public function employeePlanning(Request $request, $originId = null)
     {
         // get origin id
         if(json_decode(auth()->user()->origin_id)){
@@ -557,10 +557,10 @@ class EmployeeController extends Controller
             $origins = Origin::where('id', $empOrigin)->first();
         }
         
-        // get current date
-        $currentDate = Carbon::now();
-        $firstDay = $currentDate->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
-        $lastDay = $currentDate->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
+        // get selected planning week
+        $selectedDate = Carbon::parse($request->query('active_from', Carbon::now()->toDateString()));
+        $firstDay = $selectedDate->copy()->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
+        $lastDay = $selectedDate->copy()->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
 
         // get active employee at this period of time (this week)
         $activeEmployees = DB::table('employee_active')
@@ -573,20 +573,21 @@ class EmployeeController extends Controller
                 ->where(function ($query) use ($empOrigin) {
                     $query->where('lines.origin_id', $empOrigin);
                 })
-                ->whereBetween('employee_active.active_from', [$firstDay, $lastDay])
+                ->whereDate('employee_active.active_from', '<=', $lastDay)
+                ->whereDate('employee_active.expired_at', '>=', $firstDay)
                 ->get();
 
         $activePic = PicActive::with(['line','employee'])
-                ->where('active_from', '<=', Carbon::now())
-                ->where('expired_at', '>=', Carbon::now())
+                ->whereDate('active_from', '<=', $lastDay)
+                ->whereDate('expired_at', '>=', $firstDay)
                 ->whereHas('line', function($query) use ($empOrigin){
                     $query->where('origin_id', $empOrigin);
                 })
                 ->get();
                 
         $activeMh = MhActive::with(['line','employee'])
-                ->where('active_from', '<=', Carbon::now())
-                ->where('expired_at', '>=', Carbon::now())  
+                ->whereDate('active_from', '<=', $lastDay)
+                ->whereDate('expired_at', '>=', $firstDay)
                 ->whereHas('line', function($query) use ($empOrigin){
                     $query->where('origin_id', $empOrigin);
                 })
@@ -628,15 +629,22 @@ class EmployeeController extends Controller
 
     public function employeePlanningStore(Request $request)
     {   
+        if ($request->shift == '0') {
+            return redirect()->back()->with('error', 'Shift tidak boleh kosong!');
+        }
+
+        if ($request->line == '0') {
+            return redirect()->back()->with('error', 'Line tidak boleh kosong!');
+        }
+
         $request->validate([
-            'shift' => 'required',
-            'line' => 'required',
-            // 'pic_name' => 'required',
-            'employee_id' => 'required',
-            'active_from' => 'required',
+            'shift' => 'required|exists:shifts,id',
+            'line' => 'required|exists:lines,id',
+            'employee_id' => 'required|array',
+            'active_from' => 'required|date',
         ]);
 
-        if($request->mh_name == null || !$request->mh_name){
+        if($request->mh_name == null || !$request->mh_name || $request->mh_name == '0'){
             return redirect()->back()->with('error', 'MH tidak boleh kosong!');
         }
 
@@ -651,34 +659,36 @@ class EmployeeController extends Controller
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
         
-        $employees = $request->employee_id;
-        $pic = $request->pic_name;
+        $employees = array_filter($request->employee_id, function($item) {
+            return $item !== '0' && $item !== 0 && $item !== null && $item !== '';
+        });
+        $pic = $request->pic_name ?? [];
         $pos = $request->pos;
 
         // get line name
-        $lineName = Line::select('name')->where('id', $request->line)->first();
+        $lineName = Line::where('id', $request->line)->value('name');
 
         if($empOrigin !== env('ORIGIN_ELC')){
-            if($employees[0] === 0 && $employees[1] == '0'){
+            if(empty($employees)){
                 return redirect()->back()->with('error', 'Pos tidak boleh kosong!');
             }
         }else{
             if($lineName == 'ASAN01' || $lineName == 'ASAN02'){
-                if($employees[0] === 0){
+                if(($request->employee_id[0] ?? '0') == '0'){
                     return redirect()->back()->with('error', 'Isi karyawan pos 1!');
-                }else if($employees[1] == '0'){
+                }else if(($request->employee_id[1] ?? '0') == '0'){
                     return redirect()->back()->with('error', 'Isi karyawan pos 2!');
-                }else if($employees[2] == '0'){
+                }else if(($request->employee_id[2] ?? '0') == '0'){
                     return redirect()->back()->with('error', 'Isi karyawan pos 3!');
-                }else if($employees[3] == '0'){
+                }else if(($request->employee_id[3] ?? '0') == '0'){
                     return redirect()->back()->with('error', 'Isi karyawan pos 4!');
-                }else if($employees[4] == '0'){
+                }else if(($request->employee_id[4] ?? '0') == '0'){
                     return redirect()->back()->with('error', 'Isi karyawan pos 5!');
-                }else if($employees[5] == '0'){
+                }else if(($request->employee_id[5] ?? '0') == '0'){
                     return redirect()->back()->with('error', 'Isi karyawan pos 6!');
                 }
             }else{
-                if($employees[0] === 0){
+                if(empty($employees)){
                     return redirect()->back()->with('error', 'Isi karyawan pos 1!');
                 }
             }
@@ -690,7 +700,7 @@ class EmployeeController extends Controller
         // Check for duplicates
         $duplicates = [];
         foreach ($nameCounts as $value => $count) {
-            if ($count > 1 && $value !== 0) {
+            if ($count > 1) {
                 $duplicates[] = $value;
             }
         }
@@ -699,11 +709,6 @@ class EmployeeController extends Controller
         if (!empty($duplicates)) {
             return redirect()->back()->with('error', 'Karyawan tidak boleh sama!');
         }
-
-        // filter employees
-        $employees =  array_filter($employees, function($item) {
-            return $item !== '0' && $item !== 0;
-        });
 
         // get all employee skill
         foreach ($employees as $key => $employeeId) {
@@ -747,29 +752,20 @@ class EmployeeController extends Controller
             }
         }               
 
-        // current date
-        $currentDate = Carbon::parse($request->active_from);
-
-        // get remaining day current date
-        $lastDay = $currentDate->endOfWeek();
-        $remainingDays = $currentDate->diffInDays($lastDay);
-
-        // set end date
-        $endDate = $currentDate->addDays($remainingDays);
+        $activeFrom = Carbon::parse($request->active_from)->format('Y-m-d');
+        $endDate = Carbon::parse($activeFrom)->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
 
         // get all active from date
-        for ($i = 0; $i < count($employees); $i++) {
+        foreach ($employees as $employeeId) {
             $startDate = EmployeeActive::select('active_from', 'expired_at')
                 ->where('employee_id',$employeeId)
-                ->whereBetween('active_from', [
-                    Carbon::now()->startOfWeek(),
-                    Carbon::now()->endOfWeek()
-                ])
+                ->whereDate('active_from', '<=', $endDate)
+                ->whereDate('expired_at', '>=', $activeFrom)
                 ->first();
                             
             // if the "active_from" date isnt outside the range or the data is empty, you cant create new records
             if ($startDate) {
-                if (Carbon::parse($request->active_from)->between(Carbon::parse($startDate->active_from)->startOfWeek(), $startDate->expired_at)) {
+                if (Carbon::parse($activeFrom)->between(Carbon::parse($startDate->active_from)->startOfWeek(), $startDate->expired_at)) {
                     return redirect()->back()->with('error', 'Planning gagal dibuat, karyawan (' . $employeeId . ') sudah pernah didaftarkan dirange waktu ini!');
                 }
             }
@@ -782,24 +778,29 @@ class EmployeeController extends Controller
                                     ->where('line_id', $request->line)
                                     ->where('pos', $pos[$key])
                                     ->first();
+
+                if (!$positionId) {
+                    DB::rollBack();
+                    return redirect()->back()->with('error', 'Pos ' . $pos[$key] . ' belum disetup untuk line ini!');
+                }
                                     
                 EmployeeActive::create([
                     'employee_id' => $employeeId,
                     'shift_id' => $request->shift,
                     'line_id' => $request->line,
                     'pos_id' => $positionId->id,
-                    'active_from' => $request->active_from,
+                    'active_from' => $activeFrom,
                     'expired_at' => $endDate
                 ]);
             }
             
             // add to pic table
-            if($pic[0] !== "0"){
+            if(($pic[0] ?? '0') !== "0"){
                 PicActive::create([
                     'employee_id' => $pic[0],
                     'shift_id' => $request->shift,
                     'line_id' => $request->line,
-                    'active_from' => $request->active_from,
+                    'active_from' => $activeFrom,
                     'expired_at' => $endDate
                 ]);
             }
@@ -809,12 +810,15 @@ class EmployeeController extends Controller
                 'employee_id' => $request->mh_name,
                 'shift_id' => $request->shift,
                 'line_id' => $request->line,
-                'active_from' => $request->active_from,
+                'active_from' => $activeFrom,
                 'expired_at' => $endDate
             ]);
 
             DB::commit();
-            return redirect()->back()->with('success', 'Planning berhasil dibuat!');
+            return redirect()->route('employeePlanning.index', [
+                'originId' => $empOrigin,
+                'active_from' => $activeFrom,
+            ])->with('success', 'Planning berhasil dibuat!');
         } catch (\Throwable $th) {
             DB::rollBack();
             return redirect()->back()->with('error', $th->getMessage());
