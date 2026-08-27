@@ -23,6 +23,7 @@
                 <form action="{{ route('henkatenManagement.store') }}" method="POST" class="mt-4">
                     @csrf
                     @method('POST')
+                    <input type="hidden" name="origin_id" value="{{ $origin }}">
                     <div class="email-repeater mb-3">
                         <div data-repeater-list="repeater-group">
                             <div data-repeater-item="" class="row mb-3">
@@ -85,6 +86,13 @@
                         </h4>
                     </div>
                     <div class="col-4 d-flex justify-content-end">
+                        <a class="btn btn-light-info text-info px-4 py-2 me-3"
+                            href="{{ asset('template/henkaten_management_template.xlsx') }}" download>
+                            <span class="rounded-3 pe-2">
+                                <i class="ti ti-download"></i>
+                            </span>
+                            <span class="d-none d-sm-inline-block">Download Template</span>
+                        </a>
                         <button class="btn btn-warning px-4 py-2 me-3" data-bs-toggle="modal"
                             data-bs-target="#bs-example-modal-sm">
                             <span class="rounded-3 pe-2" id="icon">
@@ -102,8 +110,7 @@
                             onsubmit="return confirm('Are you sure you want to delete all data?')">
                             @csrf
                             @method('DELETE')
-                            <input type="hidden" name="origin_id"
-                                value="{{ optional($henkatenManagements->first())->origin_id }}">
+                            <input type="hidden" name="origin_id" value="{{ $origin }}">
                             <button class="btn btn-danger px-4 py-2">
                                 <span class="rounded-3 pe-2" id="icon">
                                     <i class="ti ti-trash"></i>
@@ -179,8 +186,12 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        <input type="hidden" name="origin" id="origin">
-                        <input class="form-control" type="file" id="formFile" name="file">
+                        <input type="hidden" name="origin" id="origin" value="{{ $origin }}">
+                        <input class="form-control" type="file" id="formFile" name="file" accept=".xlsx,.csv" required>
+                        <small class="text-muted d-block mt-2">
+                            Format kolom: <strong>Table No</strong>, <strong>Type</strong>,
+                            <strong>Henkaten Item</strong>. Gunakan tombol Download Template.
+                        </small>
                     </div>
                     <div class="modal-footer">
                         <button type="submit" class="btn btn-primary font-medium waves-effect">Import</button>
@@ -213,13 +224,6 @@
                 '<i class="ti ti-plus"></i>');
         })
 
-        $('.importForm').on('submit', function() {
-            // Get the value from local storage
-            const origin = localStorage.getItem('origin_id'); // replace with your key
-
-            // Set the value to the hidden input
-            $('#origin').val(origin);
-        });
     });
 
     function notif(type, message) {
@@ -341,7 +345,8 @@
                 }
             };
 
-            fetch(`/henkatenManagement/edit/${table}/${type}/${item}/${newTable}/${newType}/${newItem}`,
+            fetch(
+                    `/henkatenManagement/edit/{{ $origin }}/${table}/${type}/${item}/${newTable}/${newType}/${newItem}`,
                     requestOptions)
                 .then(response => response.json())
                 .then(data => {

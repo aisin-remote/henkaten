@@ -29,15 +29,18 @@ class HenkatenManagementImport implements ToCollection, WithHeadingRow
             DB::beginTransaction();
 
             foreach ($rows as $row) {
+                if (blank($row['table_no']) && blank($row['henkaten_item'])) {
+                    continue; // skip empty template rows
+                }
+
                 HenkatenManagement::updateOrCreate(
                     [
+                        'origin_id' => $this->origin,  // Matching criteria
                         'table_no' => $row['table_no'], // Matching criteria
-                        '4M' => $row['type'],            // Matching criteria
+                        '4M' => strtolower($row['type']), // Matching criteria
+                        'henkaten_item' => $row['henkaten_item'], // Matching criteria
                     ],
-                    [
-                        'origin_id' => $this->origin, // Correctly use $this->origin
-                        'henkaten_item' => $row['henkaten_item'], // Fields to update
-                    ]
+                    []
                 );
             }
 
@@ -45,7 +48,7 @@ class HenkatenManagementImport implements ToCollection, WithHeadingRow
         } catch (\Throwable $th) {
             DB::rollBack();
 
-            dd($th);
+            throw $th;
         }
         
     }

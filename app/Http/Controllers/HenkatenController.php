@@ -1051,13 +1051,15 @@ class HenkatenController extends Controller
         $henkatenManagement = HenkatenManagement::where('origin_id', $origins->id)->get();
         
         return view('pages.website.henkatenManagement', [
-            'henkatenManagements' => $henkatenManagement
+            'henkatenManagements' => $henkatenManagement,
+            'origin' => $origins->id,
         ]);
     }
 
     public function henkatenManagementStore(Request $request)
     {
         $henkatenManagement = $request->input('repeater-group');
+        $origin = $request->input('origin_id');
 
         // Initialize an array to store counts for each combination of fields
         $fieldCombinationCounts = [];
@@ -1097,8 +1099,12 @@ class HenkatenController extends Controller
         }
 
         foreach ($henkatenManagement as $name) {
-            // error handling when theme already exists in database
-            $existingTheme = HenkatenManagement::where('table_no', $name['table_no'])->first();
+            // error handling when item already exists in database (per origin)
+            $existingTheme = HenkatenManagement::where('origin_id', $origin)
+                ->where('table_no', $name['table_no'])
+                ->where('4M', $name['4M'])
+                ->where('henkaten_item', $name['henkaten_item'])
+                ->first();
             if ($existingTheme) {
                 return redirect()
                     ->back()
@@ -1111,6 +1117,7 @@ class HenkatenController extends Controller
 
             foreach ($henkatenManagement as $entry) {
                 HenkatenManagement::create([
+                    'origin_id' => $origin,
                     'table_no' => $entry['table_no'],
                     'henkaten_item' => $entry['henkaten_item'],
                     '4M' => $entry['4M'],
@@ -1314,7 +1321,11 @@ class HenkatenController extends Controller
 
         $origin = $request->origin;
 
-        Excel::import(new HenkatenManagementImport($origin), $request->file('file'));
+        try {
+            Excel::import(new HenkatenManagementImport($origin), $request->file('file'));
+        } catch (\Throwable $th) {
+            return redirect()->back()->with('error', 'Import failed: ' . $th->getMessage());
+        }
 
         return redirect()->back()->with('success', 'Henkaten data imported successfully!');
     }
@@ -1328,7 +1339,7 @@ class HenkatenController extends Controller
         return Excel::download(new HenkatenExport($originId, $startDate, $endDate), 'henkaten.xlsx');
     }
 
-    public function editHankatenManagement($table , $type, $item, $newTable, $newType, $newItem)
+    public function editHankatenManagement($origin, $table , $type, $item, $newTable, $newType, $newItem)
     {
         $newTable = $newTable ?? $table;
         $newType = $newType ?? $type;
@@ -1337,7 +1348,8 @@ class HenkatenController extends Controller
         try {
             DB::beginTransaction();
 
-            HenkatenManagement::where('table_no', $table)
+            HenkatenManagement::where('origin_id', $origin)
+                                ->where('table_no', $table)
                                 ->where('4M', $type)
                                 ->where('henkaten_item', $item)
                                 ->update([
