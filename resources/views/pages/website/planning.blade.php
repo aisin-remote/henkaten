@@ -159,9 +159,7 @@
                             <th class="text-center"><span class="badge bg-warning">JP</span></th>
                             <th class="text-center"><span class="badge bg-danger">MH/Admin</span></th>
                             <th class="text-center">Action</th>
-                            @if ($origin->id == env('ORIGIN_ELC') || $origin->id == env('ORIGIN_PPIC') || $origin->id == env('ORIGIN_HANDLE'))
-                                <th class="text-center">Change Action</th>
-                            @endif
+                            <th class="text-center">Change Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -265,31 +263,17 @@
                                         </button>
                                     </form>
                                 </td>
-                                @if ($origin->id == env('ORIGIN_ELC'))
-                                    <td class="text-center" id="elc">
-                                        <button class="btn btn-icon btn-warning edit fw-bolder" id="edit">
-                                            Change Shift
-                                        </button>
-                                        <button class="btn btn-icon btn-success save mb-1" style="display: none">
-                                            <i class="fas fa-check"></i>
-                                        </button>
-                                        <button class="btn btn-icon btn-danger cancel mb-1" style="display: none">
-                                            <i class="fas fa-times"></i>
-                                        </button>
-                                    </td>
-                                @elseif($origin->id == env('ORIGIN_PPIC') || $origin->id == env('ORIGIN_BODY'))
-                                    <td class="text-center" id="body">
-                                        <button class="btn btn-icon btn-warning fw-bolder edit-body" id="edit-body">
-                                            Change Line/Shift
-                                        </button>
-                                        <button class="btn btn-icon btn-success save-body mb-1" style="display: none">
-                                            <i class="fas fa-check"></i>
-                                        </button>
-                                        <button class="btn btn-icon btn-danger cancel-body mb-1" style="display: none">
-                                            <i class="fas fa-times"></i>
-                                        </button>
-                                    </td>
-                                @endif
+                                <td class="text-center" id="body">
+                                    <button class="btn btn-icon btn-warning fw-bolder edit-body" id="edit-body">
+                                        Change Line/Shift
+                                    </button>
+                                    <button class="btn btn-icon btn-success save-body mb-1" style="display: none">
+                                        <i class="fas fa-check"></i>
+                                    </button>
+                                    <button class="btn btn-icon btn-danger cancel-body mb-1" style="display: none">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -411,32 +395,6 @@
             $('#origin').val(origin);
         });
 
-        $(document).on('click', '#henkatenHistory .edit', function() {
-            var $row = $(this).closest('tr');
-
-            // hide span
-            $(this).closest('tr').find('.actual').hide();
-
-            var currentShiftValue = $row.find('.actual').data('shift-id');
-            $row.find('.editActual').val(currentShiftValue);
-
-            // show input
-            $(this).closest('tr').find('.editActual').show();
-
-            // show save button
-            $(this).closest('tr').find('.save').css({
-                display: 'inline'
-            });
-
-            // show cancel button
-            $(this).closest('tr').find('.cancel').css({
-                display: 'inline'
-            });
-
-            // hide edit button
-            $(this).closest('tr').find('.edit').hide();
-        });
-
         $(document).on('click', '#henkatenHistory .edit-body', function() {
             // Find the current row
             var $row = $(this).closest('tr');
@@ -470,54 +428,6 @@
         });
 
 
-
-        $(document).on('click', '#henkatenHistory .save', function() {
-            let $row = $(this).closest('tr');
-
-            let shift = $row.find('.shift').html();
-            let line = $row.find('.line').html();
-            let expired = $row.find('.expired').val();
-            let newShift = $row.find('.editActual').val();
-
-            let requestOptions = {
-                method: 'GET', // Adjust the method if needed
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr(
-                        'content') // Add CSRF token for security
-                }
-            };
-
-            fetch(`/employee/planning/changeShift/${line}/${shift}/${expired}/${newShift}`,
-                    requestOptions)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        notif('success', data.message);
-
-                        // update span content
-                        $row.find('.actual').html(data.data).show();
-
-                        // hide input
-                        $row.find('.editActual').hide();
-
-                        // hide save button
-                        $row.find('.save').hide();
-
-                        // hide cancel button
-                        $row.find('.cancel').hide();
-
-                        // show edit button
-                        $row.find('.edit').show();
-
-                    } else if (data.status === 'error') {
-                        notif('error', data.message);
-                    }
-                })
-                .catch(error => {
-                    notif('error', error.message);
-                });
-        });
 
         $(document).on('click', '#henkatenHistory .save-body', function() {
             let $row = $(this).closest('tr');
@@ -568,25 +478,6 @@
                 .catch(error => {
                     notif('error', error.message);
                 });
-        });
-
-        $(document).on('click', '#henkatenHistory .cancel', function() {
-            let $row = $(this).closest('tr');
-
-            // show span
-            $row.find('.actual').show();
-
-            // hide input
-            $row.find('.editActual').hide();
-
-            // hide save button
-            $row.find('.save').hide();
-
-            // hide cancel button
-            $row.find('.cancel').hide();
-
-            // show edit button
-            $row.find('.edit').show();
         });
 
         $(document).on('click', '#henkatenHistory .cancel-body', function() {
