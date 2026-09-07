@@ -281,7 +281,7 @@
                                         ];
                                     @endphp
                                     <div class="hstack gap-1 justify-content-end">
-                                        <button type="button" class="btn btn-sm btn-light-secondary text-muted"
+                                        <button type="button" class="btn btn-sm btn-light-secondary text-muted hide-on-edit"
                                             data-bs-toggle="modal" data-bs-target="#{{ $modalId }}EmployeeDetail"
                                             title="Employee detail">
                                             <i class="ti ti-eye"></i>
@@ -299,7 +299,7 @@
                                             <i class="ti ti-x"></i>
                                         </button>
                                         <form action="{{ route('employee.planning.destroy', $data) }}" method="post"
-                                            class="delete-button">
+                                            class="delete-button hide-on-edit">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-light-danger text-danger"
@@ -468,6 +468,9 @@
 
             // Hide the edit button
             $row.find('.edit-body').hide();
+
+            // Hide detail & delete while editing
+            $row.find('.hide-on-edit').hide();
         });
 
 
@@ -514,6 +517,9 @@
                         // show edit button
                         $row.find('.edit-body').show();
 
+                        // bring back detail & delete
+                        $row.find('.hide-on-edit').show();
+
                     } else if (data.status === 'error') {
                         notif('error', data.message);
                     }
@@ -542,6 +548,9 @@
 
             // show edit button
             $row.find('.edit-body').show();
+
+            // bring back detail & delete
+            $row.find('.hide-on-edit').show();
         });
 
         function notif(type, message) {
