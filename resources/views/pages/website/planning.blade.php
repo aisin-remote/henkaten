@@ -1,6 +1,37 @@
 @extends('layouts.root.main')
 
 @section('main')
+    <style>
+        /* ponytail: cuma yang tidak bisa dibikin pakai utility bawaan tema */
+        #henkatenHistory td {
+            vertical-align: middle;
+        }
+
+        #henkatenHistory tbody tr:hover {
+            background-color: rgba(var(--bs-primary-rgb), .04);
+        }
+
+        #henkatenHistory .team-cell {
+            min-width: 15rem;
+            white-space: normal;
+        }
+
+        #henkatenHistory .pic-cell {
+            min-width: 12rem;
+            white-space: normal;
+        }
+
+        #henkatenHistory .team-chip {
+            background-color: var(--bs-tertiary-bg);
+            color: var(--bs-body-color);
+            font-weight: 400;
+        }
+
+        #henkatenHistory .editActualLine,
+        #henkatenHistory .editActual {
+            min-width: 9rem;
+        }
+    </style>
     <div class="col-12 col-lg-12">
         @if (session()->has('success'))
             <div class="alert alert-success alert-dismissible bg-success text-white border-0 fade show" role="alert">
@@ -29,28 +60,31 @@
                     @endphp
                     <div class="row">
                         <input type="hidden" name="origin" id="origin">
-                        <div class="col-12 mb-3">
+                        <div class="col-12 col-lg-6 mb-3">
+                            <label for="shift" class="form-label fw-semibold">Shift</label>
                             <select class="select2 form-select select2-hidden-accessible shift"
                                 style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true" id="shift"
                                 name="shift" required>
                                 <option value="0">Select Shift</option>
-                                @foreach ($shifts as $shift)
-                                    <option value="{{ $shift->id }}">{{ $shift->name }}</option>
+                                @foreach ($shifts as $shiftOption)
+                                    <option value="{{ $shiftOption->id }}">{{ $shiftOption->name }}</option>
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-12 mb-3">
+                        <div class="col-12 col-lg-6 mb-3">
+                            <label for="line" class="form-label fw-semibold">Line</label>
                             <select class="select2 form-select select2-hidden-accessible" style="width: 100%; height: 36px"
                                 tabindex="-1" aria-hidden="true" id="line" name="line" required>
                                 <option value="0">Select Line</option>
-                                @foreach ($lines as $line)
-                                    <option value="{{ $line->id }}">{{ $line->name }}</option>
+                                @foreach ($lines as $lineOption)
+                                    <option value="{{ $lineOption->id }}">{{ $lineOption->name }}</option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="repeater-pic-container">
                             <div class="row mb-3">
-                                <div class="col-lg-12 col-sm-12">
+                                <div class="col-lg-6 col-sm-12">
+                                    <label for="pic_name" class="form-label fw-semibold">JP</label>
                                     <select class="select2 form-select select2-hidden-accessible pic"
                                         style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true" id="pic_name"
                                         name="pic_name[]" required>
@@ -60,9 +94,8 @@
                                         @endforeach
                                     </select>
                                 </div>
-                            </div>
-                            <div class="row mb-3">
-                                <div class="col-lg-12 col-sm-12">
+                                <div class="col-lg-6 col-sm-12">
+                                    <label for="mh_name" class="form-label fw-semibold">MH</label>
                                     <select class="select2 form-select select2-hidden-accessible pic"
                                         style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true" id="mh_name"
                                         name="mh_name" required>
@@ -104,9 +137,9 @@
                                 @endfor
                             @endif
                         </div>
-                        <div class="mt-3 mb-3">
-                            <label for="" class="pb-1 text-muted">Active from</label>
-                            <input type="date" class="form-control" placeholder="Designation" name="active_from" required
+                        <div class="col-12 col-lg-6 mt-3 mb-3">
+                            <label for="active_from" class="form-label fw-semibold">Active from</label>
+                            <input type="date" class="form-control" id="active_from" name="active_from" required
                                 min="{{ date('Y-m-d') }}" value="{{ request('active_from') }}">
                         </div>
                         <div class="mb-3">
@@ -125,41 +158,33 @@
     </div>
     <div class="row">
         <div class="card shadow p-3">
-            <div class="card-header" style="background-color: white;">
-                <div class="row">
-                    <div class="col-10">
-                        <h4 class="fw-4">
-                            Employee Planning List This Week
-                            <h6 class="text-muted">
-                                {{ Carbon\Carbon::now()->format('l, j F Y') }}
-                            </h6>
-                        </h4>
+            <div class="card-header bg-transparent border-0 pb-0">
+                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-1">Employee Planning List This Week</h4>
+                        <span class="text-muted">
+                            {{ Carbon\Carbon::now()->format('l, j F Y') }}
+                            &middot; {{ count($groupedArray) }} planning
+                        </span>
                     </div>
-                    <div class="col-2 text-end">
-                        <button type="button" data-repeater-create="" class="btn btn-info waves-effect waves-light mb-3"
-                            id="addPlanning">
-                            <div class="d-flex align-items-center">
-                                <span class="rounded-3 pe-2" id="icon">
-                                    <i class="ti ti-plus"></i>
-                                </span>
-                                Create Planning
-                            </div>
-                        </button>
-                    </div>
+                    <button type="button" class="btn btn-info waves-effect waves-light" id="addPlanning">
+                        <span class="d-flex align-items-center">
+                            <span class="pe-2" id="icon"><i class="ti ti-plus"></i></span>
+                            Create Planning
+                        </span>
+                    </button>
                 </div>
             </div>
             <div class="card-body p-3">
-                <table class="table text-nowrap align-middle mb-0" id="henkatenHistory" style="width:100%">
+                <table class="table align-middle mb-0" id="henkatenHistory" style="width:100%">
                     <thead>
                         <tr>
                             <th>Line</th>
                             <th>Shift</th>
-                            <th>Planning Date</th>
-                            <th class="text-center"><span class="badge bg-info">Employee List</span></th>
-                            <th class="text-center"><span class="badge bg-warning">JP</span></th>
-                            <th class="text-center"><span class="badge bg-danger">MH/Admin</span></th>
-                            <th class="text-center">Action</th>
-                            <th class="text-center">Change Action</th>
+                            <th>Period</th>
+                            <th>Employee</th>
+                            <th>JP / MH</th>
+                            <th class="text-end">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -168,78 +193,81 @@
                                 // Split the group key to get shift, line, and week
                                 [$shift, $line, $start, $end, $line_id, $shift_id] = explode('|', $groupKey);
                                 $modalId = Str::slug($shift . $line . $start . $end . $line_id . $shift_id);
+                                $isRunning = Carbon\Carbon::parse($end)->endOfDay()->isFuture();
+                                $jpNames = collect($activePics)
+                                    ->where('line_id', $line_id)
+                                    ->where('shift_id', $shift_id)
+                                    ->map(fn($pic) => $pic->employee?->name)
+                                    ->filter()
+                                    ->implode(', ');
+                                $mhNames = collect($activeMhs)
+                                    ->where('line_id', $line_id)
+                                    ->where('shift_id', $shift_id)
+                                    ->map(fn($mh) => $mh->employee?->name)
+                                    ->filter()
+                                    ->implode(', ');
                             @endphp
                             <tr>
-                                <td class="w-10">
-                                    <span class="actual-line line"
+                                <td class="text-nowrap">
+                                    <span class="actual-line line badge bg-light-primary text-primary fw-semibold"
                                         data-line-id="{{ $line_id }}">{{ $line }}</span>
-                                    <select id="editActualLine" class="form-select editActualLine"
-                                        style="border-radius:6px; display:none">
-                                        @foreach ($lines as $line)
-                                            <option value="{{ $line->id }}">{{ $line->name }}</option>
+                                    <select class="form-select form-select-sm editActualLine" style="display:none">
+                                        @foreach ($lines as $lineOption)
+                                            <option value="{{ $lineOption->id }}">{{ $lineOption->name }}</option>
                                         @endforeach
                                     </select>
                                 </td>
-                                <td class="w-10">
-                                    <span class="actual shift"
+                                <td class="text-nowrap">
+                                    <span class="actual shift badge bg-light-secondary text-muted border"
                                         data-shift-id="{{ $shift_id }}">{{ $shift }}</span>
-                                    <select id="editActual" class="form-select editActual"
-                                        style="border-radius:6px; display:none">
-                                        @foreach ($shifts as $shift)
-                                            <option value="{{ $shift->id }}">{{ $shift->name }}</option>
+                                    <select class="form-select form-select-sm editActual" style="display:none">
+                                        @foreach ($shifts as $shiftOption)
+                                            <option value="{{ $shiftOption->id }}">{{ $shiftOption->name }}</option>
                                         @endforeach
                                     </select>
                                 </td>
-                                <td>
-                                    {{ Carbon\Carbon::parse($start)->format('j F') }}
-                                    -
-                                    {{ Carbon\Carbon::parse($end)->format('j F') }}
+                                <td class="text-nowrap">
+                                    <div>
+                                        {{ Carbon\Carbon::parse($start)->format('j M') }} &ndash;
+                                        {{ Carbon\Carbon::parse($end)->format('j M Y') }}
+                                    </div>
+                                    <small class="{{ $isRunning ? 'text-success' : 'text-danger' }}">
+                                        <i class="ti {{ $isRunning ? 'ti-player-play' : 'ti-clock-off' }}"></i>
+                                        {{ $isRunning ? 'Running' : 'Expired' }}
+                                    </small>
                                     <input type="hidden" value="{{ $end }}" class="expired">
                                 </td>
-                                <td>
-                                    <div class="row">
-                                        @foreach (array_chunk($employees, ceil(count($employees) / 2)) as $chunk)
-                                            <div class="col-6">
-                                                <ul class="list-group">
-                                                    @foreach ($chunk as $employee)
-                                                        <li class="list-group-item text-break">
-                                                            {{ $employee->name }}
-                                                        </li>
-                                                    @endforeach
-                                                </ul>
-                                            </div>
+                                <td class="team-cell">
+                                    <a role="button"
+                                        class="text-decoration-none d-inline-flex align-items-center gap-1 mb-1"
+                                        data-bs-toggle="modal" data-bs-target="#{{ $modalId }}EmployeeDetail">
+                                        <i class="ti ti-users text-info"></i>
+                                        <span class="fw-semibold">{{ count($employees) }}</span>
+                                        <span class="text-muted">employee</span>
+                                    </a>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach (array_slice($employees, 0, 4) as $employee)
+                                            <span class="badge team-chip">{{ $employee->name }}</span>
                                         @endforeach
+                                        @if (count($employees) > 4)
+                                            <a role="button" class="badge team-chip text-decoration-none"
+                                                data-bs-toggle="modal" data-bs-target="#{{ $modalId }}EmployeeDetail">
+                                                +{{ count($employees) - 4 }} more
+                                            </a>
+                                        @endif
                                     </div>
                                 </td>
-                                <td>
-                                    <ul class="list-group">
-                                        <li class="list-group-item text-center">
-                                            @foreach ($activePics as $activePic)
-                                                @if ($activePic->line_id == $line_id && $activePic->shift_id == $shift_id)
-                                                    {{ $activePic->employee->name }}
-                                                @endif
-                                            @endforeach
-                                        </li>
-                                    </ul>
+                                <td class="pic-cell">
+                                    <div class="d-flex align-items-baseline gap-2">
+                                        <span class="badge bg-light-warning text-warning">JP</span>
+                                        <span>{{ $jpNames ?: '-' }}</span>
+                                    </div>
+                                    <div class="d-flex align-items-baseline gap-2 mt-1">
+                                        <span class="badge bg-light-danger text-danger">MH</span>
+                                        <span>{{ $mhNames ?: '-' }}</span>
+                                    </div>
                                 </td>
-                                <td>
-                                    <ul class="list-group">
-                                        <li class="list-group-item text-center">
-                                            @foreach ($activeMhs as $activeMh)
-                                                @if ($activeMh->line_id == $line_id && $activeMh->shift_id == $shift_id)
-                                                    {{ $activeMh->employee->name }}
-                                                @endif
-                                            @endforeach
-                                        </li>
-                                    </ul>
-                                </td>
-                                <td class="text-center">
-                                    <a class="btn btn-secondary view-employee mb-1" data-bs-toggle="modal"
-                                        data-bs-target="#{{ $modalId }}EmployeeDetail">
-                                        <span class="rounded-3" id="icon">
-                                            <i class="ti ti-search"></i>
-                                        </span>
-                                    </a>
+                                <td class="text-end text-nowrap">
                                     @php
                                         $employeeData = [];
                                         foreach ($employees as $employee) {
@@ -252,27 +280,34 @@
                                             'active_from' => $start,
                                         ];
                                     @endphp
-                                    <form action="{{ route('employee.planning.destroy', $data) }}" method="post"
-                                        class="delete-button">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-danger">
-                                            <span class="rounded-3" id="icon">
-                                                <i class="ti ti-x"></i>
-                                            </span>
+                                    <div class="hstack gap-1 justify-content-end">
+                                        <button type="button" class="btn btn-sm btn-light-secondary text-muted"
+                                            data-bs-toggle="modal" data-bs-target="#{{ $modalId }}EmployeeDetail"
+                                            title="Employee detail">
+                                            <i class="ti ti-eye"></i>
                                         </button>
-                                    </form>
-                                </td>
-                                <td class="text-center" id="body">
-                                    <button class="btn btn-icon btn-warning fw-bolder edit-body" id="edit-body">
-                                        Change Line/Shift
-                                    </button>
-                                    <button class="btn btn-icon btn-success save-body mb-1" style="display: none">
-                                        <i class="fas fa-check"></i>
-                                    </button>
-                                    <button class="btn btn-icon btn-danger cancel-body mb-1" style="display: none">
-                                        <i class="fas fa-times"></i>
-                                    </button>
+                                        <button class="btn btn-sm btn-light-warning text-warning edit-body"
+                                            title="Change line / shift">
+                                            <i class="ti ti-arrows-exchange"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-success save-body" style="display: none"
+                                            title="Save">
+                                            <i class="ti ti-check"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-light-secondary cancel-body" style="display: none"
+                                            title="Cancel">
+                                            <i class="ti ti-x"></i>
+                                        </button>
+                                        <form action="{{ route('employee.planning.destroy', $data) }}" method="post"
+                                            class="delete-button">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-light-danger text-danger"
+                                                title="Delete planning">
+                                                <i class="ti ti-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach
@@ -315,35 +350,38 @@
 
         <div class="modal fade" id="{{ $modalId }}EmployeeDetail" tabindex="-1" role="dialog"
             aria-labelledby="employeeModalLabel" aria-hidden="true" style="display: none;">
-            <div class="modal-dialog modal-dialog-centered modal-md" role="document">
-                <div class="modal-content p-3">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title mb-0">{{ $line }} &middot; {{ $shift }}</h5>
+                            <small class="text-muted">
+                                {{ Carbon\Carbon::parse($start)->format('j M') }} &ndash;
+                                {{ Carbon\Carbon::parse($end)->format('j M Y') }}
+                                &middot; {{ count($employees) }} employee
+                            </small>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
                     <div class="modal-body">
-                        <div class="row justify-content-center">
-                            <div class="owl-carousel owl-theme" id="carousel_{{ $modalId }}">
-                                @foreach ($employees as $emp)
-                                    <div class="item" data-employee="{{ json_encode($emp) }}">
-                                        <div class="text-center">
-                                            <img src="{{ asset('uploads/doc/' . $emp->photo) }}" class="rounded-1 img"
-                                                width="150"
-                                                style="width: 150px !important; margin-left: auto;
-                                            margin-right: auto;"
-                                                loading="lazy">
-                                            <div class="mt-n2">
-                                                <span class="badge bg-primary">{{ $emp->role }}</span>
-                                                <h3 class="card-title mt-3">{{ $emp->name }}</h3>
-                                                <h6 class="card-subtitle mt-1">{{ $emp->npk }}</h6>
-                                                <div class="row mt-4">
-                                                    <div class="col-12">
-                                                        <button class="btn btn-light-danger text-danger"
-                                                            style="width: 100% !important">POS
-                                                            {{ strtoupper($emp->pos) }}</button>
-                                                    </div>
-                                                </div>
-                                            </div>
+                        <div class="row g-3">
+                            @foreach ($employees as $emp)
+                                <div class="col-12 col-sm-6 col-lg-4">
+                                    <div class="border rounded-2 h-100 p-3 text-center">
+                                        <img src="{{ asset('uploads/doc/' . $emp->photo) }}" class="rounded-2 mb-2"
+                                            style="width: 96px; height: 96px; object-fit: cover" loading="lazy"
+                                            alt="{{ $emp->name }}">
+                                        <div class="fw-semibold text-break">{{ $emp->name }}</div>
+                                        <div class="text-muted">{{ $emp->npk }}</div>
+                                        <div class="d-flex flex-wrap gap-1 justify-content-center mt-2">
+                                            <span class="badge bg-light-primary text-primary">{{ $emp->role }}</span>
+                                            <span class="badge bg-light-danger text-danger">
+                                                POS {{ strtoupper($emp->pos) }}
+                                            </span>
                                         </div>
                                     </div>
-                                @endforeach
-                            </div>
+                                </div>
+                            @endforeach
                         </div>
                     </div>
                 </div>
@@ -378,6 +416,11 @@
         // initialize datatable
         var table = $('#henkatenHistory').DataTable({
             scrollX: true,
+            pageLength: 25,
+            columnDefs: [{
+                orderable: false,
+                targets: [3, 4, 5]
+            }],
         });
 
         $('#addSkill').on('click', function() {
@@ -519,16 +562,6 @@
     });
 
     $(document).ready(function() {
-        let owl = $('.owl-carousel');
-        owl.owlCarousel({
-            margin: 20,
-            autoplay: true,
-            loop: owl.children().length > 1,
-            autoWidth: false,
-            touchDrag: true,
-            nav: true,
-            items: 1
-        })
         // clear all local storage when page load
         function clearLocalStorageExcept(excludedKeys) {
             // Loop through all keys in local storage
