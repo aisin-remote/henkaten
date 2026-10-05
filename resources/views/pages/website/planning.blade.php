@@ -772,7 +772,7 @@
                                 name = 'MH';
                                 tag =
                                     `<input type="text" class="form-control" placeholder="Employee Name" name="pos[]" value="${name}" disabled>`;
-                            } else if (line.startsWith('AS') && line.charAt(2) !== '0' &&
+                            } else if (@json($origin->name === 'ELECTRIC') && line.startsWith('AS') && line.charAt(2) !== '0' &&
                                 i === data.total && data.total !== 1) {
                                 name = 'Last Man';
                                 tag =

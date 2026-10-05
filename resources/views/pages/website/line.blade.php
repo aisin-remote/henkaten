@@ -490,6 +490,7 @@
                                         $pos_name = 'HAITO';
                                         $pos_number = false;
                                     } elseif (
+                                        $origin->name === 'ELECTRIC' &&
                                         substr($line->name, 0, 2) === 'AS' &&
                                         substr($line->name, 2, 1) !== '0' &&
                                         $emp->pos->pos == $line->total_emp &&
