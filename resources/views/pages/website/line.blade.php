@@ -826,6 +826,10 @@
             $photoId = "photo-$hid";
         @endphp
 
+        {{-- Ditunda sampai diklik: lihat pastikanModal() di bawah. Satu baris
+             abnormality membawa tiga modal; pada line tersibuk itu 40 modal
+             dan ~5.000 elemen DOM yang dibangun browser padahal jarang dibuka. --}}
+        <template class="modal-tunda" data-modal-id="{{ $hid }}Troubleshoot">
         <div class="modal fade modal-lg troubleshootModal" id="{{ $hid }}Troubleshoot" tabindex="-1"
             aria-labelledby="bs-example-modal-xl" style="display: none;" aria-hidden="true">
             <div class="modal-dialog">
@@ -1155,12 +1159,17 @@
                 </div>
             </div>
         </div>
+        </template>
     @endforeach
     {{-- end of modal troubleshoot --}}
 
     {{-- modal approve --}}
     @foreach ($histories as $history)
         @php $hid = $history->henkaten->id; @endphp
+        {{-- Ditunda sampai diklik: lihat pastikanModal() di bawah. Satu baris
+             abnormality membawa tiga modal; pada line tersibuk itu 40 modal
+             dan ~5.000 elemen DOM yang dibangun browser padahal jarang dibuka. --}}
+        <template class="modal-tunda" data-modal-id="{{ $hid }}Approve">
         <div class="modal fade modal-md" id="{{ $hid }}Approve" tabindex="-1"
             aria-labelledby="bs-example-modal-xl" style="display: none;" aria-hidden="true">
             <div class="modal-dialog">
@@ -1193,6 +1202,7 @@
                 </div>
             </div>
         </div>
+        </template>
     @endforeach
     {{-- end of modal approve --}}
 
@@ -1207,6 +1217,10 @@
             $tableNo = optional($history->henkaten->henkatenManagement)->table_no;
         @endphp
 
+        {{-- Ditunda sampai diklik: lihat pastikanModal() di bawah. Satu baris
+             abnormality membawa tiga modal; pada line tersibuk itu 40 modal
+             dan ~5.000 elemen DOM yang dibangun browser padahal jarang dibuka. --}}
+        <template class="modal-tunda" data-modal-id="{{ $hid }}Detail">
         <div class="modal fade line-detail-modal" id="{{ $hid }}Detail" tabindex="-1"
             aria-labelledby="detail-title-{{ $hid }}" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -1326,6 +1340,7 @@
                 </div>
             </div>
         </div>
+        </template>
     @endforeach
     {{-- end of modal detail --}}
 
@@ -1563,6 +1578,26 @@
             dropdownParent: $('#materialModal')
         });
 
+        /*
+         * Modal per-baris abnormality disimpan di dalam <template> dan baru
+         * dipasang ke DOM saat tombolnya diklik.
+         *
+         * Isi <template> tetap ikut terkirim, tapi tidak pernah dibangun jadi
+         * elemen: tidak kena style, tidak kena layout. Itu bagian yang mahal di
+         * tablet — bukan ukuran berkasnya, yang setelah gzip cuma 47 KB.
+         *
+         * Diukur di ASIP02 (11 abnormality terbuka): 40 modal, 6.726 elemen.
+         */
+        function pastikanModal(modalId) {
+            const tpl = document.querySelector('template.modal-tunda[data-modal-id="' + modalId + '"]');
+            if (!tpl) return; // sudah dipasang sebelumnya
+
+            // disisipkan di posisi aslinya, bukan dipindah ke body, supaya tidak
+            // ada aturan CSS yang bergantung pada induknya ikut berubah
+            tpl.parentNode.insertBefore(tpl.content, tpl);
+            tpl.remove();
+        }
+
         // ===== Bootstrap 5 modal OPEN (tanpa jQuery plugin)
         function openBsModal(modalId) {
             const el = document.getElementById(modalId);
@@ -1574,6 +1609,7 @@
         // open troubleshoot modal
         $(document).on('click', '.troubleshoot', function() {
             const historyId = $(this).data('history-id');
+            pastikanModal(`${historyId}Troubleshoot`);
             openBsModal(`${historyId}Troubleshoot`);
 
             const $modal = $(`#${historyId}Troubleshoot`);
@@ -1588,12 +1624,14 @@
         // open approve modal
         $(document).on('click', '.approve', function() {
             const historyId = $(this).data('history-id');
+            pastikanModal(`${historyId}Approve`);
             openBsModal(`${historyId}Approve`);
         });
 
         // open detail modal
         $(document).on('click', '.detail', function() {
             const historyId = $(this).data('history-id');
+            pastikanModal(`${historyId}Detail`);
             openBsModal(`${historyId}Detail`);
         });
 
@@ -1627,13 +1665,15 @@
             return true;
         });
 
-        $('.henkatenTroubleshoot').on('submit', function() {
+        // delegasi: form ini baru ada setelah modalnya dipasang dari <template>
+        $(document).on('submit', '.henkatenTroubleshoot', function() {
             fillOriginInForm($(this));
             kunciTombolKirim($(this).find('.troubleshootSubmitButton'), 'Menyimpan...');
             return true;
         });
 
-        $('.henkatenApproval').on('submit', function() {
+        // delegasi: form ini baru ada setelah modalnya dipasang dari <template>
+        $(document).on('submit', '.henkatenApproval', function() {
             fillOriginInForm($(this));
             kunciTombolKirim($(this).find('.approveSubmitButton'), 'Memproses...');
             return true;

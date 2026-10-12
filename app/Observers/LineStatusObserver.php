@@ -28,10 +28,41 @@ use Carbon\Carbon;
  */
 class LineStatusObserver
 {
+    /**
+     * Line baru langsung dapat titik awal.
+     *
+     * Tanpa ini, line yang statusnya belum pernah berpindah tidak punya satu
+     * pun event — dan penggeser waktu menampilkannya sebagai "belum ada
+     * riwayat" selamanya, padahal statusnya jelas ada di tabel lines. Itu yang
+     * terjadi pada 48 dari 51 line sebelum baris ini ada.
+     */
+    public function created(Line $line): void
+    {
+        $this->tulis($line, collect(LineStatusService::TYPES)
+            ->mapWithKeys(fn ($type) => [$type => [
+                'dari' => null,
+                'ke' => (string) $line->getAttribute('status_' . $type),
+            ]])
+            ->filter(fn ($nilai) => $nilai['ke'] !== '')
+            ->all());
+    }
+
     public function updated(Line $line): void
     {
         $berubah = $this->statusYangBerubah($line);
 
+        if ($berubah === []) {
+            return;
+        }
+
+        $this->tulis($line, $berubah);
+    }
+
+    /**
+     * @param  array<string, array{dari: ?string, ke: string}>  $berubah
+     */
+    private function tulis(Line $line, array $berubah): void
+    {
         if ($berubah === []) {
             return;
         }

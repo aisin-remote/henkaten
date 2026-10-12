@@ -37,6 +37,65 @@ class LineStatusHistoryTest extends TestCase
         ], $status));
     }
 
+    public function test_line_baru_langsung_punya_titik_awal(): void
+    {
+        /*
+         * Observer dulu hanya menulis saat status BERPINDAH. Akibatnya line yang
+         * statusnya tidak pernah berubah tidak punya satu pun event, dan
+         * penggeser waktu menampilkannya sebagai "belum ada riwayat" untuk semua
+         * waktu termasuk sekarang — padahal statusnya terbaca jelas di tabel
+         * lines. Di produksi itu kena 48 dari 51 line.
+         */
+        $line = $this->buatLine(['status_machine' => 'henkaten']);
+
+        $this->assertDatabaseCount('line_status_events', 4);
+
+        foreach (['man' => 'running', 'method' => 'running', 'machine' => 'henkaten', 'material' => 'running'] as $type => $status) {
+            $this->assertDatabaseHas('line_status_events', [
+                'line_id' => $line->id,
+                'type' => $type,
+                'from_status' => null,
+                'to_status' => $status,
+            ]);
+        }
+    }
+
+    public function test_keadaan_sekarang_sama_dengan_isi_tabel_lines(): void
+    {
+        $line = $this->buatLine(['status_man' => 'stop']);
+
+        $keadaan = (new LineStatusHistory)->stateAt(Carbon::now())[$line->id] ?? [];
+
+        // assertEquals, bukan assertSame: urutan kuncinya mengikuti
+        // LineStatusService::TYPES dan bukan bagian dari kontraknya
+        $this->assertEquals([
+            'man' => 'stop',
+            'method' => 'running',
+            'machine' => 'running',
+            'material' => 'running',
+        ], $keadaan);
+    }
+
+    public function test_titik_awal_tidak_menebak_keadaan_sebelum_dicatat(): void
+    {
+        // yang diketahui adalah keadaan SEKARANG; kapan itu mulai berlaku tidak
+        // diketahui, jadi waktu sebelum titik awal tetap kosong
+        $line = $this->buatLine();
+
+        $sebelum = (new LineStatusHistory)->stateAt(Carbon::now()->subMinute());
+
+        $this->assertArrayNotHasKey($line->id, $sebelum->all());
+    }
+
+    public function test_line_yang_mati_tidak_dibaca_sebagai_berjalan(): void
+    {
+        // empat-empatnya off; sebelum ini terbaca 'running' karena fallback
+        $this->assertSame('off', LineStatusHistory::worst(['off', 'off', 'off', 'off']));
+        $this->assertSame('running', LineStatusHistory::worst(['off', 'running', 'off', 'off']));
+        $this->assertSame('stop', LineStatusHistory::worst(['off', 'stop']));
+        $this->assertSame('henkaten', LineStatusHistory::worst(['off', 'henkaten']));
+    }
+
     public function test_perubahan_status_tercatat_satu_baris(): void
     {
         $line = $this->buatLine();

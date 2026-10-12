@@ -99,6 +99,19 @@ class LineStatusHistory
      */
     public static function worst(array $statuses, string $fallback = 'running'): string
     {
+        /*
+         * Tidak ada stop/henkaten TAPI juga tidak ada yang running berarti
+         * line-nya mati — bukan berjalan normal.
+         *
+         * resolve() memakai fallback 'running' karena di sana ia MENGHITUNG
+         * status line dari daftar henkaten yang terbuka: tidak ada masalah =
+         * jalan. Di sini kita MEMBACA status yang sudah tercatat, dan empat
+         * 'off' yang terbaca sebagai 'running' itu kebohongan yang terlihat.
+         */
+        if ($statuses !== [] && ! in_array('running', $statuses, true)) {
+            $fallback = 'off';
+        }
+
         return LineStatusService::resolve($statuses, $fallback);
     }
 
