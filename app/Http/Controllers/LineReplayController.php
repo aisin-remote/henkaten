@@ -31,8 +31,16 @@ class LineReplayController extends Controller
     {
         $line = Line::findOrFail($lineId);
 
+        /*
+         * Dikonversi ke zona aplikasi, BUKAN dipakai apa adanya.
+         *
+         * Penggeser mengirim at.toISOString() yang selalu UTC ("...08:11:18Z").
+         * Carbon mempertahankan zona itu, lalu query membandingkannya dengan
+         * changed_at yang tersimpan sebagai waktu lokal — jadi meleset 7 jam
+         * dan seluruh riwayat 7 jam terakhir terbaca "belum tercatat".
+         */
         $at = $request->filled('at')
-            ? Carbon::parse($request->string('at')->toString())
+            ? Carbon::parse($request->string('at')->toString())->setTimezone(config('app.timezone'))
             : Carbon::now();
 
         // Tidak ada gunanya menanyakan masa depan; dibatasi ke sekarang supaya
