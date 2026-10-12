@@ -48,11 +48,10 @@
             <div class="topcard-brief align-items-start">
                 <span class="d-label">Yel-yel</span>
                 @if ($yellItems->isNotEmpty())
-                    <ol class="tight-list">
-                        @foreach ($yellItems as $item)
-                            <li><b>{{ $loop->iteration }}</b><span>{{ $item }}</span></li>
-                        @endforeach
-                    </ol>
+                    <button type="button" class="yell-preview" data-yell-preview data-bs-toggle="modal" data-bs-target="#yellModal">
+                        <span>{{ $yellItems->first() }}</span>
+                        <small><i class="ti ti-list-details"></i> Lihat semua</small>
+                    </button>
                 @else
                     <span>Belum ada yel-yel untuk hari ini</span>
                 @endif
@@ -215,6 +214,32 @@
             </div>
         @endforelse
     </section>
+
+    @if ($yellItems->isNotEmpty())
+        <div class="modal fade" id="yellModal" tabindex="-1" aria-labelledby="yellModalTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="yellModalTitle">Yel-yel hari ini</h5>
+                            <small class="text-muted">{{ now()->translatedFormat('l, j F Y') }}</small>
+                        </div>
+                        <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <ol class="tight-list yell-modal-list">
+                            @foreach ($yellItems as $item)
+                                <li><b>{{ $loop->iteration }}</b><span>{{ $item }}</span></li>
+                            @endforeach
+                        </ol>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-light" type="button" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     @foreach ([['supervisorModal', 'Pilih Supervisor', 'supervisorSelect', $supervisors, 'supervisorForm'], ['firstPicModal', 'Pilih Leader 1', 'firstPicSelect', $employees, 'firstPicForm'], ['secondPicModal', 'Pilih Leader 2', 'secondPicSelect', $employees, 'secondPicForm']] as [$modalId, $title, $selectId, $options, $buttonId])
         <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">{{ $title }}</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><label class="form-label" for="{{ $selectId }}">Karyawan</label><select class="form-select" id="{{ $selectId }}"><option value="">Pilih karyawan</option>@foreach ($options as $option)<option value="{{ $option->id }}">{{ $option->name }}</option>@endforeach</select><div class="alert d-none mt-3 mb-0" role="alert" data-modal-feedback></div></div><div class="modal-footer"><button class="btn btn-light" type="button" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" type="button" id="{{ $buttonId }}"><i class="ti ti-check"></i> Simpan</button></div></div></div></div>

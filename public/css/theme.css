@@ -1512,6 +1512,14 @@ button.position-map-marker:active { cursor: grabbing; }
 .topcard-brief { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--c-ink-soft); }
 .topcard-brief + .topcard-brief { margin-top: 6px; }
 .topcard-brief .d-label { flex: none; min-width: 92px; }
+.yell-preview { min-width: 0; flex: 1; display: flex; align-items: center; gap: 14px; padding: 10px 12px; border: 0; border-radius: var(--r-field); background: var(--c-surface); color: var(--c-ink); text-align: left; transition: background-color .18s ease; }
+.yell-preview > span { min-width: 0; line-height: 1.45; }
+.yell-preview > small { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding-left: 14px; border-left: 1px solid var(--c-line); color: var(--c-ink-muted); font-weight: 700; white-space: nowrap; }
+.yell-preview:hover { background: var(--c-line); }
+.yell-preview:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.yell-modal-list { gap: 16px; }
+.yell-modal-list li { align-items: flex-start; font-size: 15px; line-height: 1.55; }
+.yell-modal-list li b { margin-top: 3px; }
 .topcard-shift { min-width: 0; border-left: 1px solid var(--c-line); padding-left: 24px; }
 .topcard-shift-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .topcard-shift-head h2 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }

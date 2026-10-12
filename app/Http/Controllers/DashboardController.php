@@ -128,7 +128,11 @@ class DashboardController extends Controller
             return $this->portal();
         }
         
-        $yell = Yell::whereDate('date', Carbon::today())->first();
+        // Master yel-yel cukup diset sekali berdasarkan angka tanggal.
+        // Contoh: jadwal tanggal 12 berlaku lagi pada tanggal 12 setiap bulan.
+        $yell = Yell::forCalendarDate(Carbon::today())
+            ->latest('updated_at')
+            ->first();
         
         // get current pivot
         $currentDateTime = Carbon::now();
