@@ -535,7 +535,7 @@
                 return `<div class="planning-pos-row" data-plan-pos="${pos}">
                     <div class="planning-pos-label"><span>${pos}</span><b>Pos ${pos}</b></div>
                     <input type="hidden" name="pos[]" value="${pos}">
-                    <select class="select2 form-select employee_id" name="employee_id[]" required>
+                    <select class="select2 form-select employee_id" name="employee_id[]">
                         <option value="">Pilih operator</option>${options}
                     </select>
                 </div>`;
@@ -659,6 +659,33 @@
                     });
                 });
         });
+
+        /*
+         * Kolom wajib yang di-select2 itu lebarnya 1px (select2-hidden-accessible).
+         * Kalau kosong, browser menolak submit dan menempelkan pesannya ke elemen
+         * 1px itu — tidak terlihat di mana pun, dan tombol Simpan terasa mati.
+         * Pesannya dipindahkan ke toast, sekalian membuka pilihan yang kosong.
+         */
+        document.getElementById('planning-form').addEventListener('invalid', function (e) {
+            var kontrol = e.target;
+
+            if (Math.round(kontrol.getBoundingClientRect().width) > 4) return;
+
+            e.preventDefault();
+
+            var label = document.querySelector('label[for="' + kontrol.id + '"]');
+            iziToast.error({
+                title: 'Belum lengkap',
+                message: 'Isi dulu ' + (label ? label.textContent.trim() : 'kolom yang wajib') + '.',
+                position: 'bottomRight'
+            });
+
+            var widget = kontrol.nextElementSibling;
+            if (widget && widget.classList.contains('select2')) {
+                widget.scrollIntoView({ block: 'center' });
+                $(kontrol).select2('open');
+            }
+        }, true);
 
         $(function() {
             // origin dibawa dari penyimpanan lokal, sama seperti halaman lain
