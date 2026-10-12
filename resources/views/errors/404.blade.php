@@ -1,62 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="id">
 <head>
-    <!-- Title -->
-    <title>Mordenize</title>
-    <!-- Required Meta Tag -->
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="handheldfriendly" content="true" />
-    <meta name="MobileOptimized" content="width" />
-    <meta name="description" content="Mordenize" />
-    <meta name="author" content="" />
-    <meta name="keywords" content="Mordenize" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <!-- Favicon -->
-    <link rel="shortcut icon" type="image/png" href="{{ asset('images/favicon.ico') }}" />
-
-    <!-- Core Css -->
-    <link id="themeColors" rel="stylesheet" href={{ asset('dist/css/style.min.css') }} />
+    <title>Halaman tidak ditemukan · Digital Henkaten</title>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('images/favicon.ico') }}">
+    <link rel="stylesheet" href="{{ asset('css/bootstrap.min.css') }}"><link rel="stylesheet" href="{{ asset('css/tabler-icons.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
 </head>
-
 <body>
-    <!-- Preloader -->
-    <div class="preloader">
-        <img src="{{ asset('images/favicon.ico') }}" alt="loader" class="lds-ripple img-fluid" />
-    </div>
-    <!-- Body Wrapper -->
-    <div class="page-wrapper" id="main-wrapper" data-layout="horizontal" data-navbarbg="skin6" data-sidebartype="full"
-        data-sidebar-position="fixed" data-header-position="fixed">
-        <div class="position-relative overflow-hidden min-vh-100 d-flex align-items-center justify-content-center">
-            <div class="d-flex align-items-center justify-content-center w-100">
-                <div class="row justify-content-center w-100">
-                    <div class="col-lg-4">
-                        <div class="text-center">
-                            <img src="{{ asset('images/errorimg.svg') }}" alt="" class="img-fluid"
-                                width="500">
-                            <h1 class="fw-semibold mb-7 fs-9">Opps!!!</h1>
-                            <h4 class="fw-semibold mb-7">This page you are looking for could not be found.</h4>
-                            <a class="btn btn-primary" href="{{ route('dashboard.index') }}" role="button">Go Back to
-                                Home</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Import Js Files -->
-    <script src={{ asset('dist/libs/jquery/dist/jquery.min.js') }}></script>
-    <script src={{ asset('dist/libs/simplebar/dist/simplebar.min.js') }}></script>
-    <script src={{ asset('dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js') }}></script>
-    <!-- core files -->
-    <script src={{ asset('dist/js/app.min.js') }}></script>
-    <script src={{ asset('dist/js/app.horizontal.init.js') }}></script>
-    <script src={{ asset('dist/js/app-style-switcher.js') }}></script>
-    <script src={{ asset('dist/js/sidebarmenu.js') }}></script>
-
-    <script src={{ asset('dist/js/custom.js') }}></script>
+    <main class="min-vh-100 d-grid" style="place-items:center;padding:24px"><div class="text-center" style="max-width:560px"><span class="app-brand-mark mx-auto mb-4"><i class="ti ti-route-off"></i></span><div class="d-label mb-2">Error 404</div><h1 style="font-size:clamp(38px,7vw,72px);letter-spacing:-.05em">Halaman tidak ditemukan.</h1><p class="text-muted mt-3 mb-4">Tautan mungkin sudah berubah atau halaman tidak tersedia untuk akunmu.</p><a class="btn btn-primary" href="{{ auth()->check() ? route('dashboard.index') : route('login.index') }}"><i class="ti ti-arrow-left"></i> Kembali ke {{ auth()->check() ? 'dashboard' : 'login' }}</a></div></main>
 </body>
-
 </html>

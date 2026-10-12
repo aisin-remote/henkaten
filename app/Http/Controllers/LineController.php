@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Line;
 use App\Models\Origin;
+use App\Models\Position;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class LineController extends Controller
 {
-    public function index($originId = null)
+    public function index(Request $request, $originId = null)
     {
         // Get the origin id from the authenticated user
         if (json_decode(auth()->user()->origin_id)) {
@@ -26,15 +27,31 @@ class LineController extends Controller
             $origins = Origin::where('id', $empOrigin)->first();
         }
 
-        $lines = Line::with(['origin', 'position'])
-            ->where('origin_id', $empOrigin)
+        $baseLines = Line::where('origin_id', $empOrigin);
+        $totalLines = (clone $baseLines)->count();
+        $totalPositions = Position::whereHas('line', fn ($query) => $query->where('origin_id', $empOrigin))->count();
+        $withCoordinates = (clone $baseLines)->whereHas('position', fn ($query) => $query
+            ->whereNotNull('top')
+            ->whereNotNull('left'))
+            ->count();
+
+        $lines = (clone $baseLines)
+            ->with(['origin:id,name', 'position'])
             ->withCount('position')
+            ->when($request->filled('q'), fn ($query) => $query->where('name', 'like', '%'.$request->string('q')->trim().'%'))
             ->latest()
-            ->get();
+            ->paginate(10)
+            ->withQueryString();
 
         $origins = Origin::orderBy('name', 'asc')->get();
 
-        return view('pages.website.addLine', compact('lines', 'origins'));
+        return view('pages.website.addLine', compact(
+            'lines',
+            'origins',
+            'totalLines',
+            'totalPositions',
+            'withCoordinates'
+        ));
     }
 
     public function store(Request $request)

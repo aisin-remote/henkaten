@@ -15,7 +15,10 @@
     <meta name="keywords" content="Mordenize" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <!--  Favicon -->
-    <link rel="shortcut icon" type="image/png" href={{ asset('images/favicon.ico') }} />
+    {{-- SVG dulu (satu berkas untuk semua ukuran, ikut tema bilah tab);
+         .ico tetap ada untuk browser lama yang belum paham SVG. --}}
+    <link rel="icon" type="image/svg+xml" href="{{ asset('images/favicon.svg') }}">
+    <link rel="alternate icon" type="image/x-icon" href="{{ asset('images/favicon.ico') }}">
     <!-- Core Css -->
     <link id="themeColors" rel="stylesheet" href={{ asset('dist/css/style.min.css') }} />
 </head>
@@ -43,7 +46,7 @@
     </div>
 
     <!--  Import Js Files -->
-    <script src={{ asset('dist/libs/jquery/dist/jquery.min.js') }}></script>
+    <script src={{ asset('js/jquery-3.6.3.min.js') }}></script>
     <script src={{ asset('dist/libs/simplebar/dist/simplebar.min.js') }}></script>
     <script src={{ asset('dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js') }}></script>
     <!--  core files -->

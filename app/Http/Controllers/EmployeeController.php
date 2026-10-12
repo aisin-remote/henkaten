@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Storage;
 class EmployeeController extends Controller
 {
 
-    public function index($originId = null)
+    public function index(Request $request, $originId = null)
     {
         // Get the origin id from the authenticated user
         if(json_decode(auth()->user()->origin_id)){
@@ -41,23 +41,25 @@ class EmployeeController extends Controller
             $origins = Origin::where('id', $empOrigin)->first();
         }
 
-        // Paginate employees with eager loading of related skills through EmployeeSkill
-        $masterEmployees = Employee::with(['employeeSkill.skill'])->where('origin_id', $empOrigin)->get();
+        $employees = Employee::where('origin_id', $empOrigin);
+        $totalEmployees = (clone $employees)->count();
+        $activeCount = (clone $employees)->whereRaw('LOWER(status) = ?', ['active'])->count();
+        $newThisMonth = (clone $employees)->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])->count();
+        $withoutSkill = (clone $employees)->whereDoesntHave('employeeSkill')->count();
 
-        // Prepare employee details including skills and levels
-        $employeeDetails = [];
-        foreach ($masterEmployees as $employee) {
-            $skills = $employee->employeeSkill->map(function ($employeeSkill) {
-                return (object) [
-                    'name' => $employeeSkill->skill->name,
-                    'level' => $employeeSkill->skill->level // Assuming 'level' is stored in EmployeeSkill
-                ];
-            });
-
-            $employeeDetails[$employee->id] = (object) [
-                'skills' => $skills
-            ];
-        }
+        $masterEmployees = (clone $employees)
+            ->withCount('employeeSkill')
+            ->when($request->filled('q'), function ($query) use ($request) {
+                $search = (string) $request->string('q')->trim();
+                $query->where(function ($employee) use ($search) {
+                    $employee->where('name', 'like', "%{$search}%")
+                        ->orWhere('npk', 'like', "%{$search}%")
+                        ->orWhere('role', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy('name')
+            ->paginate(25)
+            ->withQueryString();
 
         // Retrieve all distinct skill names for dropdown or other purposes
         $nameSkills = Skill::distinct()->where('origin_id', $empOrigin)->pluck('name');
@@ -65,7 +67,10 @@ class EmployeeController extends Controller
         return view('pages.website.registEmployee', [
             'skills' => $nameSkills,
             'masterEmployee' => $masterEmployees,
-            'employeeDetails' => $employeeDetails,
+            'totalEmployees' => $totalEmployees,
+            'activeCount' => $activeCount,
+            'newThisMonth' => $newThisMonth,
+            'withoutSkill' => $withoutSkill,
         ]);
     }
 
@@ -115,49 +120,17 @@ class EmployeeController extends Controller
             $origins = Origin::where('id', $empOrigin)->first();
         }
 
-        $currentDate = Carbon::now()->format('Y-m-d');
-        $currentTime = Carbon::now()->format('H:i:s');
+        $now = Carbon::now();
+        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+        $shift = Shift::currentProductionAt($now);
 
-        $shifts = [
-            'Non Shift' => ['start' => '07:15:00', 'end' => '16:20:00'],
-            'Shift 1' => ['start' => '06:00:00', 'end' => '14:15:00'],
-            'Shift 1 Long' => ['start' => '06:00:00', 'end' => '18:00:00'],
-            'Shift 2' => ['start' => '14:16:00', 'end' => '22:15:00'],
-            'Shift 3' => ['start' => '22:16:00', 'end' => '06:00:00'], // Spanning midnight
-            'Shift 3 Long' => ['start' => '18:00:00', 'end' => '06:00:00'],
-        ];
-
-        // Initialize current shift
-        $currentShifts = [];
-
-        // Determine the current shifts
-        foreach ($shifts as $shiftName => $shiftTimes) {
-            $startTime = $shiftTimes['start'];
-            $endTime = $shiftTimes['end'];
-
-            if ($startTime > $endTime) { // Shift spans midnight
-                if (($currentTime >= $startTime && $currentTime <= '23:59:59') || ($currentTime >= '00:00:00' && $currentTime <= $endTime)) {
-                    $currentShifts[] = $shiftName;
-                }
-            } else { // Regular shift within the same day
-                if ($currentTime >= $startTime && $currentTime <= $endTime) {
-                    $currentShifts[] = $shiftName;
-                }
-            }
-        }
-
-        // get shift (based on $currentShifts, which correctly handles shifts spanning midnight)
-        $shift = null;
-        foreach ($currentShifts as $currentShiftName) {
-            $shift = Shift::where('name', $currentShiftName)->first();
-            if ($shift) {
-                break;
-            }
-        }
-
-        $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos'])
-            ->where('active_from', '<=', Carbon::now())
-            ->where('expired_at', '>=', Carbon::now())
+        $activeEmployees = EmployeeActive::with([
+            'shift',
+            'employee',
+            'pos',
+            'attendance' => fn($query) => $query->whereDate('created_at', $now->toDateString()),
+        ])
+            ->plannedAt($now)
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
@@ -166,9 +139,12 @@ class EmployeeController extends Controller
             })
             ->get();
 
-        $activePics = PicActive::with(['shift', 'employee'])
-            ->where('active_from', '<=', Carbon::now())
-            ->where('expired_at', '>=', Carbon::now())
+        $activePics = PicActive::with([
+            'shift',
+            'employee',
+            'attendance' => fn($query) => $query->whereDate('created_at', $now->toDateString()),
+        ])
+            ->plannedAt($now)
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
@@ -191,16 +167,47 @@ class EmployeeController extends Controller
         ]);
     }
 
+    public function active($originId = null)
+    {
+        $originIds = json_decode(auth()->user()->origin_id, true);
+        $empOrigin = $originId ?: (is_array($originIds) ? ($originIds[0] ?? null) : auth()->user()->origin_id);
+        $now = Carbon::now();
+        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+
+        $employees = EmployeeActive::with(['shift', 'employee', 'pos', 'line.position'])
+            ->plannedAt($now)
+            ->whereHas('shift', fn($query) => $query->whereIn('name', $currentShifts))
+            ->whereHas('employee', fn($query) => $query->where('origin_id', $empOrigin))
+            ->get();
+
+        $lines = Line::with('position')
+            ->where('origin_id', $empOrigin)
+            ->orderBy('name')
+            ->get();
+
+        return view('pages.website.employees', [
+            'employees' => $employees,
+            'lines' => $lines,
+            'shift' => Shift::currentProductionAt($now),
+            'origin' => Origin::find($empOrigin),
+        ]);
+    }
+
     public function storeAttendance(Request $request)
     {
         $npk = $request->npk;
-        $currentDate = Carbon::now()->format('Y-m-d');
-        $currentTime = Carbon::now()->format('H:i:s');
+        $now = Carbon::now();
+        $currentDate = $now->toDateString();
 
         // get shift
-        $shift = Shift::where('time_start', '<=', $currentTime)
-            ->where('time_end', '>=', $currentTime)
-            ->first();
+        $shift = Shift::currentProductionAt($now);
+
+        if (!$shift) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Shift produksi aktif tidak ditemukan',
+            ], 422);
+        }
 
         // check if employee exists
         $employee = Employee::where('npk', $npk)->first();
@@ -232,39 +239,11 @@ class EmployeeController extends Controller
             ]);
         }
 
-        // get man power at spesific line and range of time
-        $shifts = [
-            'Non Shift' => ['start' => '07:15:00', 'end' => '16:20:00'],
-            'Shift 1' => ['start' => '06:00:00', 'end' => '14:15:00'],
-            'Shift 1 Long' => ['start' => '06:00:00', 'end' => '18:00:00'],
-            'Shift 2' => ['start' => '14:16:00', 'end' => '22:15:00'],
-            'Shift 3' => ['start' => '22:16:00', 'end' => '06:00:00'], // Spanning midnight
-            'Shift 3 Long' => ['start' => '18:00:00', 'end' => '06:00:00'],
-        ];
-
-        // Initialize current shift
-        $currentShifts = [];
-
-        // Determine the current shifts
-        foreach ($shifts as $shiftName => $shiftTimes) {
-            $startTime = $shiftTimes['start'];
-            $endTime = $shiftTimes['end'];
-
-            if ($startTime > $endTime) { // Shift spans midnight
-                if (($currentTime >= $startTime && $currentTime <= '23:59:59') || ($currentTime >= '00:00:00' && $currentTime <= $endTime)) {
-                    $currentShifts[] = $shiftName;
-                }
-            } else { // Regular shift within the same day
-                if ($currentTime >= $startTime && $currentTime <= $endTime) {
-                    $currentShifts[] = $shiftName;
-                }
-            }
-        }
+        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
 
         // get active employee
         $activeEmployee = EmployeeActive::with(['shift', 'employee', 'pos'])
-            ->where('active_from', '<=', Carbon::now())
-            ->where('expired_at', '>=', Carbon::now())
+            ->plannedAt($now)
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
@@ -276,8 +255,7 @@ class EmployeeController extends Controller
 
         // get active pic
         $activePic = PicActive::with(['shift', 'employee'])
-            ->where('active_from', '<=', Carbon::now())
-            ->where('expired_at', '>=', Carbon::now())
+            ->plannedAt($now)
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
@@ -572,9 +550,20 @@ class EmployeeController extends Controller
                 ->join('positions', 'employee_active.pos_id', '=', 'positions.id')
                 ->join('shifts', 'employee_active.shift_id', '=', 'shifts.id')
                 ->join('lines', 'employee_active.line_id', '=', 'lines.id')
-                ->join('origins', 'lines.origin_id', '=', 'origins.id')
                 ->join('employees', 'employee_active.employee_id', '=', 'employees.id')
-                ->select('shifts.id as shift_id','shifts.name as shift_name', 'shifts.id as shift_id' , 'lines.id as line_id','lines.name as line_name', 'employee_active.active_from', 'employee_active.expired_at', 'employees.name', 'employees.photo','employees.npk', 'employees.role', 'employees.id as employee_id', 'positions.pos', 'lines.id as line_id')
+                ->select(
+                    'shifts.id as shift_id',
+                    'shifts.name as shift_name',
+                    'lines.id as line_id',
+                    'lines.name as line_name',
+                    'employee_active.active_from',
+                    'employee_active.expired_at',
+                    'employee_active.pos_id',
+                    'employees.name',
+                    'employees.npk',
+                    'employees.id as employee_id',
+                    'positions.pos'
+                )
                 ->where(function ($query) use ($empOrigin) {
                     $query->where('lines.origin_id', $empOrigin);
                 })
@@ -582,7 +571,7 @@ class EmployeeController extends Controller
                 ->whereDate('employee_active.expired_at', '>=', $firstDay)
                 ->get();
 
-        $activePic = PicActive::with(['line','employee'])
+        $activePic = PicActive::with('employee:id,name')
                 ->whereDate('active_from', '<=', $lastDay)
                 ->whereDate('expired_at', '>=', $firstDay)
                 ->whereHas('line', function($query) use ($empOrigin){
@@ -590,7 +579,7 @@ class EmployeeController extends Controller
                 })
                 ->get();
 
-        $activeMh = MhActive::with(['line','employee'])
+        $activeMh = MhActive::with('employee:id,name')
                 ->whereDate('active_from', '<=', $lastDay)
                 ->whereDate('expired_at', '>=', $firstDay)
                 ->whereHas('line', function($query) use ($empOrigin){
@@ -606,10 +595,6 @@ class EmployeeController extends Controller
         // Convert the grouped collection to a standard array
         $groupedArray = $groupedEmployees->toArray();
 
-        $allSkills = Skill::select('id', 'name', 'level')->get();
-        $nameSkills = Skill::select('name')->groupBy('name')->get();
-        $empSkills = EmployeeSkill::select()->get();
-
         return view('pages.website.planning', [
             'origin' => $origins,
             'operators' => Employee::select('id', 'name')
@@ -621,14 +606,13 @@ class EmployeeController extends Controller
                 ->where('origin_id', $empOrigin)
                 ->get(),
             'shifts' => Shift::select('id', 'name')->get(),
-            'lines' => Line::select('id', 'name')->where('origin_id', $empOrigin)->get(),
-            'skills' => Skill::select('name')->groupBy('name')->get(),
+            'lines' => Line::with('position:id,line_id,pos,size,top,left')
+                ->select('id', 'name', 'photo')
+                ->where('origin_id', $empOrigin)
+                ->get(),
             'activePics' => $activePic,
             'activeMhs' => $activeMh,
             'groupedArray' => $groupedArray,
-            'allSkills' => $allSkills,
-            'empSkills' => $empSkills,
-            'nameSkills' => $nameSkills
         ]);
     }
 
@@ -759,6 +743,21 @@ class EmployeeController extends Controller
 
         $activeFrom = Carbon::parse($request->active_from)->format('Y-m-d');
         $endDate = Carbon::parse($activeFrom)->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
+        $requestedShift = Shift::findOrFail($request->shift);
+        $positionNumbers = collect(array_keys($employees))
+            ->map(fn ($key) => $pos[$key] ?? null)
+            ->filter()
+            ->unique();
+        $positions = Position::where('line_id', $request->line)
+            ->whereIn('pos', $positionNumbers)
+            ->get()
+            ->keyBy(fn (Position $position) => (string) $position->pos);
+
+        foreach ($positionNumbers as $positionNumber) {
+            if (! $positions->has((string) $positionNumber)) {
+                return redirect()->back()->with('error', 'Pos '.$positionNumber.' belum disetup untuk line ini!');
+            }
+        }
 
         // get all active from date
         foreach ($employees as $employeeId) {
@@ -778,22 +777,27 @@ class EmployeeController extends Controller
 
         try {
             DB::beginTransaction();
-            foreach ($employees as $key => $employeeId) {
-                $positionId = Position::select('id')
-                                    ->where('line_id', $request->line)
-                                    ->where('pos', $pos[$key])
-                                    ->first();
 
-                if (!$positionId) {
-                    DB::rollBack();
-                    return redirect()->back()->with('error', 'Pos ' . $pos[$key] . ' belum disetup untuk line ini!');
-                }
-                                    
+            $conflict = EmployeeActive::findPositionConflict(
+                $request->line,
+                $requestedShift,
+                $activeFrom,
+                $endDate,
+                $positions->pluck('id')->all()
+            );
+
+            if ($conflict) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', $this->planningConflictMessage($conflict, $requestedShift));
+            }
+
+            foreach ($employees as $key => $employeeId) {
                 EmployeeActive::create([
                     'employee_id' => $employeeId,
                     'shift_id' => $request->shift,
                     'line_id' => $request->line,
-                    'pos_id' => $positionId->id,
+                    'pos_id' => $positions->get((string) $pos[$key])->id,
                     'active_from' => $activeFrom,
                     'expired_at' => $endDate
                 ]);
@@ -830,6 +834,94 @@ class EmployeeController extends Controller
         }
     }
 
+    /**
+     * Ganti operator pada satu planning yang sudah ada.
+     *
+     * employeePlanningStore() hanya MEMBUAT baris baru, jadi mengirim ulang
+     * daftar operator akan menduplikasi penempatan, bukan menggantinya.
+     * Di sini barisnya ditukar: yang lama dihapus, yang baru dibuat, dengan
+     * pos & periode yang sama persis.
+     *
+     * Dibungkus transaksi — kalau satu pos gagal, roster tidak boleh
+     * tertinggal setengah terhapus.
+     */
+    public function updatePlanningEmployees(Request $request)
+    {
+        $request->validate([
+            'line' => 'required|string',
+            'shift' => 'required|string',
+            'active_from' => 'required|date',
+            'employee_id' => 'required|array|min:1',
+            'employee_id.*' => 'required|string',
+            'pos_id' => 'required|array|min:1',
+            'pos_id.*' => 'required|string',
+        ]);
+
+        if (count($request->employee_id) !== count($request->pos_id)) {
+            return redirect()->back()->with('error', 'Jumlah operator dan pos tidak cocok!');
+        }
+
+        // Satu orang tidak bisa menempati dua pos pada planning yang sama.
+        $kembar = collect($request->employee_id)->duplicates();
+        if ($kembar->isNotEmpty()) {
+            return redirect()->back()->with('error', 'Ada operator yang dipilih lebih dari sekali!');
+        }
+
+        try {
+            DB::beginTransaction();
+
+            $lama = EmployeeActive::where('line_id', $request->line)
+                ->where('shift_id', $request->shift)
+                ->where('active_from', $request->active_from)
+                ->lockForUpdate()
+                ->get();
+
+            if ($lama->isEmpty()) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Planning tidak ditemukan!');
+            }
+
+            // periode diambil dari baris lama supaya tanggal berakhirnya tidak berubah
+            $expiredAt = $lama->first()->expired_at;
+            $requestedShift = Shift::findOrFail($request->shift);
+            $conflict = EmployeeActive::findPositionConflict(
+                $request->line,
+                $requestedShift,
+                $request->active_from,
+                $expiredAt,
+                array_values($request->pos_id),
+                $lama->pluck('id')->all()
+            );
+
+            if ($conflict) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', $this->planningConflictMessage($conflict, $requestedShift));
+            }
+
+            EmployeeActive::whereIn('id', $lama->pluck('id'))->delete();
+
+            foreach ($request->employee_id as $i => $employeeId) {
+                EmployeeActive::create([
+                    'employee_id' => $employeeId,
+                    'shift_id' => $request->shift,
+                    'line_id' => $request->line,
+                    'pos_id' => $request->pos_id[$i],
+                    'active_from' => $request->active_from,
+                    'expired_at' => $expiredAt,
+                ]);
+            }
+
+            DB::commit();
+
+            return redirect()->back()->with('success', 'Operator planning berhasil diperbarui!');
+        } catch (\Throwable $th) {
+            DB::rollBack();
+
+            return redirect()->back()->with('error', 'Gagal memperbarui operator: ' . $th->getMessage());
+        }
+    }
+
     public function editPlanning($line, $shift, $expired, $newShift, $newLine = null)
     {
         if (empty($shift)) {
@@ -863,6 +955,15 @@ class EmployeeController extends Controller
             ], 404);
         }
 
+        $newShiftModel = Shift::find($newShift);
+
+        if (! $newShiftModel) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Shift baru tidak ditemukan!',
+            ], 404);
+        }
+
         /*
         * Jika $newLine dikirim sebagai ID line, gunakan langsung.
         * Jika null, berarti tetap pakai line lama.
@@ -872,22 +973,37 @@ class EmployeeController extends Controller
         try {
             DB::beginTransaction();
 
-            /*
-            * Hapus data di tujuan terlebih dahulu.
-            * Tujuannya supaya ketika data lama dipindahkan ke line/shift baru,
-            * tidak terjadi data double pada kombinasi:
-            * new_line_id + new_shift_id + expired_at.
-            *
-            * Tapi jangan hapus jika tujuan sama dengan sumber.
-            */
+            $sourceAssignments = EmployeeActive::where('line_id', $lineId)
+                ->where('shift_id', $shiftId)
+                ->where('expired_at', $expired)
+                ->lockForUpdate()
+                ->get();
+
+            if ($sourceAssignments->isNotEmpty()) {
+                $conflict = EmployeeActive::findPositionConflict(
+                    $newLineId,
+                    $newShiftModel,
+                    $sourceAssignments->min('active_from'),
+                    $expired,
+                    $sourceAssignments->pluck('pos_id')->filter()->unique()->values()->all(),
+                    $sourceAssignments->pluck('id')->all()
+                );
+
+                if ($conflict) {
+                    DB::rollBack();
+
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => $this->planningConflictMessage($conflict, $newShiftModel),
+                    ], 422);
+                }
+            }
+
+            // Satu planning hanya memiliki satu PIC dan satu MH pada tujuan.
+            // Operator tujuan tidak dihapus; benturan pos sudah ditolak di atas.
             $isSamePlanning = $lineId == $newLineId && $shiftId == $newShift;
 
             if (!$isSamePlanning) {
-                EmployeeActive::where('line_id', $newLineId)
-                    ->where('shift_id', $newShift)
-                    ->where('expired_at', $expired)
-                    ->delete();
-
                 PicActive::where('line_id', $newLineId)
                     ->where('shift_id', $newShift)
                     ->where('expired_at', $expired)
@@ -945,6 +1061,19 @@ class EmployeeController extends Controller
                 'message' => $th->getMessage(),
             ], 500);
         }
+    }
+
+    private function planningConflictMessage(EmployeeActive $conflict, Shift $requestedShift): string
+    {
+        $conflict->loadMissing(['employee:id,name', 'pos:id,pos']);
+
+        return sprintf(
+            'Pos %s sudah diisi %s pada %s yang waktunya overlap dengan %s.',
+            $conflict->pos?->pos ?? '-',
+            $conflict->employee?->name ?? 'karyawan lain',
+            $conflict->shift?->name ?? 'shift lain',
+            $requestedShift->name
+        );
     }
 
     public function getEmployees(Request $request)
@@ -1227,6 +1356,67 @@ class EmployeeController extends Controller
         } else {
             // Handle unsupported methods
             return response()->json(['error' => 'Method not allowed'], 405);
+        }
+    }
+
+    /**
+     * Hapus SELURUH planning satu line pada satu periode — semua shift sekaligus.
+     *
+     * destroyPlanning() hanya menghapus satu kombinasi line+shift+periode, jadi
+     * membersihkan satu line berarti mengulang langkah yang sama sebanyak shift
+     * yang terisi.
+     *
+     * Dibatasi pada periode (active_from) yang sedang ditampilkan. Tanpa batas
+     * itu, menghapus "satu line" akan ikut membuang planning minggu-minggu lain
+     * yang tidak terlihat di layar.
+     */
+    public function destroyPlanningLine(Request $request)
+    {
+        $request->validate([
+            'line' => 'required|string',
+            'active_from' => 'required|array',
+            'active_from.*' => 'required|date',
+        ]);
+
+        try {
+            DB::beginTransaction();
+
+            // Tiap shift bisa dibuat terpisah dengan active_from sendiri, jadi
+            // periodenya diterima sebagai daftar, bukan satu tanggal.
+            $kriteria = fn($q) => $q
+                ->where('line_id', $request->line)
+                ->whereIn('active_from', $request->active_from);
+
+            $jumlahOperator = EmployeeActive::where($kriteria)->count();
+
+            if ($jumlahOperator === 0) {
+                DB::rollBack();
+
+                return redirect()->to(url()->previous())
+                    ->with('error', 'Tidak ada planning pada line ini untuk periode tersebut.');
+            }
+
+            EmployeeActive::where($kriteria)->delete();
+
+            /*
+             * PicActive & MhActive juga dibatasi active_from.
+             *
+             * destroyPlanning() menghapus keduanya hanya dengan line + shift,
+             * tanpa periode — itu ikut membuang JP/MH periode lain. Di sini
+             * tidak diulang.
+             */
+            PicActive::where($kriteria)->delete();
+            MhActive::where($kriteria)->delete();
+
+            DB::commit();
+
+            return redirect()->to(url()->previous())
+                ->with('success', "Planning line dihapus ({$jumlahOperator} penempatan operator).");
+        } catch (\Throwable $th) {
+            DB::rollBack();
+
+            return redirect()->to(url()->previous())
+                ->with('error', 'Gagal menghapus planning line: ' . $th->getMessage());
         }
     }
 

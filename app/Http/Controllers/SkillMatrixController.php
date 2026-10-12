@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Exception;
+use App\Models\Origin;
 use App\Models\SkillMatrix;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -10,11 +11,14 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class SkillMatrixController extends Controller
 {
-    public function index()
+    public function index($originId = null)
     {
-        $skills = SkillMatrix::all();
+        $empOrigin = auth()->user()->originAktif($originId);
 
-        return view('pages.website.skillMatrix', compact('skills'));
+        return view('pages.website.skillMatrix', [
+            'skills' => SkillMatrix::milikOrigin($empOrigin)->get(),
+            'origin' => Origin::find($empOrigin),
+        ]);
     }
     
 
@@ -39,9 +43,10 @@ class SkillMatrixController extends Controller
             // Validasi dulu
             $request->validate([
                 'repeater-group'        => 'required|array|min:1',
-                'repeater-group.*.name' => 'required|file|mimes:pdf,xls,xlsx,csv|max:20480', // 20 MB
+                'repeater-group.*.name' => 'required|file|mimes:pdf,xls,xlsx,csv,jpg,jpeg,png,gif|max:20480', // 20 MB
             ]);
 
+            $empOrigin = auth()->user()->originAktif($request->origin);
             $rows = $request->allFiles()['repeater-group'] ?? [];
             if (!$rows) {
                 return back()->with('error', 'Tidak ada file yang diterima (rows kosong).');
@@ -76,8 +81,10 @@ class SkillMatrixController extends Controller
                 }
 
                 // Simpan ke storage/app/public/skill_matrix
+                // nama berkasnya diacak oleh store(), jadi tidak perlu folder
+                // per plant seperti OPL/Standard — tidak ada yang bisa bentrok
                 $path = $file->store('skill_matrix', 'public'); // symlink: php artisan storage:link
-                SkillMatrix::create(['file' => $path]);
+                SkillMatrix::create(['origin_id' => $empOrigin, 'file' => $path]);
             }
 
             return back()->with('success', 'Form submitted successfully!');

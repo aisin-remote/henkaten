@@ -15,7 +15,10 @@
     <meta name="keywords" content="Mordenize" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <!-- Favicon -->
-    <link rel="shortcut icon" type="image/png" href="{{ asset('images/favicon.ico') }}" />
+    {{-- SVG dulu (satu berkas untuk semua ukuran, ikut tema bilah tab);
+         .ico tetap ada untuk browser lama yang belum paham SVG. --}}
+    <link rel="icon" type="image/svg+xml" href="{{ asset('images/favicon.svg') }}">
+    <link rel="alternate icon" type="image/x-icon" href="{{ asset('images/favicon.ico') }}">
     <!-- Owl Carousel -->
     {{-- <link rel="stylesheet" href={{ asset('dist/libs/datatables.net-bs5/css/dataTables.bootstrap5.min.css') }}> --}}
     <link href="{{ asset('css/dataTables.bootstrap4.min.css') }}" rel="stylesheet">
@@ -260,7 +263,7 @@
     <!-- Import Js Files -->
     {{-- <script src={{ asset('dist/js/datatable/datatable-basic.init.js') }}></script>
     <script src={{ asset('dist/libs/datatables.net/js/jquery.dataTables.min.js') }}></script> --}}
-    <script src={{ asset('dist/libs/jquery/dist/jquery.min.js') }}></script>
+    <script src={{ asset('js/jquery-3.6.3.min.js') }}></script>
     <script src={{ asset('dist/libs/jquery-ui/dist/jquery-ui.min.js') }}></script>
     <script src={{ asset('dist/libs/simplebar/dist/simplebar.min.js') }}></script>
     <script src={{ asset('dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js') }}></script>

@@ -31,4 +31,16 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'whatsapp' => [
+        'url' => env('WHATSAPP_API_URL'),
+        'api_key' => env('WHATSAPP_API_KEY'),
+        'daily_at' => env('WHATSAPP_DAILY_AT', '07:00'),
+        'groups' => array_filter([
+            (string) env('ORIGIN_MA') => env('GROUP_ID_MA') ? env('GROUP_ID_MA').'@g.us' : null,
+            (string) env('ORIGIN_DC') => env('GROUP_ID_DC') ? env('GROUP_ID_DC').'@g.us' : null,
+            (string) env('ORIGIN_ELC') => env('GROUP_ID_ELC') ? env('GROUP_ID_ELC').'@g.us' : null,
+            (string) env('ORIGIN_BODY') => env('GROUP_ID_BODY') ? env('GROUP_ID_BODY').'@g.us' : null,
+        ]),
+    ],
+
 ];

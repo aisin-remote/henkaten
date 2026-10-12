@@ -1,357 +1,347 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
-    <!-- Title -->
-    <title>Digital Henkaten</title>
-    <!-- Required Meta Tag -->
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="handheldfriendly" content="true" />
-    <meta name="MobileOptimized" content="width" />
-    <meta name="description" content="Mordenize" />
-    <meta name="author" content="" />
-    <meta name="keywords" content="Mordenize" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <!-- Favicon -->
-    <link rel="shortcut icon" type="image/png" href="{{ asset('images/favicon.ico') }}" />
-    <!-- Owl Carousel -->
-    {{-- <link rel="stylesheet" href={{ asset('dist/libs/datatables.net-bs5/css/dataTables.bootstrap5.min.css') }}> --}}
-    <link href="{{ asset('css/dataTables.bootstrap4.min.css') }}" rel="stylesheet">
-    <link href="{{ asset('css/bootstrap4-toggle.min.css') }}" rel="stylesheet">
-    <link href="{{ asset('css/owl.carousel.min.css') }}" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/owl.theme.default.min.css') }}">
-    <link rel="stylesheet" href={{ asset('dist/libs/select2/dist/css/select2.min.css') }}>
-    <link href="{{ asset('css/iziToast.min.css') }}" rel="stylesheet">
-    <!-- Core Css -->
-    <link id="themeColors" rel="stylesheet" href={{ asset('dist/css/style.min.css') }} />
-    <link rel="stylesheet" href={{ asset('dist/css/daterangepicker.css') }} />
-    <script src="{{ asset('js/highcharts.js') }}"></script>
-    <style>
-        .vertical-carousel {
-            overflow: hidden;
-            height: 795px;
-            /* Sesuaikan tinggi carousel dengan kebutuhan Anda */
-            position: relative;
-        }
-
-        .carousel-inner {
-            display: flex;
-            flex-direction: column;
-            transition: transform 0.5s ease-in-out;
-            height: 100%;
-            width: 100%;
-            /* Menyesuaikan tinggi carousel inner dengan tinggi carousel */
-        }
-
-        .carousel-item {
-            width: 100% !important;
-            /* max-width: 100% !important; */
-            left: 0;
-            flex: 1;
-            /* Mengisi tinggi yang tersedia dalam carousel */
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 12px;
-        }
-    </style>
+    @include('layouts.partials.head')
 </head>
 
 <body>
-    <!-- Preloader -->
-    <div class="preloader">
-        <img src="{{ asset('images/favicon.ico') }}" alt="loader" class="lds-ripple img-fluid" />
-    </div>
-    <!-- Body Wrapper -->
-    <div class="page-wrapper" id="main-wrapper" data-layout="horizontal" data-navbarbg="skin6" data-sidebartype="full"
-        data-sidebar-position="fixed" data-header-position="fixed">
-        <!-- Header Start -->
-        @include('layouts.partials.header')
-
-        <!-- Header End -->
-        <!-- Sidebar Start -->
+    <div class="app app-scale-90" id="app">
         @include('layouts.partials.nav')
+        <button type="button" class="sidebar-backdrop" id="sidebarBackdrop"
+            aria-label="Tutup menu navigasi"></button>
 
-        <!-- Sidebar End -->
-        <!-- Main wrapper -->
-        <div class="body-wrapper">
-            <div class="container-fluid mw-100 px-5">
+        <div class="app-main">
+            @include('layouts.partials.header')
 
-                {{-- main content here --}}
+            <main class="app-content">
                 @yield('main')
-                {{-- maion content --}}
+            </main>
+        </div>
 
-            </div>
-        </div>
-        <div class="dark-transparent sidebartoggler"></div>
     </div>
-    <!--  Search Bar -->
-    <div class="modal fade" id="exampleModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-scrollable modal-lg">
-            <div class="modal-content rounded-1">
-                <div class="modal-header border-bottom">
-                    <input type="search" class="form-control fs-3" placeholder="Search here" id="search" />
-                    <span data-bs-dismiss="modal" class="lh-1 cursor-pointer">
-                        <i class="ti ti-x fs-5 ms-3"></i>
-                    </span>
-                </div>
-                <div class="modal-body message-body" data-simplebar="">
-                    <h5 class="mb-0 fs-5 p-1">Quick Page Links</h5>
-                    <ul class="list mb-0 py-2">
-                        <li class="p-1 mb-1 bg-hover-light-black">
-                            <a href="/dashboard">
-                                <span class="fs-3 text-black fw-normal d-block">Main Dashboard</span>
-                                <span class="fs-3 text-muted d-block">/dashboard</span>
-                            </a>
-                        </li>
-                        <li class="p-1 mb-1 bg-hover-light-black">
-                            <a href="/lineDashboard">
-                                <span class="fs-3 text-black fw-normal d-block">Line Dashboard</span>
-                                <span class="fs-3 text-muted d-block">/lineDashboard</span>
-                            </a>
-                        </li>
-                        <li class="p-1 mb-1 bg-hover-light-black">
-                            <a href="/employee/planning">
-                                <span class="fs-3 text-black fw-normal d-block">Planning</span>
-                                <span class="fs-3 text-muted d-block">/employee/planning</span>
-                            </a>
-                        </li>
-                        <li class="p-1 mb-1 bg-hover-light-black">
-                            <a href="/history">
-                                <span class="fs-3 text-black fw-normal d-block">Henkaten History</span>
-                                <span class="fs-3 text-muted d-block">/history</span>
-                            </a>
-                        </li>
-                        <li class="p-1 mb-1 bg-hover-light-black">
-                            <a href="/employee">
-                                <span class="fs-3 text-black fw-normal d-block">Employee</span>
-                                <span class="fs-3 text-muted d-block">/employee</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </div>
-    <!-- Import Js Files -->
-    {{-- <script src={{ asset('dist/js/datatable/datatable-basic.init.js') }}></script>
-    <script src={{ asset('dist/libs/datatables.net/js/jquery.dataTables.min.js') }}></script> --}}
-    <script src={{ asset('dist/libs/jquery/dist/jquery.min.js') }}></script>
-    <script src={{ asset('dist/libs/jquery-ui/dist/jquery-ui.min.js') }}></script>
-    <script src={{ asset('dist/libs/simplebar/dist/simplebar.min.js') }}></script>
-    <script src={{ asset('dist/libs/jquery-repeater/jquery.repeater.min.js') }}></script>
-    <script src={{ asset('dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js') }}></script>
-    <!--  core files -->
-    <script src={{ asset('dist/js/app.min.js') }}></script>
-    <script src={{ asset('dist/js/app.horizontal.init.js') }}></script>
-    <script src={{ asset('dist/js/sidebarmenu.js') }}></script>
-    <script src={{ asset('dist/js/repeater-init.js') }}></script>
-    <script src={{ asset('dist/js/custom.js') }}></script>
-    <script src={{ asset('js/jquery.dataTables.min.js') }}></script>
-    <script src={{ asset('js/dataTables.bootstrap4.min.js') }}></script>
-    <script src={{ asset('js/owl.carousel.min.js') }}></script>
-    <!--  current page js files -->
-    <script src={{ asset('dist/js/dashboard.js') }}></script>
-    <script src={{ asset('dist/js/plugins/toastr-init.js') }}></script>
-    <script src={{ asset('dist/libs/select2/dist/js/select2.full.min.js') }}></script>
-    <script src={{ asset('dist/js/forms/select2.init.js') }}></script>
-    <script src={{ asset('js/bootstrap4-toggle.min.js') }}></script>
-    <script src={{ asset('dist/js/moment.js') }}></script>
-    <script src={{ asset('dist/js/daterangepicker.js') }}></script>
+
+    <script src="{{ asset('js/jquery-3.6.3.min.js') }}"></script>
+    <script src="{{ asset('dist/libs/jquery-ui/dist/jquery-ui.min.js') }}"></script>
+    <script src="{{ asset('dist/libs/jquery-repeater/jquery.repeater.min.js') }}"></script>
+    <script src="{{ asset('dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ asset('dist/js/repeater-init.js') }}"></script>
+    <script src="{{ asset('js/jquery.dataTables.min.js') }}"></script>
+    <script src="{{ asset('js/dataTables.bootstrap4.min.js') }}"></script>
+    <script src="{{ asset('dist/libs/select2/dist/js/select2.full.min.js') }}"></script>
+    <script src="{{ asset('js/bootstrap4-toggle.min.js') }}"></script>
+    <script src="{{ asset('dist/js/moment.js') }}"></script>
+    <script src="{{ asset('dist/js/daterangepicker.js') }}"></script>
+    <script src="{{ asset('js/iziToast.min.js') }}"></script>
+
+    {{--
+        Tidak lagi dimuat (milik template Modernize, sudah tidak ada markup-nya):
+        app.min.js, app.horizontal.init.js, sidebarmenu.js, custom.js, dashboard.js,
+        simplebar, toastr-init.
+    --}}
+
     <script>
-        /*******************************************/
-        // Basic Date Range Picker
-        /*******************************************/
-        $(".daterange").daterangepicker();
+        /*
+         * select2 dipasang sendiri, menggantikan dist/js/forms/select2.init.js
+         * bawaan template — berkas itu isinya contoh untuk id yang tidak ada di
+         * aplikasi ini (#select2-with-icons, #select2-language, dst) berikut
+         * pemanggilan AJAX ke endpoint demo.
+         *
+         * dropdownParent penting: banyak select berada di dalam panel geser atau
+         * modal yang memakai position:fixed + transform. Tanpa itu, dropdown
+         * menempel ke <body> dan muncul terlepas dari kotaknya atau terpotong.
+         */
+        window.pasangSelect2 = function(lingkup) {
+            if (!window.jQuery || !jQuery.fn.select2) return;
 
-        /*******************************************/
-        // Date & Time
-        /*******************************************/
-        $(".datetime").daterangepicker({
-            timePicker: true,
-            timePickerIncrement: 30,
-            locale: {
-                format: "MM/DD/YYYY h:mm A",
-            },
-        });
+            jQuery(lingkup || document).find('.select2').each(function() {
+                var $el = jQuery(this);
+                if ($el.hasClass('select2-hidden-accessible')) return;   // sudah dipasang
 
-        /*******************************************/
-        //Calendars are not linked
-        /*******************************************/
-        $(".timeseconds").daterangepicker({
-            timePicker: true,
-            timePickerIncrement: 30,
-            timePicker24Hour: true,
-            timePickerSeconds: true,
-            locale: {
-                format: "MM-DD-YYYY h:mm:ss",
-            },
-        });
+                /*
+                 * .line-lompat ikut di sini karena #app memakai zoom: 0.9.
+                 * Dropdown yang menempel ke <body> berada DI LUAR zoom itu, jadi
+                 * lebarnya dihitung 11% lebih besar dari kotaknya sendiri dan
+                 * terlihat tidak sejajar. Ditempelkan ke pembungkus di dalam #app,
+                 * ukurannya ikut.
+                 */
+                var $wadah = $el.closest('.drawer, .modal, .line-lompat');
+                var kosong = $el.find('option[value=""]').first();
 
-        /*******************************************/
-        // Single Date Range Picker
-        /*******************************************/
-        $(".singledate").daterangepicker({
-            singleDatePicker: true,
-            showDropdowns: true,
-        });
+                $el.select2({
+                    width: '100%',
+                    placeholder: $el.data('placeholder') || kosong.text() || 'Pilih...',
+                    allowClear: !$el.prop('multiple') && kosong.length > 0,
+                    dropdownParent: $wadah.length ? $wadah : jQuery(document.body)
+                });
+            });
+        };
 
-        /*******************************************/
-        // Auto Apply Date Range
-        /*******************************************/
-        $(".autoapply").daterangepicker({
-            autoApply: true,
-        });
-
-        /*******************************************/
-        // Calendars are not linked
-        /*******************************************/
-        $(".linkedCalendars").daterangepicker({
-            linkedCalendars: false,
-        });
-
-        /*******************************************/
-        // Date Limit
-        /*******************************************/
-        $(".dateLimit").daterangepicker({
-            dateLimit: {
-                days: 7,
-            },
-        });
-
-        /*******************************************/
-        // Show Dropdowns
-        /*******************************************/
-        $(".showdropdowns").daterangepicker({
-            showDropdowns: true,
-        });
-
-        /*******************************************/
-        // Show Week Numbers
-        /*******************************************/
-        $(".showweeknumbers").daterangepicker({
-            showWeekNumbers: true,
-        });
-
-        /*******************************************/
-        // Top of the form-control open alignment
-        /*******************************************/
-        $(".drops").daterangepicker({
-            drops: "up", // up/down
-        });
-
-        var today = moment().startOf('day'); // Start of today (00:00:00)
-
-        /*******************************************/
-        // Custom button options
-        /*******************************************/
-        $(".buttonClass").daterangepicker({
-            drops: "up",
-            buttonClasses: "btn",
-            applyClass: "btn-info",
-            cancelClass: "btn-danger",
-            minDate: today // Disable days before today
-
-        });
-
-        $('#planned-input').on('apply.daterangepicker', function(ev, picker) {
-            $('#unplanned-input').prop('disabled', true);
-        });
-
-        // On cancel event for planned date picker (in case user cancels the selection)
-        $('#planned-input').on('cancel.daterangepicker', function(ev, picker) {
-            $(this).val(''); // Reset value
-            $('#unplanned-input').prop('disabled', false);
-        });
-
-        // On apply event for unplanned date picker
-        $('#unplanned-input').on('apply.daterangepicker', function(ev, picker) {
-            $('#planned-input').prop('disabled', true);
-        });
-
-        // On cancel event for unplanned date picker (in case user cancels the selection)
-        $('#unplanned-input').on('cancel.daterangepicker', function(ev, picker) {
-            $(this).val(''); // Reset value
-            $('#planned-input').prop('disabled', false);
+        jQuery(function() {
+            window.pasangSelect2();
         });
     </script>
+
     <script>
-        function refreshPage() {
-            location.reload(true); // Reload the page with a hard refresh
-        }
+        (function() {
+            var app = document.getElementById('app');
+            var root = document.documentElement;
 
-        // Function to calculate the time until the next refresh
-        function timeUntilNextRefresh(hours, minutes, seconds) {
-            var now = new Date();
-            var targetTime = new Date();
+            /* --- Sidebar --- */
+            var mobileSidebar = document.getElementById('sidebarToggle');
+            var modeSidebar = document.getElementById('sidebarModeToggle');
+            var desktopSidebar = matchMedia('(min-width: 1024px)');
 
-            // Set the target time
-            targetTime.setHours(hours, minutes, seconds, 0);
-
-            // Calculate the time difference
-            var timeDiff = targetTime - now;
-
-            // If the target time has already passed for today, set it for tomorrow
-            if (timeDiff <= 0) {
-                targetTime.setDate(targetTime.getDate() + 1);
-                timeDiff = targetTime - now;
+            function sidebarRingkas() {
+                return desktopSidebar.matches && root.getAttribute('data-sidebar') === 'ikon';
             }
 
-            // Return the time difference in milliseconds
-            return timeDiff;
-        }
+            function pasangMenuMobile(terbuka) {
+                app.classList.toggle('is-open', terbuka);
+                mobileSidebar.setAttribute('aria-expanded', String(terbuka));
+                mobileSidebar.setAttribute('aria-label', terbuka ? 'Tutup menu navigasi' : 'Buka menu navigasi');
+                mobileSidebar.querySelector('i').className = 'ti ' + (terbuka ? 'ti-x' : 'ti-menu-2');
+            }
 
-        // Function to schedule the refresh based on the specified times
-        function scheduleRefresh() {
-            var now = new Date();
-            var nextRefreshTime;
+            function tutupRail() {
+                document.querySelectorAll('.app-nav-section.is-rail-open').forEach(function(section) {
+                    section.classList.remove('is-rail-open');
+                    var sub = section.querySelector('.app-nav-sub');
+                    sub.hidden = section.dataset.railWasHidden === 'true';
+                    delete section.dataset.railWasHidden;
+                    section.querySelector('.app-nav-group').setAttribute('aria-expanded', 'false');
+                });
+            }
 
-            // Define the refresh times (24-hour format)
-            var refreshTimes = [{
-                    hours: 14,
-                    minutes: 10,
-                    seconds: 0
-                },
-                {
-                    hours: 22,
-                    minutes: 10,
-                    seconds: 0
-                },
-                {
-                    hours: 6,
-                    minutes: 0,
-                    seconds: 0
+            function bukaRail(section) {
+                if (!sidebarRingkas()) return;
+                tutupRail();
+                var sub = section.querySelector('.app-nav-sub');
+                section.dataset.railWasHidden = String(sub.hidden);
+                sub.hidden = false;
+                section.classList.add('is-rail-open');
+                section.querySelector('.app-nav-group').setAttribute('aria-expanded', 'true');
+            }
+
+            function pasangModeSidebar(mode) {
+                var ringkas = mode === 'ikon';
+                tutupRail();
+                root.setAttribute('data-sidebar', ringkas ? 'ikon' : 'penuh');
+                localStorage.setItem('sidebar_mode', ringkas ? 'ikon' : 'penuh');
+                modeSidebar.setAttribute('aria-expanded', String(!ringkas));
+                modeSidebar.setAttribute('aria-label', ringkas ? 'Buka sidebar' : 'Minimalkan sidebar');
+                modeSidebar.setAttribute('title', ringkas ? 'Buka sidebar' : 'Minimalkan sidebar');
+                modeSidebar.querySelector('i').className = 'ti ' +
+                    (ringkas ? 'ti-layout-sidebar-left-expand' : 'ti-layout-sidebar-left-collapse');
+                document.querySelectorAll('.app-nav-section').forEach(function(section) {
+                    section.classList.remove('is-rail-open');
+                    var sub = section.querySelector('.app-nav-sub');
+                    section.querySelector('.app-nav-group').setAttribute('aria-expanded', ringkas ? 'false' : String(!sub.hidden));
+                });
+            }
+
+            pasangModeSidebar(root.getAttribute('data-sidebar') || 'penuh');
+            pasangMenuMobile(false);
+            mobileSidebar.onclick = function() { pasangMenuMobile(!app.classList.contains('is-open')); };
+            modeSidebar.onclick = function() {
+                modeSidebar.blur();
+                pasangModeSidebar(root.getAttribute('data-sidebar') === 'ikon' ? 'penuh' : 'ikon');
+            };
+            document.getElementById('sidebarBackdrop').onclick = function() { pasangMenuMobile(false); };
+
+            // Grup menu. aria-expanded jadi sumber kebenaran: chevron ikut
+            // berputar lewat CSS, jadi tidak ada dua tempat yang dijaga sama.
+            document.querySelectorAll('.app-nav-group').forEach(function(g) {
+                g.onclick = function() {
+                    var section = g.closest('.app-nav-section');
+                    if (sidebarRingkas()) {
+                        bukaRail(section);
+                        return;
+                    }
+                    var buka = g.getAttribute('aria-expanded') === 'true';
+                    g.setAttribute('aria-expanded', String(!buka));
+                    document.getElementById(g.dataset.group).hidden = buka;
+                };
+            });
+
+            document.querySelectorAll('.app-nav-section').forEach(function(section) {
+                section.addEventListener('pointerenter', function(e) {
+                    if (e.pointerType !== 'touch') bukaRail(section);
+                });
+                section.addEventListener('pointerleave', function() {
+                    if (sidebarRingkas()) tutupRail();
+                });
+                section.querySelector('.app-nav-group').addEventListener('focus', function() { bukaRail(section); });
+                section.addEventListener('focusout', function(e) {
+                    if (sidebarRingkas() && !section.contains(e.relatedTarget)) tutupRail();
+                });
+            });
+
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('.app-nav-section')) tutupRail();
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key !== 'Escape') return;
+                tutupRail();
+                pasangMenuMobile(false);
+            });
+            desktopSidebar.addEventListener('change', function() {
+                pasangMenuMobile(false);
+                tutupRail();
+            });
+
+            /* --- Tema --- */
+            var tombolTema = document.getElementById('themeToggle');
+
+            function pasangTema(t) {
+                root.setAttribute('data-theme', t);
+                localStorage.setItem('tema', t);
+                tombolTema.querySelector('i').className = 'ti ' + (t === 'dark' ? 'ti-sun' : 'ti-moon');
+            }
+            pasangTema(root.getAttribute('data-theme') || 'light');
+            tombolTema.onclick = function() {
+                pasangTema(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+            };
+
+            /* --- Layar penuh --- */
+            /*
+             * Papan andon di TV: yang dipandangi sepanjang shift harus muat
+             * dalam satu layar tanpa digulir.
+             *
+             * Yang diukur hanya sampai ujung bawah .panel — itu "layar pertama".
+             * Apa pun di bawahnya (bahan meeting pagi) sengaja TIDAK ikut
+             * dihitung: tetap bisa digulir saat rapat pagi, tapi keberadaannya
+             * tidak membuat papan andonnya ikut mengecil.
+             */
+            var isiUtama = document.querySelector('.app-content');
+            var batasLayarPertama = isiUtama && isiUtama.querySelector('.panel');
+            var kartuBawahLipatan = isiUtama && isiUtama.querySelector('.meeting-card');
+
+            function paskanLayarPenuh() {
+                if (!isiUtama || !batasLayarPertama) return;
+                if (kartuBawahLipatan) kartuBawahLipatan.style.removeProperty('margin-top');
+                if (!app.classList.contains('is-fullscreen')) {
+                    isiUtama.style.removeProperty('--fs-skala');
+                    return;
                 }
-            ];
+                isiUtama.style.setProperty('--fs-skala', '1');
 
-            // Find the next refresh time
-            for (var i = 0; i < refreshTimes.length; i++) {
-                var timeDiff = timeUntilNextRefresh(refreshTimes[i].hours, refreshTimes[i].minutes, refreshTimes[i]
-                    .seconds);
+                var kotakIsi = isiUtama.getBoundingClientRect();
+                var anak = isiUtama.firstElementChild;
+                // jarak atas dipakai ulang sebagai jarak bawah; diukur dari rect
+                // supaya satuannya sama-sama piksel tampilan, bukan CSS px
+                var bantalan = anak ? anak.getBoundingClientRect().top - kotakIsi.top : 0;
+                var tinggi = batasLayarPertama.getBoundingClientRect().bottom - kotakIsi.top + bantalan;
+                if (tinggi <= 0) return;
 
-                if (nextRefreshTime === undefined || timeDiff < nextRefreshTime) {
-                    nextRefreshTime = timeDiff;
+                // dikurangi 4px dan dibulatkan ke BAWAH: zoom membulatkan ukuran
+                // ke piksel perangkat, dan sisa 1-2px sudah cukup untuk
+                // memunculkan batang gulir di layar pertama
+                var skala = Math.min(1, (window.innerHeight - 4) / tinggi);
+                isiUtama.style.setProperty('--fs-skala', (Math.floor(skala * 1000) / 1000).toString());
+
+                if (!kartuBawahLipatan) return;
+                // Didorong supaya mulai TEPAT di bawah lipatan: layar pertama
+                // berisi papan andon saja, kartunya didapat dengan menggulir.
+                // Diukur ulang karena ukurannya baru berubah oleh skala di atas.
+                var kotakBatas = batasLayarPertama.getBoundingClientRect();
+                // rect = piksel tampilan, offsetHeight = CSS px; rasionya zoom
+                // yang sedang berlaku (0.9 dari #app dikali skala di atas)
+                var zoomBerlaku = kotakBatas.height / batasLayarPertama.offsetHeight || 1;
+                var sisa = window.innerHeight - kotakBatas.bottom;
+                if (sisa > 0) {
+                    kartuBawahLipatan.style.marginTop = Math.round(sisa / zoomBerlaku) + 'px';
                 }
             }
 
-            // Schedule the refresh
-            setTimeout(refreshPage, nextRefreshTime);
-        }
+            window.addEventListener('resize', paskanLayarPenuh);
 
-        // Initial schedule
-        scheduleRefresh();
+            function pasangStatusLayarPenuh(aktif) {
+                app.classList.toggle('is-fullscreen', aktif);
+                document.querySelectorAll('[data-fs]').forEach(function(tombol) {
+                    tombol.setAttribute('aria-pressed', String(aktif));
+                    tombol.innerHTML = '<i class="ti ' + (aktif ? 'ti-minimize' : 'ti-maximize') + '"></i> ' +
+                        (aktif ? 'Keluar layar penuh' : 'Layar penuh');
+                });
+                // tunggu layout memakai aturan .is-fullscreen dulu, baru diukur
+                requestAnimationFrame(paskanLayarPenuh);
+            }
+            function keluarLayarPenuh() {
+                pasangStatusLayarPenuh(false);
+                if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+            }
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('[data-fs]')) return;
+                if (app.classList.contains('is-fullscreen')) return keluarLayarPenuh();
+                pasangStatusLayarPenuh(true);
+                // Boleh gagal (izin ditolak / di dalam iframe); tampilannya
+                // tetap menjadi layar penuh.
+                if (root.requestFullscreen) root.requestFullscreen().catch(function() {});
+            });
+            document.addEventListener('fullscreenchange', function() {
+                if (!document.fullscreenElement) pasangStatusLayarPenuh(false);
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') keluarLayarPenuh();
+            });
 
+            /* --- Carousel: berjalan sendiri, berhenti saat disentuh --- */
+            document.querySelectorAll('.carousel').forEach(function(car) {
+                if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                var tahan = false;
+                ['pointerenter', 'pointerdown', 'focusin'].forEach(function(ev) {
+                    car.addEventListener(ev, function() {
+                        tahan = true;
+                    });
+                });
+                ['pointerleave', 'focusout'].forEach(function(ev) {
+                    car.addEventListener(ev, function() {
+                        tahan = false;
+                    });
+                });
+                setInterval(function() {
+                    if (tahan || !car.offsetParent) return;
+                    var sisa = car.scrollWidth - car.clientWidth;
+                    var kartu = car.firstElementChild;
+                    if (!kartu || sisa <= 0) return;
+                    var langkah = kartu.getBoundingClientRect().width + 16;
+                    car.scrollTo({
+                        left: car.scrollLeft >= sisa - 4 ? 0 : car.scrollLeft + langkah,
+                        behavior: 'smooth'
+                    });
+                }, 3500);
+            });
+            document.addEventListener('click', function(e) {
+                var b = e.target.closest('[data-car]');
+                if (!b) return;
+                var car = b.closest('section, .card, .panel, body').querySelector('.carousel');
+                if (car) car.scrollBy({
+                    left: +b.dataset.car * car.clientWidth * 0.8,
+                    behavior: 'smooth'
+                });
+            });
+        })();
+
+        /*
+         * Tautan menu diarahkan ke origin yang sedang dipilih.
+         * Dipertahankan dari layout lama — id="*-link" di nav.blade.php ada
+         * khusus untuk ini.
+         */
         $(document).ready(function() {
             var storedOriginId = localStorage.getItem('origin_id');
-
-            // If origin_id exists, update the navbar links dynamically
             if (storedOriginId) {
+                // Server tidak bisa membaca localStorage. Tanpa cookie ini,
+                // halaman yang tidak mengirim $origin tidak tahu plant mana yang
+                // sedang dipilih.
+                document.cookie = 'origin=' + storedOriginId + ';path=/;max-age=' + (60 * 60 * 24 * 30) + ';SameSite=Lax';
+
                 $('#dashboard-link').attr('href', '/dashboard/' + storedOriginId);
                 $('#lineDashboard-link').attr('href', '/lineDashboard/' + storedOriginId);
                 $('#employee-link').attr('href', '/employee/' + storedOriginId);
+                $('#employee-master-link').attr('href', '/employee/' + storedOriginId);
+                $('#active-employee-link').attr('href', '/employee/active/' + storedOriginId);
                 $('#attendance-link').attr('href', '/attendance/' + storedOriginId);
+                $('#history-link').attr('href', '/history/' + storedOriginId);
                 $('.history-link').attr('href', '/history/' + storedOriginId);
                 $('#planning-link').attr('href', '/employee/planning/' + storedOriginId);
                 $('.planning-link').attr('href', '/employee/planning/' + storedOriginId);
@@ -360,14 +350,96 @@
                 $('#addLine-link').attr('href', '/lines/' + storedOriginId);
                 $('#henkatenManagement-link').attr('href', '/henkatenManagement/' + storedOriginId);
                 $('#safety-theme-link').attr('href', '/safetyThemeHistory/' + storedOriginId);
+                $('#report-link').attr('href', '/dashboard/report/' + storedOriginId);
+                $('#skillMatrix-link').attr('href', '/skillMatrix/' + storedOriginId);
+                $('#standard-link').attr('href', '/standard/' + storedOriginId);
+                $('#opl-link').attr('href', '/opl/' + storedOriginId);
+                $('#settings-link').attr('href', '/settings/' + storedOriginId);
             }
-        })
 
-        $('#logout').on('click', function() {
-            localStorage.removeItem('origin_id');
-            document.cookie = "origin=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+            $('#logout').on('click', function() {
+                localStorage.removeItem('origin_id');
+                document.cookie = "origin=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+            });
+
+            $(".daterange").daterangepicker();
+            $(".datetime").daterangepicker({
+                timePicker: true,
+                timePickerIncrement: 30,
+                locale: {
+                    format: 'MM/DD/YYYY h:mm A'
+                }
+            });
+
+            /*
+             * Pemilih rentang tanggal pada modal henkaten.
+             *
+             * Pemasangannya ikut hilang waktu layout dirombak — hanya layout lama
+             * yang memasangnya. Akibatnya kolom planned/unplanned jadi kotak teks
+             * biasa, terkirim kosong, dan storeHenkaten gagal di
+             * Carbon::createFromFormat.
+             *
+             * Formatnya WAJIB m/d/Y (bawaan daterangepicker) karena controller
+             * membacanya dengan format itu.
+             *
+             * parentEl menunjuk ke modalnya: tanpa itu kalender menempel ke <body>
+             * dan muncul di belakang modal.
+             */
+            $('.buttonClass').each(function() {
+                var $kotak = $(this);
+                var $modal = $kotak.closest('.modal');
+                $kotak.daterangepicker({
+                    // 'auto', bukan 'up' seperti layout lama: kolom ini berada di
+                    // bagian atas modal, dan 'up' membuat kalendernya terpotong
+                    // di luar layar
+                    drops: 'auto',
+                    buttonClasses: 'btn',
+                    // memakai kelas tombol aplikasi ini, bukan btn-info/btn-danger
+                    // bawaan contoh: biru dan merah tidak ada dalam palet temanya
+                    applyClass: 'btn-primary',
+                    cancelClass: 'btn-light',
+                    minDate: moment().startOf('day'),
+                    parentEl: $modal.length ? $modal : 'body'
+                });
+            });
+
+            // Dua rentang tanggal saling meniadakan: mengisi salah satu
+            // menonaktifkan yang lain. Dipertahankan dari layout lama.
+            $(document).on('cancel.daterangepicker', '.buttonClass', function() {
+                $(this).val('').trigger('change');
+            });
         });
+
+        /*
+         * Muat ulang halaman tepat di pergantian shift (14:16, 22:16, 06:00),
+         * supaya layar yang ditinggal menyala semalaman tidak menampilkan data
+         * shift sebelumnya. Dipertahankan dari layout lama.
+         */
+        (function() {
+            function sisaWaktu(jam, menit) {
+                var sekarang = new Date();
+                var target = new Date();
+                target.setHours(jam, menit, 0, 0);
+                if (target - sekarang <= 0) target.setDate(target.getDate() + 1);
+                return target - sekarang;
+            }
+
+            var waktuGanti = [
+                [14, 16],
+                [22, 16],
+                [6, 0]
+            ];
+            var terdekat = Math.min.apply(null, waktuGanti.map(function(w) {
+                return sisaWaktu(w[0], w[1]);
+            }));
+
+            setTimeout(function() {
+                location.reload(true);
+            }, terdekat);
+        })();
     </script>
+
+    @stack('scripts')
 </body>
 
 </html>

@@ -16,44 +16,17 @@ class YellController extends Controller
 
     public function regist(Request $request)
     {
-        $yell = $request->input('repeater-group');
-        
-        // Extract the lowercase "name" values from each inner array
-        $names = array_map('strtoupper', array_column($yell, 'name'));
-
-        // Count occurrences of each name
-        $nameCounts = array_count_values($names);
-        
-        // Check for duplicates
-        $duplicates = [];
-        foreach ($nameCounts as $name => $count) {
-            if ($count > 1) {
-                $duplicates[] = $name;
-            }
-        }
-
-        // Check if there are duplicates
-        if (!empty($duplicates)) {
-            // Handle the case where duplicates are found
-            return redirect()->back()->with('error', 'Theme cant be same!');
-        }
-
-        foreach($names as $name){
-            // error handling when theme already exists in database
-            $existingYell = Yell::whereRaw('UPPER(name) = ?', $name)->first();
-            if($existingYell){
-                return redirect()->back()->with('error', 'Yell-yell already exist!');
-            }
-        }
+        $data = $request->validate([
+            'item_no_1' => 'required|string|max:255',
+            'item_no_2' => 'required|string|max:255',
+            'item_no_3' => 'required|string|max:255',
+            'date' => 'required|date|unique:yells,date',
+        ]);
 
         try {
             DB::beginTransaction();
-
-            foreach ($yell as $yell) {
-                Yell::create([
-                    'name' => $yell['name']
-                ]);
-            }
+            $data['name'] = substr($data['item_no_1'], 0, 100);
+            Yell::create($data);
 
             DB::commit();
 
@@ -66,24 +39,19 @@ class YellController extends Controller
     public function editYell(Request $request)
     {
         try {
-            $old = $request->query('old');
-            $new = $request->query('new');
-            $column = $request->query('column'); // item_no_1, item_no_2, etc.
-
-            if (!$old || !$new || !$column) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Parameter old, new, dan column wajib diisi.'
-                ]);
-            }
-
-            DB::table('yells')
-                ->where($column, $old)
-                ->update([$column => $new]);
+            $yell = Yell::findOrFail($request->route('id'));
+            $data = $request->validate([
+                'item_no_1' => 'required|string|max:255',
+                'item_no_2' => 'required|string|max:255',
+                'item_no_3' => 'required|string|max:255',
+                'date' => 'required|date|unique:yells,date,' . $yell->id,
+            ]);
+            $data['name'] = substr($data['item_no_1'], 0, 100);
+            $yell->update($data);
 
             return response()->json([
                 'status' => 'success',
-                'message' => "Data berhasil diupdate.",
+                'message' => 'Yel-yel berhasil diubah.',
             ]);
         } catch (\Exception $e) {
             return response()->json([

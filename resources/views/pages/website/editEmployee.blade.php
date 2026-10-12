@@ -1,182 +1,86 @@
 @extends('layouts.root.main')
 
 @section('main')
-    <div class="col-12 col-lg-12">
-        @if (session()->has('success'))
-            <div class="alert alert-success alert-dismissible bg-success text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
-                <strong>Success - </strong> {{ session('success') }}
-            </div>
+    @php
+        $initials = collect(explode(' ', $employee->name))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
+        $skillRows = $skills->map(fn($row) => ['row' => $row, 'skill' => $allSkills->firstWhere('id', $row->skill_id)]);
+    @endphp
+
+    <form action="{{ route('employee.update', $employee->id) }}" method="POST" enctype="multipart/form-data" id="employeeEditForm">
+        @csrf
+        <div class="toolbar">
+            <div class="me-auto"><h1>Edit Employee</h1><div class="sub">Ubah data & skill operator</div></div>
+            <a href="{{ route('detailEmployee', $employee->id) }}" class="btn btn-light"><i class="ti ti-arrow-left"></i> Kembali</a>
+            <button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Simpan</button>
+        </div>
+
+        @foreach (['success', 'error', 'warning'] as $type)
+            @if (session()->has($type))
+                <div class="alert alert-{{ $type === 'error' ? 'danger' : $type }} alert-dismissible fade show" role="alert">{{ session($type) }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>
+            @endif
+        @endforeach
+        @if ($errors->any())
+            <div class="alert alert-danger"><b>Data belum dapat disimpan.</b><ul class="mb-0 mt-2">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
         @endif
 
-        @if (session()->has('error'))
-            <div class="alert alert-danger alert-dismissible bg-danger text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
-                <strong>Error - </strong> {{ session('error') }}
-            </div>
-        @endif
-
-        @if (session()->has('warning'))
-            <div class="alert alert-warning alert-dismissible bg-warning text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"
-                    aria-label="Close"></button>
-                <strong>Warning - </strong> {{ session('warning') }}
-            </div>
-        @endif
-        <div class="card shadow">
-            <div class="border-bottom title-part-padding">
-                <h3 class="card-title mb-0">Edit Employee</h3>
-            </div>
-            <div class="card-body">
-                <form action="{{ route('employee.update', ['id' => $employee->id]) }}" method="POST"
-                    enctype="multipart/form-data" class="mt-4">
-                    @csrf
-                    @method('POST')
-                    <div class="">
-                        <div class="row">
-                            <div class="col-lg-3 col-sm-12">
-                                <label class="mb-1">Employee</label>
-                                <input type="text" class="form-control" placeholder="Employee Name" name="name"
-                                    value="{{ $employee->name }}" required>
-                            </div>
-                            <div class="col-lg-2 col-sm-12">
-                                <label class="mb-1">NPK</label>
-                                <input type="text" class="form-control" placeholder="NPK" name="npk"
-                                    value="{{ $employee->npk }}" required>
-                            </div>
-                            <div class="col-lg-3 col-sm-12">
-                                <label class="mb-1">Role</label>
-                                <select class="form-select mr-sm-2" id="inlineFormCustomSelect" name="role" required>
-                                    <option value="Operator" {{ $employee->role === 'Operator' ? 'selected' : '' }}>Operator
-                                    </option>
-                                    <option value="JP" {{ $employee->role === 'JP' ? 'selected' : '' }}>JP</option>
-                                    <option value="Leader" {{ $employee->role === 'Leader' ? 'selected' : '' }}>Leader
-                                    </option>
-                                    <option value="SPV" {{ $employee->role === 'SPV' ? 'selected' : '' }}>SPV</option>
-                                </select>
-                            </div>
-                            <div class="col-lg-4 col-sm-12">
-                                <label class="mb-1">Photo</label>
-                                <input class="form-control" type="file" id="photo" name="photo"
-                                    value="{{ $employee->photo }}">
-                                <small class="text-danger">*Update if you want to change the employee's photo</small>
-                            </div>
-                        </div>
-                        <div class="position-relative text-center my-4">
-                            <p class="mb-0 fs-4 px-3 d-inline-block bg-white text-dark z-index-5 position-relative">
-                                Edit employee skills below</p>
-                            <span class="border-top w-100 position-absolute top-50 start-50 translate-middle"></span>
-                        </div>
-                        <div class="repeater-container">
-                            @foreach ($skills as $skill)
-                                <div class="row mb-3">
-                                    <div class="col-lg-9 col-sm-12">
-                                        <label class="mb-1">Skill</label>
-                                        <select class="select2 form-select select2-hidden-accessible"
-                                            style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true"
-                                            name="skill_name[]">
-                                            <option value="0">Select</option>
-                                            @foreach ($allSkills as $s)
-                                                @if ($skill->skill_id == $s->id)
-                                                    <?php
-                                                    $level = $s->level;
-                                                    $name = $s->name;
-                                                    ?>
-                                                @endif>
-                                            @endforeach
-                                            @foreach ($nameSkills as $skill)
-                                                <option value="{{ $skill->name }}"
-                                                    {{ $name === $skill->name ? 'selected' : '' }}>{{ $skill->name }}
-                                                </option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                    <div class="col-lg-2 col-sm-12">
-                                        <label class="mb-1">Level</label>
-                                        <select class="form-select mr-sm-2" id="inlineFormCustomSelect" name="level[]">
-                                            <option value="" disabled> Select </option>
-                                            <option value="1" {{ $level === '1' ? 'selected' : '' }}>1</option>
-                                            <option value="2" {{ $level === '2' ? 'selected' : '' }}>2</option>
-                                            <option value="3" {{ $level === '3' ? 'selected' : '' }}>3</option>
-                                            <option value="4" {{ $level === '4' ? 'selected' : '' }}>4</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-lg-1 col-sm-12">
-                                        <div class="mb-2" style="color: white">sdad</div>
-                                        <button data-repeater-delete=""
-                                            class="btn btn-danger waves-effect waves-light remove-row" type="button">
-                                            <i class="ti ti-circle-x fs-5"></i>
-                                        </button>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                        <button type="button" class="btn btn-info waves-effect waves-light mb-3" id="addSkill">
-                            <div class="d-flex align-items-center">
-                                Add Skill
-                                <i class="ti ti-circle-plus ms-1 fs-5"></i>
-                            </div>
-                        </button>
-                        <div class="mb-3">
-                            <button
-                                class="btn rounded-pill px-4 btn-success text-light font-weight-medium waves-effect waves-light"
-                                type="submit">
-                                <i class="ti ti-send fs-5"></i>
-                                Update
-                            </button>
-                        </div>
-                    </div>
-                </form>
+        <div class="card">
+            <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+                @if ($employee->photo && is_file(public_path('uploads/doc/'.$employee->photo)))
+                    <img src="{{ asset('uploads/doc/'.$employee->photo) }}" alt="{{ $employee->name }}" style="width:72px;height:72px;border-radius:50%;object-fit:cover">
+                @else
+                    <span class="av" style="width:72px;height:72px;border-radius:50%;background:var(--c-accent);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800">{{ strtoupper($initials) }}</span>
+                @endif
+                <div class="me-auto"><div style="font-size:1.25rem;font-weight:800">{{ $employee->name }}</div><div class="text-muted">NPK {{ $employee->npk }} · {{ $employee->role }}</div><div class="d-flex gap-1 mt-2"><span class="badge bg-light-info">{{ $employee->origin->name ?? 'Henkaten' }}</span><span class="badge bg-light-success">{{ $employee->status ?? 'Aktif' }}</span></div></div>
+                <div class="text-center"><div class="text-muted" style="font-size:12px">Skill</div><div style="font-size:1.4rem;font-weight:800">{{ $skills->count() }}</div></div>
             </div>
         </div>
-    </div>
+
+        <div class="tabs mt-3"><a class="on" href="#profil">Profil</a><a href="#skill">Skill</a></div>
+        <div class="row g-3">
+            <div class="col-12 col-lg-5" id="profil">
+                <div class="card h-100"><div class="card-header"><h4 class="card-title">Data diri</h4></div><div class="card-body">
+                    <div class="mb-3"><label class="form-label" for="employeeName">Nama</label><input class="form-control" id="employeeName" name="name" value="{{ old('name', $employee->name) }}" required></div>
+                    <div class="mb-3"><label class="form-label" for="employeeNpk">NPK</label><input class="form-control" id="employeeNpk" name="npk" value="{{ old('npk', $employee->npk) }}" minlength="6" maxlength="6" required></div>
+                    <div class="mb-3"><label class="form-label" for="employeeRole">Role</label><select class="form-select" id="employeeRole" name="role" required>@foreach (['Operator', 'JP', 'Leader', 'SPV'] as $role)<option value="{{ $role }}" @selected(old('role', $employee->role) === $role)>{{ $role }}</option>@endforeach</select></div>
+                    <div><label class="form-label" for="employeePhoto">Foto</label><input class="form-control" type="file" id="employeePhoto" name="photo" accept="image/*"><small class="text-muted">Kosongkan bila foto tidak berubah. Maksimal 3 MB.</small></div>
+                </div></div>
+            </div>
+            <div class="col-12 col-lg-7" id="skill">
+                <div class="card h-100">
+                    <div class="card-header"><div><h4 class="card-title">Skill</h4><p class="card-subtitle">Atur skill dan level karyawan</p></div><button class="btn btn-sm btn-light" type="button" id="addSkill"><i class="ti ti-plus"></i> Tambah skill</button></div>
+                    <div class="card-body" id="skillRows">
+                        @forelse ($skillRows as $item)
+                            <div class="skill-row row g-2 align-items-end mb-3">
+                                <div class="col"><label class="form-label">Skill</label><select class="form-select" name="skill_name[]" required><option value="0">Pilih skill</option>@foreach ($nameSkills as $option)<option value="{{ $option->name }}" @selected(optional($item['skill'])->name === $option->name)>{{ $option->name }}</option>@endforeach</select></div>
+                                <div class="col-4"><label class="form-label">Level</label><select class="form-select" name="level[]" required><option value="0">Pilih</option>@foreach (range(1, 4) as $level)<option value="{{ $level }}" @selected((int) optional($item['skill'])->level === $level)>Level {{ $level }}</option>@endforeach</select></div>
+                                <div class="col-auto"><button class="btn btn-light-danger remove-skill" type="button" aria-label="Hapus skill"><i class="ti ti-trash"></i></button></div>
+                            </div>
+                        @empty
+                            <div class="empty" id="emptySkill"><i class="ti ti-certificate-off"></i><p>Belum ada skill. Tambahkan skill pertama.</p></div>
+                        @endforelse
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
 @endsection
 
-<script src={{ asset('js/jquery-3.6.3.min.js') }} integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
-
-<script>
-    $(document).ready(function() {
-        $(document).on('click', '#addSkill', function() {
-            var newRow = `<div class="row mb-3">
-            <div class="col-lg-9 col-sm-12">
-                <select class="select2 form-select select2-hidden-accessible"
-                    style="width: 100%; height: 36px" tabindex="-1"
-                    aria-hidden="true" id="themeSelect" name="skill_name[]">
-                    <option value="0">Select</option>
-                    @foreach ($nameSkills as $skill)
-                            <option value="{{ $skill->name }}">{{ $skill->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-lg-2 col-sm-12">
-                <select class="form-select mr-sm-2" id="inlineFormCustomSelect" name="level[]">
-                    <option selected value="0">-- select level --</option>
-                    <option value="1">1</option>
-                    <option value="2">2</option>
-                    <option value="3">3</option>
-                    <option value="4">4</option>
-                </select>
-            </div>
-            <div class="col-lg-1 col-sm-12">
-                <button data-repeater-delete="" class="btn btn-danger waves-effect waves-light remove-row"
-                    type="button">
-                    <i class="ti ti-circle-x fs-5"></i>
-                </button>
-            </div>
-        </div>`;
-
-            // Append the new row
-            $('.repeater-container').append(newRow);
-
-            // Initialize Select2 for the Select elements in the new row
-            $('.repeater-container').find('.select2').select2();
+@push('scripts')
+    <template id="skillRowTemplate">
+        <div class="skill-row row g-2 align-items-end mb-3">
+            <div class="col"><label class="form-label">Skill</label><select class="form-select" name="skill_name[]" required><option value="0">Pilih skill</option>@foreach ($nameSkills as $option)<option value="{{ $option->name }}">{{ $option->name }}</option>@endforeach</select></div>
+            <div class="col-4"><label class="form-label">Level</label><select class="form-select" name="level[]" required><option value="0">Pilih</option>@foreach (range(1, 4) as $level)<option value="{{ $level }}">Level {{ $level }}</option>@endforeach</select></div>
+            <div class="col-auto"><button class="btn btn-light-danger remove-skill" type="button" aria-label="Hapus skill"><i class="ti ti-trash"></i></button></div>
+        </div>
+    </template>
+    <script>
+        document.getElementById('addSkill').addEventListener('click', function() {
+            document.getElementById('emptySkill')?.remove();
+            document.getElementById('skillRows').append(document.getElementById('skillRowTemplate').content.cloneNode(true));
         });
-
-        $('.repeater-container').on('click', '.remove-row', function() {
-            if (confirm("Are you sure you want to remove this item?")) {
-                $(this).closest('.row.mb-3').remove();
-            }
+        document.getElementById('skillRows').addEventListener('click', function(event) {
+            const button = event.target.closest('.remove-skill');
+            if (button) button.closest('.skill-row').remove();
         });
-    });
-</script>
+    </script>
+@endpush

@@ -1,696 +1,295 @@
 @extends('layouts.root.main')
 
 @section('main')
-    <div class="col-12 col-lg-12">
-        @if (session()->has('success'))
-            <div class="alert alert-success alert-dismissible bg-success text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
-                <strong>Success - </strong> {{ session('success') }}
-            </div>
-        @endif
+    @php
+        $oldPositions = old('positions', [['pos' => 1, 'size' => 50, 'top' => 0, 'left' => 0]]);
+    @endphp
 
-        @if (session()->has('error'))
-            <div class="alert alert-danger alert-dismissible bg-danger text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
-                <strong>Error - </strong> {{ session('error') }}
-            </div>
-        @endif
+    @foreach (['success', 'error'] as $type)
+        @if (session()->has($type))<div class="alert alert-{{ $type === 'error' ? 'danger' : 'success' }} alert-dismissible fade show" role="alert">{{ session($type) }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>@endif
+    @endforeach
+    @if ($errors->any())<div class="alert alert-danger"><b>Data belum dapat disimpan.</b><ul class="mb-0 mt-2">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
-        @if ($errors->any())
-            <div class="alert alert-danger alert-dismissible bg-danger text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"
-                    aria-label="Close"></button>
-                <strong>Error - </strong>
-                <ul class="mb-0 mt-2">
-                    @foreach ($errors->all() as $error)
-                        <li>{!! $error !!}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
-        @php
-            $oldPositions = old('positions', [['pos' => '1', 'size' => '', 'top' => '', 'left' => '']]);
-        @endphp
-
-        <div class="card shadow" id="addLineCard" style="{{ $errors->any() ? '' : 'display: none' }}">
-            <div class="border-bottom title-part-padding">
-                <h3 class="card-title mb-0">Add New Line</h3>
-            </div>
-
-            <div class="card-body">
-                <form action="{{ route('lines.store') }}" method="POST" enctype="multipart/form-data" class="mt-4"
-                    id="lineForm">
-                    @csrf
-
-                    <div class="row">
-                        <div class="col-md-4 mb-3">
-                            <label class="mb-1">Line Group</label>
-                            <select name="origin_id" id="origin_id" class="form-control" required>
-                                <option value="">-- Select Line Group --</option>
-                                @foreach ($origins as $origin)
-                                    <option value="{{ $origin->id }}"
-                                        {{ old('origin_id') == $origin->id ? 'selected' : '' }}>
-                                        {{ $origin->name }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="col-md-4 mb-3">
-                            <label class="mb-1">Line Name</label>
-                            <input type="text" class="form-control" name="name" placeholder="Input line name"
-                                value="{{ old('name') }}" required>
-                        </div>
-
-                        <div class="col-md-4 mb-3">
-                            <label class="mb-1">Photo</label>
-                            <input type="file" class="form-control" name="photo" accept=".jpg,.jpeg,.png,.webp"
-                                required>
-                            <small class="text-muted">Format: jpg, jpeg, png, webp. Maksimal 2 MB.</small>
-                        </div>
-                    </div>
-
-                    <hr>
-
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h4 class="mb-0">Position</h4>
-                        <button type="button" class="btn btn-info" id="addPosition">
-                            <i class="ti ti-plus"></i> Add Position
-                        </button>
-                    </div>
-
-                    <div id="positionWrapper">
-                        @foreach ($oldPositions as $index => $position)
-                            <div class="position-item border rounded p-3 mb-3">
-                                <div class="row">
-                                    <div class="col-md-3 mb-3">
-                                        <label class="mb-1">Pos</label>
-                                        <input type="text" class="form-control position-input position-name"
-                                            data-field="pos" name="positions[{{ $index }}][pos]"
-                                            value="{{ $position['pos'] ?? $index + 1 }}" readonly required>
-                                    </div>
-
-                                    <div class="col-md-3 mb-3">
-                                        <label class="mb-1">Size</label>
-                                        <input type="number" class="form-control position-input" data-field="size"
-                                            name="positions[{{ $index }}][size]" placeholder="Contoh: 50"
-                                            value="{{ $position['size'] ?? '' }}" min="1" required>
-                                    </div>
-
-                                    <div class="col-md-3 mb-3">
-                                        <label class="mb-1">Top (Optional)</label>
-                                        <input type="number" class="form-control position-input" data-field="top"
-                                            name="positions[{{ $index }}][top]" placeholder="Contoh: 100"
-                                            value="{{ $position['top'] ?? '' }}" min="0">
-                                    </div>
-
-                                    <div class="col-md-3 mb-3">
-                                        <label class="mb-1">Left (Optional)</label>
-                                        <input type="number" class="form-control position-input" data-field="left"
-                                            name="positions[{{ $index }}][left]" placeholder="Contoh: 150"
-                                            value="{{ $position['left'] ?? '' }}" min="0">
-                                    </div>
-                                </div>
-
-                                <div class="text-end">
-                                    <button type="button" class="btn btn-danger removePosition">
-                                        <i class="ti ti-trash"></i> Remove
-                                    </button>
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-
-                    <div class="mb-3">
-                        <button
-                            class="btn rounded-pill px-4 btn-success text-light font-weight-medium waves-effect waves-light"
-                            type="submit">
-                            <i class="ti ti-send fs-5"></i>
-                            Submit
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+    <div class="toolbar">
+        <div class="me-auto"><h1>Master Line</h1><div class="sub">Line, grup, dan jumlah pos</div></div>
+        <form class="search" method="GET" action="{{ url()->current() }}"><i class="ti ti-search"></i><input class="form-control form-control-sm" type="search" name="q" value="{{ request('q') }}" placeholder="Cari line..."></form>
+        <button class="btn btn-primary" type="button" data-line-drawer><i class="ti ti-plus"></i> Tambah line</button>
     </div>
 
-    <div class="row">
-        <div class="card shadow">
-            <div class="card-header" style="background-color: white !important">
-                <div class="row">
-                    <div class="col-10">
-                        <h4 class="fw-4">Registered Line</h4>
-                    </div>
-                    <div class="col-2 text-end">
-                        <button class="btn btn-primary px-4 py-2" id="toggleAddLine">
-                            <span class="rounded-3 pe-2" id="icon">
-                                <i class="ti ti-plus"></i>
-                            </span>
-                            <span class="d-none d-sm-inline-block">Add Line</span>
-                        </button>
+    <div class="kpis">
+        <div class="kpi"><div class="k">Total</div><div class="v">{{ $totalLines }}</div><div class="d">line terdaftar</div></div>
+        <div class="kpi"><div class="k">Total pos</div><div class="v text-success">{{ $totalPositions }}</div><div class="d">seluruh line</div></div>
+        <div class="kpi"><div class="k">Line group</div><div class="v">{{ $totalLines ? 1 : 0 }}</div><div class="d">origin aktif</div></div>
+        <div class="kpi"><div class="k">Peta lengkap</div><div class="v {{ $withCoordinates < $totalLines ? 'text-warning' : '' }}">{{ $withCoordinates }}</div><div class="d">punya koordinat pos</div></div>
+    </div>
+
+    <div class="card">
+        <div class="table-responsive"><table class="table" id="lineTable">
+            <thead><tr><th>No</th><th>Line Group</th><th>Line Name</th><th>Posisi</th><th>Foto</th><th class="text-end">Aksi</th></tr></thead>
+            <tbody>
+                @forelse ($lines as $index => $line)
+                    <tr>
+                        <td>{{ $lines->firstItem() + $index }}</td>
+                        <td><span class="badge bg-light-info">{{ $line->origin->name ?? '-' }}</span></td>
+                        <td><b>{{ $line->name }}</b></td>
+                        <td>{{ $line->position_count }} pos</td>
+                        <td><span class="badge {{ $line->photo ? 'bg-light-success' : 'bg-light-warning' }}">{{ $line->photo ? 'Tersedia' : 'Belum ada' }}</span></td>
+                        <td class="text-end text-nowrap"><span class="row-act">
+                            <button class="btn btn-sm btn-light" type="button" data-bs-toggle="modal" data-bs-target="#lineDetail{{ $line->id }}" title="Detail"><i class="ti ti-eye"></i></button>
+                            <button class="btn btn-sm btn-light-secondary" type="button" data-bs-toggle="modal" data-bs-target="#lineEdit{{ $line->id }}" title="Ubah"><i class="ti ti-pencil"></i></button>
+                            <form action="{{ route('lines.destroy', $line->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus line {{ addslashes($line->name) }}?')">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger" type="submit" title="Hapus"><i class="ti ti-trash"></i></button></form>
+                        </span></td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6"><div class="empty"><i class="ti ti-layout-grid-remove"></i><p>Belum ada line terdaftar.</p><button class="btn btn-primary" type="button" data-line-drawer><i class="ti ti-plus"></i> Tambah line</button></div></td></tr>
+                @endforelse
+            </tbody>
+        </table></div>
+        @if ($lines->hasPages() || $lines->isNotEmpty())
+            <div class="card-header gap-3 flex-wrap" style="border-bottom:0;border-top:1px solid var(--c-line)">
+                <small class="text-muted me-auto">Menampilkan {{ $lines->firstItem() }}–{{ $lines->lastItem() }} dari {{ $lines->total() }} data</small>
+                {{ $lines->onEachSide(1)->links('pagination::bootstrap-5') }}
+            </div>
+        @endif
+    </div>
+
+    <div class="drawer line-drawer {{ $errors->any() ? 'open' : '' }}" id="lineDrawer">
+        <form action="{{ route('lines.store') }}" method="POST" enctype="multipart/form-data" class="d-flex flex-column h-100" id="lineForm">@csrf
+            <div class="drawer-head"><div><h5 class="mb-0">Tambah line</h5><small class="text-muted">Isi informasi line dan posisi</small></div><button class="btn btn-light btn-sm" type="button" data-line-close aria-label="Tutup"><i class="ti ti-x"></i></button></div>
+            <div class="drawer-body">
+                <div class="mb-3"><label class="form-label" for="origin_id">Line Group</label><select class="form-select" name="origin_id" id="origin_id" required><option value="">Pilih line group</option>@foreach ($origins as $origin)<option value="{{ $origin->id }}" @selected(old('origin_id') == $origin->id)>{{ $origin->name }}</option>@endforeach</select></div>
+                <div class="mb-3"><label class="form-label" for="lineName">Line Name</label><input class="form-control" id="lineName" name="name" value="{{ old('name') }}" required></div>
+                <div class="mb-4"><label class="form-label" for="linePhoto">Photo</label><input class="form-control" type="file" id="linePhoto" name="photo" accept=".jpg,.jpeg,.png,.webp" required><small class="text-muted">JPG, PNG, atau WebP. Maksimal 2 MB.</small></div>
+                <div class="position-map-editor mb-4" data-position-editor data-list="#newPositions">
+                    <div class="position-map-editor-head"><div><strong>Penempatan pos</strong><small>Upload foto, lalu geser marker ke lokasi pos.</small></div><span class="badge bg-light-info">Visual editor</span></div>
+                    <div class="position-map-stage">
+                        <div class="position-map-placeholder" data-position-placeholder><i class="ti ti-photo-plus"></i><span>Preview peta muncul setelah foto dipilih.</span></div>
+                        <div class="position-map-canvas" data-position-canvas hidden><img data-position-image alt="Preview peta area"><div class="position-map-layer" data-position-layer></div></div>
                     </div>
                 </div>
+                <div class="d-flex align-items-center justify-content-between mb-2"><div><h6 class="mb-0">Position</h6><small class="text-muted">Geser marker atau isi angka untuk presisi.</small></div><button class="btn btn-sm btn-light" type="button" data-add-position="#newPositions"><i class="ti ti-plus"></i> Tambah</button></div>
+                <div class="position-list" id="newPositions">
+                    @foreach ($oldPositions as $position)
+                        @include('pages.website.partials.position-fields', ['position' => (object) $position, 'index' => $loop->index, 'prefix' => 'positions'])
+                    @endforeach
+                </div>
             </div>
-
-            <div class="card-body p-3">
-                <table class="table text-nowrap align-middle mb-0" id="masterLine" style="width:100%">
-                    <thead>
-                        <tr>
-                            <th>No</th>
-                            <th>Line Group</th>
-                            <th>Line Name</th>
-                            <th class="text-center">Detail</th>
-                            <th class="text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($lines as $key => $line)
-                            <tr>
-                                <td>{{ $key + 1 }}</td>
-                                <td>{{ $line->origin->name ?? '-' }}</td>
-                                <td>{{ $line->name }}</td>
-                                <td class="text-center">
-                                    <button class="btn btn-info btn-sm" data-bs-toggle="modal"
-                                        data-bs-target="#lineDetailModal{{ $line->id }}">
-                                        <i class="ti ti-eye"></i> Detail
-                                    </button>
-                                </td>
-                                <td class="text-center">
-                                    <button class="btn btn-warning btn-sm" data-bs-toggle="modal"
-                                        data-bs-target="#editLineModal{{ $line->id }}">
-                                        <i class="ti ti-edit"></i> Edit
-                                    </button>
-
-                                    <form action="{{ route('lines.destroy', $line->id) }}" method="POST"
-                                        class="d-inline" onsubmit="return confirm('Yakin ingin menghapus line ini?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-danger btn-sm">
-                                            <i class="ti ti-trash"></i> Delete
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
+            <div class="drawer-foot"><button class="btn btn-primary flex-fill" type="submit"><i class="ti ti-check"></i> Simpan</button><button class="btn btn-light" type="button" data-line-close>Batal</button></div>
+        </form>
     </div>
+    <div class="drawer-bd {{ $errors->any() ? 'open' : '' }}" id="lineBackdrop"></div>
 
     @foreach ($lines as $line)
-        <div class="modal fade" id="lineDetailModal{{ $line->id }}" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-                <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
-                    <div class="modal-header border-0">
-                        <div>
-                            <h4 class="modal-title mb-1 fw-bold">Detail Line</h4>
-                            <div style="font-size: 14px; opacity: 0.9;">
-                                {{ $line->origin->name ?? '-' }} • {{ $line->name }}
+        @php
+            [$detailMapW, $detailMapH] = $line->photo
+                ? (@getimagesize(public_path('assets/images/'.$line->photo)) ?: [2617, 1745])
+                : [2617, 1745];
+        @endphp
+        <div class="modal fade" id="lineDetail{{ $line->id }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><div><h5 class="modal-title">{{ $line->name }}</h5><small class="text-muted">{{ $line->origin->name ?? '-' }} · {{ $line->position->count() }} posisi</small></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+            <div class="modal-body">
+                @if ($line->photo)
+                    <div class="position-map-stage mb-3">
+                        <div class="position-map-canvas">
+                            <img src="{{ asset('assets/images/'.$line->photo) }}" alt="Peta {{ $line->name }}">
+                            <div class="position-map-layer">
+                                @foreach ($line->position->whereNotNull('top')->whereNotNull('left') as $position)
+                                    @php
+                                        $leftPct = $position->left * 10.8 / $detailMapW * 100;
+                                        $topPct = $position->top * 10.8 / $detailMapH * 100;
+                                    @endphp
+                                    <span class="position-map-marker" style="left:{{ $leftPct }}%;top:{{ $topPct }}%" title="Pos {{ $position->pos }}">{{ $position->pos }}</span>
+                                @endforeach
                             </div>
                         </div>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
+                @endif
+                <div class="table-responsive"><table class="table"><thead><tr><th>Pos</th><th>Size</th><th>Top</th><th>Left</th></tr></thead><tbody>@forelse ($line->position->sortBy('pos') as $position)<tr><td><b>Pos {{ $position->pos }}</b></td><td>{{ $position->size ?? '-' }}</td><td>{{ $position->top ?? '-' }}</td><td>{{ $position->left ?? '-' }}</td></tr>@empty<tr><td colspan="4"><div class="empty"><p>Belum ada posisi.</p></div></td></tr>@endforelse</tbody></table></div>
+            </div>
+        </div></div></div>
 
-                    <div class="modal-body" style="background-color: #f8f9fa; padding: 24px;">
-                        <div class="row g-4">
-                            <div class="col-lg-4">
-                                <div class="card border-0 shadow-sm h-100" style="border-radius: 16px;">
-                                    <div class="card-body">
-                                        <h5 class="fw-bold mb-3">Photo</h5>
-                                        <div class="text-center">
-                                            @if ($line->photo)
-                                                <img src="{{ asset('assets/images/' . $line->photo) }}"
-                                                    alt="{{ $line->name }}" class="img-fluid rounded"
-                                                    style="max-height: 260px; width: 100%; object-fit: cover; border: 1px solid #e9ecef;">
-                                            @else
-                                                <div class="d-flex align-items-center justify-content-center rounded"
-                                                    style="height: 260px; background: #f1f3f5; border: 1px dashed #ced4da;">
-                                                    <span class="text-muted">No photo available</span>
-                                                </div>
-                                            @endif
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-lg-8">
-                                <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
-                                    <div class="card-body">
-                                        <h5 class="fw-bold mb-3">Line Information</h5>
-
-                                        <div class="row g-3">
-                                            <div class="col-md-6">
-                                                <div class="p-3 rounded" style="background-color: #f8f9fa;">
-                                                    <div class="text-muted small mb-1">Line Group</div>
-                                                    <div class="fw-semibold">{{ $line->origin->name ?? '-' }}</div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-6">
-                                                <div class="p-3 rounded" style="background-color: #f8f9fa;">
-                                                    <div class="text-muted small mb-1">Line Name</div>
-                                                    <div class="fw-semibold">{{ $line->name }}</div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-6">
-                                                <div class="p-3 rounded" style="background-color: #f8f9fa;">
-                                                    <div class="text-muted small mb-1">Total Employee</div>
-                                                    <div class="fw-semibold">{{ $line->total_emp ?? 0 }}</div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-6">
-                                                <div class="p-3 rounded" style="background-color: #f8f9fa;">
-                                                    <div class="text-muted small mb-2">Total Position</div>
-                                                    <div class="fw-semibold">{{ $line->position->count() }}</div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="card border-0 shadow-sm" style="border-radius: 16px;">
-                                    <div class="card-body">
-                                        <h5 class="fw-bold mb-3">Current Status</h5>
-
-                                        <div class="row g-3">
-                                            <div class="col-md-3 col-6">
-                                                <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
-                                                    <div class="small text-muted mb-2">Man</div>
-                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
-                                                        {{ ucfirst($line->status_man) }}
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-3 col-6">
-                                                <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
-                                                    <div class="small text-muted mb-2">Method</div>
-                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
-                                                        {{ ucfirst($line->status_method) }}
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-3 col-6">
-                                                <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
-                                                    <div class="small text-muted mb-2">Machine</div>
-                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
-                                                        {{ ucfirst($line->status_machine) }}
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-3 col-6">
-                                                <div class="p-3 rounded text-center" style="background-color: #f8f9fa;">
-                                                    <div class="small text-muted mb-2">Material</div>
-                                                    <span class="badge rounded-pill px-3 py-2 bg-success">
-                                                        {{ ucfirst($line->status_material) }}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-12">
-                                <div class="card border-0 shadow-sm" style="border-radius: 16px;">
-                                    <div class="card-body">
-                                        <div class="d-flex justify-content-between align-items-center mb-3">
-                                            <h5 class="fw-bold mb-0">Position List</h5>
-                                            <span class="badge bg-primary rounded-pill px-3 py-2">
-                                                {{ $line->position->count() }} Position
-                                            </span>
-                                        </div>
-
-                                        <div class="table-responsive">
-                                            <table class="table align-middle mb-0">
-                                                <thead style="background-color: #f8f9fa;">
-                                                    <tr>
-                                                        <th width="60">No</th>
-                                                        <th>Position</th>
-                                                        <th width="120">Size</th>
-                                                        <th width="120">Top</th>
-                                                        <th width="120">Left</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @forelse ($line->position as $pKey => $position)
-                                                        <tr>
-                                                            <td>{{ $pKey + 1 }}</td>
-                                                            <td>
-                                                                <div class="fw-semibold">{{ $position->pos }}</div>
-                                                            </td>
-                                                            <td><span
-                                                                    class="badge bg-light text-dark border">{{ $position->size }}</span>
-                                                            </td>
-                                                            <td>{{ $position->top ?? '-' }}</td>
-                                                            <td>{{ $position->left ?? '-' }}</td>
-                                                        </tr>
-                                                    @empty
-                                                        <tr>
-                                                            <td colspan="5" class="text-center text-muted py-4">
-                                                                No position data
-                                                            </td>
-                                                        </tr>
-                                                    @endforelse
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
+        <div class="modal fade" id="lineEdit{{ $line->id }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><form class="modal-content" action="{{ route('lines.update', $line->id) }}" method="POST" enctype="multipart/form-data">@csrf @method('PUT')
+            <div class="modal-header"><div><h5 class="modal-title">Edit Line</h5><small class="text-muted">{{ $line->name }}</small></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+            <div class="modal-body">
+                <div class="row g-3 mb-4"><div class="col-md-6"><label class="form-label">Line Group</label><select class="form-select" name="origin_id" required>@foreach ($origins as $origin)<option value="{{ $origin->id }}" @selected($line->origin_id == $origin->id)>{{ $origin->name }}</option>@endforeach</select></div><div class="col-md-6"><label class="form-label">Line Name</label><input class="form-control" name="name" value="{{ $line->name }}" required></div><div class="col-12"><label class="form-label">Ganti photo</label><input class="form-control" type="file" name="photo" accept=".jpg,.jpeg,.png,.webp"></div></div>
+                <div class="position-map-editor mb-4" data-position-editor data-list="#editPositions{{ $line->id }}">
+                    <div class="position-map-editor-head"><div><strong>Penempatan pos</strong><small>Geser marker langsung di atas peta area.</small></div><span class="badge bg-light-info">{{ $line->position->count() }} pos</span></div>
+                    <div class="position-map-stage">
+                        <div class="position-map-placeholder" data-position-placeholder @if($line->photo) hidden @endif><i class="ti ti-photo-off"></i><span>Belum ada foto peta area.</span></div>
+                        <div class="position-map-canvas" data-position-canvas @if(!$line->photo) hidden @endif>
+                            <img data-position-image @if($line->photo) src="{{ asset('assets/images/'.$line->photo) }}" @endif alt="Peta {{ $line->name }}">
+                            <div class="position-map-layer" data-position-layer></div>
                         </div>
-                    </div>
-
-                    <div class="modal-footer border-0 bg-white px-4 pb-4">
-                        <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Close</button>
                     </div>
                 </div>
+                <div class="d-flex align-items-center justify-content-between mb-2"><div><h6 class="mb-0">Position</h6><small class="text-muted">Koordinat ikut berubah saat marker digeser.</small></div><button class="btn btn-sm btn-light" type="button" data-add-position="#editPositions{{ $line->id }}"><i class="ti ti-plus"></i> Tambah</button></div>
+                <div class="position-list" id="editPositions{{ $line->id }}">@foreach ($line->position->sortBy('pos')->values() as $position)@include('pages.website.partials.position-fields', ['position' => $position, 'index' => $loop->index, 'prefix' => 'positions'])@endforeach</div>
             </div>
-        </div>
-
-        <div class="modal fade" id="editLineModal{{ $line->id }}" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1200px;">
-                <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; height: 90vh;">
-                    <div class="modal-header border-0 bg-white" style="flex: 0 0 auto;">
-                        <div>
-                            <h4 class="modal-title mb-1 fw-bold">Edit Line</h4>
-                            <div style="font-size: 14px; opacity: 0.75;">
-                                {{ $line->origin->name ?? '-' }} • {{ $line->name }}
-                            </div>
-                        </div>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-
-                    <form action="{{ route('lines.update', $line->id) }}" method="POST" enctype="multipart/form-data"
-                        style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
-                        @csrf
-                        @method('PUT')
-
-                        <div class="modal-body"
-                            style="background-color: #f8f9fa; padding: 24px; overflow-y: auto; flex: 1 1 auto; min-height: 0;">
-
-                            <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
-                                <div class="card-body">
-                                    <h5 class="fw-bold mb-3">Line Information</h5>
-
-                                    <div class="row">
-                                        <div class="col-md-4 mb-3">
-                                            <label class="mb-1">Line Group</label>
-                                            <select name="origin_id" class="form-control" required>
-                                                <option value="">-- Select Line Group --</option>
-                                                @foreach ($origins as $origin)
-                                                    <option value="{{ $origin->id }}"
-                                                        {{ $line->origin_id == $origin->id ? 'selected' : '' }}>
-                                                        {{ $origin->name }}
-                                                    </option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-
-                                        <div class="col-md-4 mb-3">
-                                            <label class="mb-1">Line Name</label>
-                                            <input type="text" class="form-control" name="name"
-                                                value="{{ $line->name }}" required>
-                                        </div>
-
-                                        <div class="col-md-4 mb-3">
-                                            <label class="mb-1">Photo</label>
-                                            <input type="file" class="form-control" name="photo"
-                                                accept=".jpg,.jpeg,.png,.webp">
-                                            <small class="text-muted">Kosongkan jika tidak ingin ganti photo.</small>
-                                        </div>
-                                    </div>
-
-                                    @if ($line->photo)
-                                        <div class="mt-2">
-                                            <label class="mb-2 d-block">Current Photo</label>
-                                            <img src="{{ asset('assets/images/' . $line->photo) }}"
-                                                alt="{{ $line->name }}" class="img-fluid rounded border"
-                                                style="max-height: 180px; object-fit: cover;">
-                                        </div>
-                                    @endif
-                                </div>
-                            </div>
-
-                            <div class="card border-0 shadow-sm" style="border-radius: 16px;">
-                                <div class="card-body">
-                                    <div class="d-flex justify-content-between align-items-center mb-3">
-                                        <h5 class="fw-bold mb-0">Position</h5>
-                                        <button type="button" class="btn btn-info addEditPosition"
-                                            data-target="#editPositionWrapper{{ $line->id }}">
-                                            <i class="ti ti-plus"></i> Add Position
-                                        </button>
-                                    </div>
-
-                                    <div id="editPositionWrapper{{ $line->id }}" class="edit-position-wrapper">
-                                        @foreach ($line->position->sortBy('pos')->values() as $pIndex => $position)
-                                            <div class="position-item border rounded p-3 mb-3 bg-light">
-                                                <div class="row">
-                                                    <div class="col-md-3 mb-3">
-                                                        <label class="mb-1">Pos</label>
-                                                        <input type="text"
-                                                            class="form-control edit-position-input edit-position-name"
-                                                            data-field="pos" name="positions[{{ $pIndex }}][pos]"
-                                                            value="{{ $pIndex + 1 }}" readonly required>
-                                                    </div>
-
-                                                    <div class="col-md-3 mb-3">
-                                                        <label class="mb-1">Size</label>
-                                                        <input type="number" class="form-control edit-position-input"
-                                                            data-field="size" name="positions[{{ $pIndex }}][size]"
-                                                            value="{{ $position->size }}" min="1" required>
-                                                    </div>
-
-                                                    <div class="col-md-3 mb-3">
-                                                        <label class="mb-1">Top (Optional)</label>
-                                                        <input type="number" class="form-control edit-position-input"
-                                                            data-field="top" name="positions[{{ $pIndex }}][top]"
-                                                            value="{{ $position->top }}" min="0">
-                                                    </div>
-
-                                                    <div class="col-md-3 mb-3">
-                                                        <label class="mb-1">Left (Optional)</label>
-                                                        <input type="number" class="form-control edit-position-input"
-                                                            data-field="left" name="positions[{{ $pIndex }}][left]"
-                                                            value="{{ $position->left }}" min="0">
-                                                    </div>
-                                                </div>
-
-                                                <div class="text-end">
-                                                    <button type="button" class="btn btn-danger removeEditPosition">
-                                                        <i class="ti ti-trash"></i> Remove
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="modal-footer border-0 bg-white px-4 py-3" style="flex: 0 0 auto;">
-                            <button type="button" class="btn btn-light border px-4"
-                                data-bs-dismiss="modal">Close</button>
-                            <button type="submit" class="btn btn-primary px-4">Update</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
+            <div class="modal-footer"><button class="btn btn-light" type="button" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Simpan</button></div>
+        </form></div></div>
     @endforeach
 @endsection
 
-<script src="{{ asset('js/jquery-3.6.3.min.js') }}" integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
+@push('scripts')
+    <template id="positionTemplate">@include('pages.website.partials.position-fields', ['position' => (object) ['pos' => '', 'size' => 50, 'top' => 0, 'left' => 0], 'index' => '__INDEX__', 'prefix' => 'positions'])</template>
+    <script>
+        (function() {
+            const coordinateScale = 10.8;
+            const drawer = document.getElementById('lineDrawer');
+            const backdrop = document.getElementById('lineBackdrop');
+            const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+            const open = () => {
+                drawer.classList.add('open');
+                backdrop.classList.add('open');
+                renderEditor(drawer.querySelector('[data-position-editor]'));
+            };
+            const close = () => {
+                drawer.classList.remove('open');
+                backdrop.classList.remove('open');
+            };
 
-<script>
-    $(document).ready(function() {
-        $('#masterLine').DataTable({
-            scrollX: true,
-        });
-
-        $('#toggleAddLine').on('click', function() {
-            $('#addLineCard').toggle();
-
-            $('#icon').html($('#addLineCard').is(':visible') ?
-                '<i class="ti ti-minus"></i>' :
-                '<i class="ti ti-plus"></i>'
-            );
-        });
-
-        const savedOrigin = localStorage.getItem('origin_id');
-        if (savedOrigin && !$('#origin_id').val()) {
-            $('#origin_id').val(savedOrigin).trigger('change');
-        }
-
-        function resetPositionIndexes() {
-            $('#positionWrapper .position-item').each(function(index) {
-                const number = index + 1;
-
-                $(this).find('.position-input').each(function() {
-                    let field = $(this).data('field');
-                    $(this).attr('name', `positions[${index}][${field}]`);
-                });
-
-                $(this).find('.position-name').val(number);
-            });
-        }
-
-        $('#addPosition').on('click', function() {
-            let index = $('#positionWrapper .position-item').length;
-            let number = index + 1;
-
-            let html = `
-                <div class="position-item border rounded p-3 mb-3">
-                    <div class="row">
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Pos</label>
-                            <input type="text" class="form-control position-input position-name"
-                                data-field="pos"
-                                name="positions[${index}][pos]"
-                                value="${number}"
-                                readonly
-                                required>
-                        </div>
-
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Size</label>
-                            <input type="number" class="form-control position-input"
-                                data-field="size"
-                                name="positions[${index}][size]"
-                                placeholder="Contoh: 50" min="1" required>
-                        </div>
-
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Top (Optional)</label>
-                            <input type="number" class="form-control position-input"
-                                data-field="top"
-                                name="positions[${index}][top]"
-                                placeholder="Contoh: 100" min="0">
-                        </div>
-
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Left (Optional)</label>
-                            <input type="number" class="form-control position-input"
-                                data-field="left"
-                                name="positions[${index}][left]"
-                                placeholder="Contoh: 150" min="0">
-                        </div>
-                    </div>
-
-                    <div class="text-end">
-                        <button type="button" class="btn btn-danger removePosition">
-                            <i class="ti ti-trash"></i> Remove
-                        </button>
-                    </div>
-                </div>
-            `;
-
-            $('#positionWrapper').append(html);
-            resetPositionIndexes();
-        });
-
-        $(document).on('click', '.removePosition', function() {
-            if ($('#positionWrapper .position-item').length <= 1) {
-                alert('Minimal harus ada 1 position.');
-                return;
+            function editorFor(list) {
+                if (!list) return null;
+                return [...document.querySelectorAll('[data-position-editor]')]
+                    .find(editor => editor.dataset.list === '#' + list.id) || null;
             }
 
-            $(this).closest('.position-item').remove();
-            resetPositionIndexes();
-        });
-
-        function resetEditPositionIndexes(wrapper) {
-            $(wrapper).find('.position-item').each(function(index) {
-                const number = index + 1;
-
-                $(this).find('.edit-position-input').each(function() {
-                    let field = $(this).data('field');
-                    $(this).attr('name', `positions[${index}][${field}]`);
-                });
-
-                $(this).find('.edit-position-name').val(number);
-            });
-        }
-
-        $(document).on('click', '.addEditPosition', function() {
-            let target = $(this).data('target');
-            let wrapper = $(target);
-            let index = wrapper.find('.position-item').length;
-            let number = index + 1;
-
-            let html = `
-                <div class="position-item border rounded p-3 mb-3">
-                    <div class="row">
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Pos</label>
-                            <input type="text" class="form-control edit-position-input edit-position-name"
-                                data-field="pos"
-                                name="positions[${index}][pos]"
-                                value="${number}"
-                                readonly required>
-                        </div>
-
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Size</label>
-                            <input type="number" class="form-control edit-position-input"
-                                data-field="size"
-                                name="positions[${index}][size]"
-                                min="1" required>
-                        </div>
-
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Top (Optional)</label>
-                            <input type="number" class="form-control edit-position-input"
-                                data-field="top"
-                                name="positions[${index}][top]"
-                                min="0">
-                        </div>
-
-                        <div class="col-md-3 mb-3">
-                            <label class="mb-1">Left (Optional)</label>
-                            <input type="number" class="form-control edit-position-input"
-                                data-field="left"
-                                name="positions[${index}][left]"
-                                min="0">
-                        </div>
-                    </div>
-
-                    <div class="text-end">
-                        <button type="button" class="btn btn-danger removeEditPosition">
-                            <i class="ti ti-trash"></i> Remove
-                        </button>
-                    </div>
-                </div>
-            `;
-
-            wrapper.append(html);
-            resetEditPositionIndexes(wrapper);
-        });
-
-        $(document).on('click', '.removeEditPosition', function() {
-            let wrapper = $(this).closest('.edit-position-wrapper');
-
-            if (wrapper.find('.position-item').length <= 1) {
-                alert('Minimal harus ada 1 position.');
-                return;
+            function rowValue(row, field, fallback = 0) {
+                const value = Number(row.querySelector(`[data-field="${field}"]`)?.value);
+                return Number.isFinite(value) ? value : fallback;
             }
 
-            $(this).closest('.position-item').remove();
-            resetEditPositionIndexes(wrapper);
-        });
+            function placeMarker(marker, row, image) {
+                if (!image.naturalWidth || !image.naturalHeight) return;
+                const left = rowValue(row, 'left');
+                const top = rowValue(row, 'top');
+                marker.textContent = row.querySelector('[data-pos]').value;
+                marker.style.left = (left * coordinateScale / image.naturalWidth * 100) + '%';
+                marker.style.top = (top * coordinateScale / image.naturalHeight * 100) + '%';
+            }
 
-        $('.edit-position-wrapper').each(function() {
-            resetEditPositionIndexes(this);
-        });
+            function selectPosition(editor, row) {
+                editor.querySelectorAll('.position-map-marker').forEach(marker => marker.classList.remove('is-active'));
+                document.querySelectorAll(editor.dataset.list + ' [data-position-row]').forEach(item => item.classList.remove('is-selected'));
+                row.classList.add('is-selected');
+                editor.querySelector(`[data-position-index="${row.dataset.positionIndex}"]`)?.classList.add('is-active');
+            }
 
-        resetPositionIndexes();
-    });
-</script>
+            function makeMarker(editor, row, image, canvas) {
+                const marker = document.createElement('button');
+                marker.type = 'button';
+                marker.className = 'position-map-marker';
+                marker.dataset.positionIndex = row.dataset.positionIndex;
+                marker.setAttribute('aria-label', 'Geser pos ' + row.querySelector('[data-pos]').value);
+                placeMarker(marker, row, image);
+                marker.addEventListener('click', () => selectPosition(editor, row));
+                marker.addEventListener('pointerdown', function(event) {
+                    event.preventDefault();
+                    selectPosition(editor, row);
+                    marker.setPointerCapture(event.pointerId);
+
+                    const move = function(pointer) {
+                        const rect = canvas.getBoundingClientRect();
+                        const markerWidth = marker.offsetWidth;
+                        const markerHeight = marker.offsetHeight;
+                        const leftPx = clamp(pointer.clientX - rect.left - markerWidth / 2, 0, Math.max(0, rect.width - markerWidth));
+                        const topPx = clamp(pointer.clientY - rect.top - markerHeight / 2, 0, Math.max(0, rect.height - markerHeight));
+                        row.querySelector('[data-field="left"]').value = Math.round(leftPx / rect.width * image.naturalWidth / coordinateScale);
+                        row.querySelector('[data-field="top"]').value = Math.round(topPx / rect.height * image.naturalHeight / coordinateScale);
+                        placeMarker(marker, row, image);
+                    };
+
+                    const stop = function(pointer) {
+                        marker.releasePointerCapture(pointer.pointerId);
+                        marker.removeEventListener('pointermove', move);
+                        marker.removeEventListener('pointerup', stop);
+                        marker.removeEventListener('pointercancel', stop);
+                    };
+
+                    marker.addEventListener('pointermove', move);
+                    marker.addEventListener('pointerup', stop);
+                    marker.addEventListener('pointercancel', stop);
+                });
+                return marker;
+            }
+
+            function renderEditor(editor) {
+                if (!editor) return;
+                const list = document.querySelector(editor.dataset.list);
+                const image = editor.querySelector('[data-position-image]');
+                const canvas = editor.querySelector('[data-position-canvas]');
+                const layer = editor.querySelector('[data-position-layer]');
+                const placeholder = editor.querySelector('[data-position-placeholder]');
+                const ready = image.complete && image.naturalWidth > 0;
+                canvas.hidden = !ready;
+                placeholder.hidden = ready;
+                if (!ready || !list) return;
+
+                layer.replaceChildren();
+                list.querySelectorAll('[data-position-row]').forEach((row, index) => {
+                    row.dataset.positionIndex = index;
+                    layer.append(makeMarker(editor, row, image, canvas));
+                });
+
+                const selected = list.querySelector('[data-position-row].is-selected');
+                if (selected) {
+                    layer.querySelector(`[data-position-index="${selected.dataset.positionIndex}"]`)?.classList.add('is-active');
+                }
+            }
+
+            function reindex(list) {
+                list.querySelectorAll('.position-item').forEach((row, index) => {
+                    row.dataset.positionIndex = index;
+                    row.querySelector('[data-pos]').value = index + 1;
+                    row.querySelectorAll('[data-field]').forEach(input => input.name = 'positions[' + index + '][' + input.dataset.field + ']');
+                });
+                renderEditor(editorFor(list));
+            }
+
+            function addPosition(list) {
+                if (!list) return;
+                const index = list.querySelectorAll('.position-item').length;
+                const holder = document.createElement('div');
+                holder.innerHTML = document.getElementById('positionTemplate').innerHTML.replaceAll('__INDEX__', index);
+                list.append(holder.firstElementChild);
+                reindex(list);
+            }
+
+            document.addEventListener('click', function(e) {
+                if(e.target.closest('[data-line-drawer]')) open();
+                if(e.target.closest('[data-line-close]') || e.target===backdrop) close();
+                const add=e.target.closest('[data-add-position]'); if(add) addPosition(document.querySelector(add.dataset.addPosition));
+                const remove=e.target.closest('[data-remove-position]'); if(remove){ const list=remove.closest('.position-list'); if(list.querySelectorAll('.position-item').length>1){remove.closest('.position-item').remove(); reindex(list);} }
+            });
+            document.addEventListener('input', function(e) {
+                const list = e.target.closest('.position-list');
+                if (list) renderEditor(editorFor(list));
+            });
+            document.addEventListener('focusin', function(e) {
+                const row = e.target.closest('[data-position-row]');
+                if (!row) return;
+                const editor = editorFor(row.closest('.position-list'));
+                if (editor) selectPosition(editor, row);
+            });
+            document.addEventListener('change', function(e) {
+                if (!e.target.matches('input[type="file"][name="photo"]') || !e.target.files[0]) return;
+                const editor = e.target.closest('form')?.querySelector('[data-position-editor]');
+                if (!editor) return;
+                const image = editor.querySelector('[data-position-image]');
+                image.onload = () => renderEditor(editor);
+                image.src = URL.createObjectURL(e.target.files[0]);
+            });
+            document.addEventListener('shown.bs.modal', function(e) {
+                renderEditor(e.target.querySelector('[data-position-editor]'));
+            });
+            document.addEventListener('keydown', e => { if(e.key === 'Escape') close(); });
+            document.querySelectorAll('.position-list').forEach(reindex);
+            document.querySelectorAll('[data-position-image]').forEach(image => {
+                const editor = image.closest('[data-position-editor]');
+                image.addEventListener('load', () => renderEditor(editor));
+                if (image.complete) renderEditor(editor);
+            });
+            const savedOrigin=localStorage.getItem('origin_id'); if(savedOrigin && !document.getElementById('origin_id').value) document.getElementById('origin_id').value=savedOrigin;
+        })();
+    </script>
+@endpush

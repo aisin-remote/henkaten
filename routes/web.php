@@ -4,10 +4,12 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HenkatenController;
 use App\Http\Controllers\LineController;
+use App\Http\Controllers\LineReplayController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\OplController;
 use App\Http\Controllers\PlanningController;
 use App\Http\Controllers\RegisterController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\skillController;
 use App\Http\Controllers\SkillMatrixController;
 use App\Http\Controllers\StandardController;
@@ -29,7 +31,6 @@ use Illuminate\Support\Facades\Route;
 |
 */
 Route::get('/auto-update', [HenkatenController::class, 'autoUpdate'])->name('auto-update');
-Route::get('/auto-update-status', [HenkatenController::class, 'autoUpdateStatus'])->name('auto-update-status');
 
 Route::get('/admin', function () {
     return view('pages.admin.index');
@@ -55,11 +56,16 @@ Route::middleware(['auth'])->group(function () {
     Route::get('line/employees', [EmployeeController::class, 'getEmployees'])->name('line.employees');
 
     // dashboard
+    // Riwayat status line untuk penggeser waktu. Didaftarkan SEBELUM
+    // /line/{lineId}/{originId?} — kalau sesudah, "riwayat" akan tertangkap
+    // sebagai originId dan tidak pernah sampai ke sini.
+    Route::get('/line/{lineId}/riwayat/state', [LineReplayController::class, 'state'])->name('line.replay.state');
+    Route::get('/line/{lineId}/riwayat/range', [LineReplayController::class, 'range'])->name('line.replay.range');
+
     Route::get('/line/{lineId}/{originId?}', [DashboardController::class, 'dashboardLine'])->name('dashboard.line');
     Route::get('/lineDashboard/{originId?}', [DashboardController::class, 'indexLine'])->name('dashboard.indexLine');
     Route::prefix('dashboard')->group(function () {
-        Route::get('{originId?}', [DashboardController::class, 'index'])->name('dashboard.index');
-        Route::get('report', [DashboardController::class, 'report'])->name('dashboard.report');
+        Route::get('report/{originId?}', [DashboardController::class, 'report'])->name('dashboard.report');
         Route::get('updateStatus/{lineId}', [DashboardController::class, 'updateLineStatus'])->name('dashboard.line.status');
         Route::get('selectTheme/{theme}', [DashboardController::class, 'selectTheme'])->name('dashboard.theme');
         Route::get('selectFirstPic/{id}', [DashboardController::class, 'selectFirstPic'])->name('dashboard.firstPic');
@@ -71,6 +77,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('troubleshootApproval', [HenkatenController::class, 'troubleshootApproval'])->name('dashboard.troubleshootApproval');
 
         Route::delete('destroy', [HenkatenController::class, 'destroy'])->name('dashboard.henkaten.destroy');
+
+        /* Route origin opsional paling umum harus berada paling bawah agar
+           /dashboard/report tidak terbaca sebagai origin bernama "report". */
+        Route::get('{originId?}', [DashboardController::class, 'index'])->name('dashboard.index');
     });
 
     // get skill for skill matrix
@@ -85,9 +95,11 @@ Route::middleware(['auth'])->group(function () {
 
         // planning employees
         Route::get('/planning/{originId?}', [EmployeeController::class, 'employeePlanning'])->name('employeePlanning.index');
+        Route::get('/active/{originId?}', [EmployeeController::class, 'active'])->name('employee.active');
         Route::get('/{originId?}', [EmployeeController::class, 'index'])->name('employee.index');
         Route::post('/planning/store', [EmployeeController::class, 'employeePlanningStore'])->name('employeePlanning.store');
-        Route::get('/planning/changeShift/{line}/{shift}/{expired}/{newShift}/{newLine?}', [EmployeeController::class, 'editPlanning'])->name('planning.edit');        
+        Route::get('/planning/changeShift/{line}/{shift}/{expired}/{newShift}/{newLine?}', [EmployeeController::class, 'editPlanning'])->name('planning.edit');
+        Route::post('/planning/employees', [EmployeeController::class, 'updatePlanningEmployees'])->name('planning.employees.update');
 
         // get employee skill from employee
         Route::get('/getSkillEmp', [EmployeeController::class, 'getSkillEmp'])->name('employee.getSkillEmp');
@@ -106,6 +118,8 @@ Route::middleware(['auth'])->group(function () {
 
         Route::get('/{id}/detail', [EmployeeController::class, 'employeeDetail'])->name('detailEmployee');
         Route::delete('/planning/destroy', [EmployeeController::class, 'destroyPlanning'])->name('employee.planning.destroy');
+        // hapus semua shift satu line pada periode yang sedang ditampilkan
+        Route::delete('/planning/destroyLine', [EmployeeController::class, 'destroyPlanningLine'])->name('employee.planning.destroyLine');
     });
 
     // attendance
@@ -170,6 +184,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/history/{originId?}', [HenkatenController::class, 'history'])->name('history');
     Route::get('/safetyThemeHistory/{originId?}', [DashboardController::class, 'safetyThemeHistory'])->name('safety.history');
 
+    // system settings
+    Route::get('/settings/{originId?}', [SettingController::class, 'index'])->name('settings.index');
+    Route::put('/settings/{originId}', [SettingController::class, 'update'])->name('settings.update');
+
     // theme
     Route::get('/theme', [themeController::class, 'index'])->name('theme');
     Route::post('/themeStore', [themeController::class, 'regist'])->name('theme.regist');
@@ -178,8 +196,8 @@ Route::middleware(['auth'])->group(function () {
     // theme
     Route::get('/yell', [YellController::class, 'index'])->name('yell');
     Route::post('/yellStore', [YellController::class, 'regist'])->name('yell.regist');
+    Route::put('/yell/{id}', [YellController::class, 'editYell'])->name('yell.update');
     Route::post('/yell/{id}', [YellController::class, 'destroy'])->name('yell.destroy');
-    Route::post('/yell/edit', [YellController::class, 'editYell']);
     
     // henkaten management
     Route::get('/henkatenManagement/{originId?}', [HenkatenController::class, 'henkatenManagementIndex'])->name('henkatenManagement.index');
@@ -191,17 +209,17 @@ Route::middleware(['auth'])->group(function () {
     
     // OPL 
     Route::prefix('/opl')->group(function () {
-        Route::get('/', [OplController::class, 'index']);
+        Route::get('/{originId?}', [OplController::class, 'index']);
         Route::post('/submit-form', [OplController::class, 'handleFormSubmission'])->name('opl.submit');
     });
 
     Route::prefix('/standard')->group(function () {
-        Route::get('/', [StandardController::class, 'index']);
+        Route::get('/{originId?}', [StandardController::class, 'index']);
         Route::post('/submit-form', [StandardController::class, 'handleFormSubmission'])->name('standard.submit');
     });
 
     Route::prefix('/skillMatrix')->group(function () {
-        Route::get('/', [SkillMatrixController::class, 'index']);
+        Route::get('/{originId?}', [SkillMatrixController::class, 'index']);
         Route::post('/submit-form', [SkillMatrixController::class, 'handleFormSubmission'])->name('skillMatrix.submit');
     });
 

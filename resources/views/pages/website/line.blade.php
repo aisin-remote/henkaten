@@ -6,7 +6,7 @@
             'running' => ['priority' => 1, 'overall' => 'RUNNING', 'shape' => 'circle', 'color' => 'success'],
             'henkaten' => ['priority' => 2, 'overall' => 'HENKATEN', 'shape' => 'triangle', 'color' => 'warning'],
             'stop' => ['priority' => 3, 'overall' => 'STOP', 'shape' => 'x', 'color' => 'danger'],
-            'off' => ['priority' => 4, 'overall' => 'OFF', 'shape' => 'zzz', 'color' => 'dark'],
+            'off' => ['priority' => 0, 'overall' => 'OFF', 'shape' => 'zzz', 'color' => 'dark'],
         ];
 
         $worstPriority = 0;
@@ -144,75 +144,67 @@
                         @method('POST')
                         <div class="modal-body">
                             <input type="hidden" name="origin" class="origin-hidden">
-                            <div class="statusRadio text-center mt-3">
-                                <label class="btn btn-light-primary text-primary font-medium me-2">
-                                    <div class="form-check">
+                            {{-- Status: dua pilihan yang saling meniadakan, jadi segmented —
+                                 bukan dua tombol lepas yang tidak kelihatan mana yang terpilih. --}}
+                            <div class="hk-seksi">
+                                <span class="hk-label">Status</span>
+                                <div class="hk-segment hk-segment-status statusRadio">
+                                    <label class="hk-pilih is-henkaten">
                                         <input type="radio" id="{{ $modal['modalId'] }}HenkatenRadio"
-                                            class="other-radio form-check-input" name="status" value="henkaten">
-                                        <label class="form-check-label" for="{{ $modal['modalId'] }}HenkatenRadio">
-                                            <span class="d-none d-md-block">HENKATEN</span>
-                                        </label>
-                                    </div>
-                                </label>
-                                <label class="btn btn-light-primary text-primary font-medium">
-                                    <div class="form-check">
+                                            class="other-radio" name="status" value="henkaten">
+                                        <span><i class="ti ti-alert-triangle"></i>HENKATEN</span>
+                                    </label>
+                                    <label class="hk-pilih is-stop">
                                         <input type="radio" id="{{ $modal['modalId'] }}StopRadio"
-                                            class="other-radio form-check-input" name="status" value="stop">
-                                        <label class="form-check-label" for="{{ $modal['modalId'] }}StopRadio">
-                                            <span class="d-none d-md-block">STOP</span>
-                                        </label>
-                                    </div>
-                                </label>
+                                            class="other-radio" name="status" value="stop">
+                                        <span><i class="ti ti-player-stop"></i>STOP</span>
+                                    </label>
+                                </div>
                             </div>
 
                             <input type="hidden" name="type" value="{{ strtolower($modal['title']) }}">
                             <input type="hidden" name="line" value="{{ $line->id }}">
 
-                            <ul class="nav nav-pills nav-fill mt-4" role="tablist">
-                                <li class="nav-item" role="presentation">
-                                    <a class="nav-link" data-bs-toggle="tab" href="#planned-{{ $modal['modalId'] }}"
-                                        role="tab" aria-selected="false" tabindex="-1">
-                                        <span>Planned</span>
-                                    </a>
-                                </li>
-                                <li class="nav-item" role="presentation">
-                                    <a class="nav-link" data-bs-toggle="tab" href="#unplanned-{{ $modal['modalId'] }}"
-                                        role="tab" aria-selected="false" tabindex="-1">
-                                        <span>Unplanned</span>
-                                    </a>
-                                </li>
-                            </ul>
+                            {{-- Tab bawaan Bootstrap dibiarkan mengatur buka-tutup panelnya;
+                                 yang diganti hanya tampilannya, supaya tidak ada mekanisme
+                                 tab kedua yang harus dirawat. --}}
+                            <div class="hk-seksi">
+                                <span class="hk-label">Periode</span>
+                                <ul class="nav hk-segment" role="tablist">
+                                    <li class="nav-item" role="presentation">
+                                        <a class="nav-link hk-pilih" data-bs-toggle="tab"
+                                            href="#planned-{{ $modal['modalId'] }}" role="tab" aria-selected="false"
+                                            tabindex="-1"><span>Planned</span></a>
+                                    </li>
+                                    <li class="nav-item" role="presentation">
+                                        <a class="nav-link hk-pilih" data-bs-toggle="tab"
+                                            href="#unplanned-{{ $modal['modalId'] }}" role="tab" aria-selected="false"
+                                            tabindex="-1"><span>Unplanned</span></a>
+                                    </li>
+                                </ul>
 
-                            <div class="tab-content border mt-2">
-                                <div class="tab-pane p-3" id="planned-{{ $modal['modalId'] }}" role="tabpanel">
-                                    <div class="row">
-                                        <div class="col-md-12">
-                                            <div class="input-group mb-3">
-                                                <input type="text" class="form-control buttonClass planned-input"
-                                                    name="planned" />
-                                                <span class="input-group-text">
-                                                    <i class="ti ti-calendar fs-5"></i>
-                                                </span>
-                                            </div>
+                                <div class="tab-content hk-tanggal">
+                                    <div class="tab-pane" id="planned-{{ $modal['modalId'] }}" role="tabpanel">
+                                        <div class="hk-field">
+                                            <i class="ti ti-calendar"></i>
+                                            <input type="text" class="form-control buttonClass planned-input"
+                                                name="planned" placeholder="Pilih rentang tanggal" readonly />
                                         </div>
                                     </div>
-                                </div>
-                                <div class="tab-pane p-3" id="unplanned-{{ $modal['modalId'] }}" role="tabpanel">
-                                    <div class="row">
-                                        <div class="col-md-12">
-                                            <div class="input-group mb-3">
-                                                <input type="text" class="form-control buttonClass unplanned-input"
-                                                    name="unplanned" />
-                                                <span class="input-group-text">
-                                                    <i class="ti ti-calendar fs-5"></i>
-                                                </span>
-                                            </div>
+                                    <div class="tab-pane" id="unplanned-{{ $modal['modalId'] }}" role="tabpanel">
+                                        <div class="hk-field">
+                                            <i class="ti ti-calendar"></i>
+                                            <input type="text" class="form-control buttonClass unplanned-input"
+                                                name="unplanned" placeholder="Pilih rentang tanggal" readonly />
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="form-group mt-3 pic-form">
+                            <div class="hk-seksi">
+                                <span class="hk-label">Rincian</span>
+                                <div class="hk-grid">
+                            <div class="form-group pic-form">
                                 <label class="form-label mb-2 fw-semibold">Category</label>
                                 <select class="select2 form-control select2-hidden-accessible category"
                                     style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true"
@@ -226,7 +218,7 @@
                                 </select>
                             </div>
 
-                            <div class="form-group mt-3 pic-form">
+                            <div class="form-group pic-form">
                                 <label class="form-label mb-2 fw-semibold">Henkaten Table No.</label>
                                 <select class="select2 form-control select2-hidden-accessible hanketenManagement"
                                     style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true"
@@ -238,31 +230,66 @@
                                 </select>
                             </div>
 
-                            <div class="form-group mt-3 mb-3 description">
-                                <label class="form-label mb-2 fw-semibold">Henkaten / Abnormality Content</label>
-                                <textarea type="text" class="form-control" rows="3" name="abnormality"
-                                    id="{{ $modal['modalId'] }}Abnormality" required></textarea>
-                            </div>
+                                </div>
 
-                            <div class="form-group mt-3 mb-3 description">
-                                <label for="formFileSm" class="form-label">Dokumen pendukung</label>
-                                <input class="form-control form-control" type="file"
-                                    id="{{ $modal['modalId'] }}Photo" name="photo">
-                                <small class="text-danger">*optional</small>
+                                <div class="form-group mt-3 description">
+                                    <label class="form-label mb-2 fw-semibold"
+                                        for="{{ $modal['modalId'] }}Abnormality">Henkaten / Abnormality Content</label>
+                                    <textarea class="form-control" rows="3" name="abnormality"
+                                        id="{{ $modal['modalId'] }}Abnormality"
+                                        placeholder="Jelaskan abnormality yang terjadi" required></textarea>
+
+                                    {{-- Yang pernah berulang di line ini. <details> supaya buka-tutupnya
+                                         gratis; isinya tersaring sendiri saat mengetik. --}}
+                                    @php
+                                        $berulang = $abnormalityBerulang[strtolower($modal['title'])] ?? collect();
+                                    @endphp
+                                    @if ($berulang->isNotEmpty())
+                                        <details class="hk-ulang">
+                                            <summary>
+                                                <i class="ti ti-history"></i>
+                                                Pernah terjadi di line ini
+                                                <span class="hk-ulang-jumlah">{{ $berulang->count() }}</span>
+                                            </summary>
+                                            <p class="hk-ulang-kosong d-none">Tidak ada yang cocok dengan ketikanmu.</p>
+                                            @foreach ($berulang as $ulang)
+                                                <button type="button" class="hk-ulang-item"
+                                                    data-teks="{{ $ulang['teks'] }}">
+                                                    <span class="hk-ulang-judul">
+                                                        <span>{{ $ulang['teks'] }}</span>
+                                                        <span class="hk-ulang-kali">{{ $ulang['jumlah'] }}&times;</span>
+                                                    </span>
+                                                    <span class="hk-ulang-meta">
+                                                        terakhir {{ Carbon\Carbon::parse($ulang['terakhir'])->format('j M Y') }}
+                                                    </span>
+                                                    @if ($ulang['solusi'])
+                                                        <span class="hk-ulang-solusi">{{ $ulang['solusi'] }}</span>
+                                                    @endif
+                                                </button>
+                                            @endforeach
+                                        </details>
+                                    @endif
+                                </div>
+
+                                <div class="form-group mt-3 description">
+                                    <label class="form-label mb-2 fw-semibold" for="{{ $modal['modalId'] }}Photo">
+                                        Dokumen pendukung <span class="hk-opsional">opsional</span>
+                                    </label>
+                                    <input class="form-control" type="file" id="{{ $modal['modalId'] }}Photo"
+                                        name="photo">
+                                </div>
                             </div>
                         </div>
 
-                        <div class="modal-footer">
-                            <button type="submit" class="btn btn-secondary henkatenSubmitButton"
+                        {{-- Batal di kiri dan netral: tombol merah membaca sebagai
+                             "hapus", padahal ini cuma menutup modal. --}}
+                        <div class="modal-footer hk-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-primary henkatenSubmitButton"
                                 id="{{ $modal['modalId'] }}Submit">
                                 <span class="spinner-border spinner-border-sm d-none" id="{{ $modal['modalId'] }}Spinner"
                                     role="status" aria-hidden="true"></span>
-                                <span class="button-text">Save changes</span>
-                            </button>
-                            <button type="button"
-                                class="btn btn-light-danger text-danger font-medium waves-effect text-start"
-                                data-bs-dismiss="modal">
-                                Close
+                                <span class="button-text">Simpan</span>
                             </button>
                         </div>
                     </form>
@@ -296,375 +323,223 @@
     </div>
     {{-- end of modal --}}
 
-    <div class="row" style="margin-top: -30px">
-        <div class="card bg-light-{{ $color_status }} shadow-none position-relative overflow-hidden">
-            <div class="card-body px-4 py-3">
-                <div class="row align-items-center">
-                    <div class="col-9">
-                        <h4 class="fw-semibold mb-8">{{ $line->name }}</h4>
-                        <nav aria-label="breadcrumb">
-                            <ol class="breadcrumb">
-                                <li class="breadcrumb-item" aria-current="page">Status</li>
-                                <li class="breadcrumb-item">
-                                    <span class="badge bg-{{ $color_status }} px-4">{{ $overall_status }}</span>
-                                </li>
-                            </ol>
-                        </nav>
-                    </div>
-                    <div class="col-lg-3 align-item-center" style="margin-bottom: -28px">
-                        <div class="card bg-{{ $color_status }} overflow-hidden card-hover" data-bs-toggle="modal"
-                            data-bs-target="#ModalStatus">
-                            <div class="d-flex">
-                                <div class="p-3 ps-4 pt-4 text-center">
-                                    <h3 class="text-white mb-0 fs-6 fw-bolder">
-                                        {{ $overall_status }}
-                                    </h3>
-                                </div>
-                                <div class="align-self-center me-3 ms-auto">
-                                    <h2 class="fs-7 text-success mb-0"></h2>
-                                </div>
-                                <div class="p-4 bg-{{ $color_status }}">
-                                    <h3 class="text-white box mb-0 fw-bolder">
-                                        <i class="ti ti-{{ $shape_status }}"></i>
-                                    </h3>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+    @php $lineShifts = $activeEmployees->pluck('shift')->filter()->unique('id'); @endphp
+    <div class="toolbar">
+        <div class="me-auto">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <h1>{{ $line->name }}</h1>
+                @foreach ($lineShifts as $lineShift)
+                    <span class="badge bg-light-info">{{ $lineShift->displayLabel() }}</span>
+                @endforeach
+            </div>
+            <div class="sub">{{ $origin->name ?? 'Line' }} · {{ now()->translatedFormat('j M Y') }} · {{ $activeEmployees->count() }} operator</div>
+        </div>
+        {{-- pindah ke line tetangga tanpa balik ke dashboard; tombolnya hilang
+             di line pertama/terakhir, jadi posisi terbaca dari tombolnya sendiri --}}
+        @if ($lineSebelum)
+            <a class="btn btn-light" href="{{ route('dashboard.line', array_filter(['lineId' => $lineSebelum->id, 'originId' => $origin->id ?? null])) }}"
+                title="Line sebelumnya: {{ $lineSebelum->name }}">
+                <i class="ti ti-chevron-left"></i><span class="d-none d-lg-inline ms-1">{{ $lineSebelum->name }}</span>
+            </a>
+        @endif
+        @if ($daftarLine->count() > 1)
+            {{-- select2 sudah ter-vendor dan dipasang otomatis oleh pasangSelect2()
+                 di layout; kotak ini cuma perlu kelas .select2 --}}
+            <div class="line-lompat">
+                <select class="select2 form-select" id="lompatLine" aria-label="Lompat ke line lain">
+                    @foreach ($daftarLine as $satu)
+                        <option value="{{ route('dashboard.line', array_filter(['lineId' => $satu->id, 'originId' => $origin->id ?? null])) }}"
+                            @selected($satu->id === $line->id)>{{ $satu->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
+        @if ($lineSesudah)
+            <a class="btn btn-light" href="{{ route('dashboard.line', array_filter(['lineId' => $lineSesudah->id, 'originId' => $origin->id ?? null])) }}"
+                title="Line berikutnya: {{ $lineSesudah->name }}">
+                <span class="d-none d-lg-inline me-1">{{ $lineSesudah->name }}</span><i class="ti ti-chevron-right"></i>
+            </a>
+        @endif
+        <a class="btn btn-light" href="{{ route('employeePlanning.index', $origin->id ?? null) }}"><i class="ti ti-calendar"></i> Planning</a>
+        @if ($overall_status === 'OFF' || $overall_status === 'RUNNING')
+            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#ModalStatus"><i class="ti ti-power"></i> Ubah status</button>
+        @endif
+    </div>
+
+    @php $overallClass = ['RUNNING' => 'is-run', 'HENKATEN' => 'is-hen', 'STOP' => 'is-stop', 'OFF' => 'is-off'][$overall_status] ?? 'is-off'; @endphp
+    <div class="overall {{ $overallClass }}">
+        <div class="bigstate"><i class="sh sh-{{ $shape_status }}"></i><div><div class="d-label">Status line</div><div class="overall-badge">{{ $overall_status }}</div></div></div>
+        <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Pending</div><b>{{ $histories->count() }}</b></div></div>
+    </div>
+
+    @php
+        $mapPath = public_path('assets/images/' . $lineMap->photo);
+        [$mapW, $mapH] = @getimagesize($mapPath) ?: [2617, 1745];
+        $vhPx = 10.8;
+        $pinStyle = function ($pos) use ($vhPx, $mapW, $mapH) {
+            return sprintf(
+                'left:%.4f%%;top:%.4f%%;width:%.4f%%',
+                $pos->left * $vhPx / $mapW * 100,
+                $pos->top * $vhPx / $mapH * 100,
+                ($pos->size ?: 5) * $vhPx / $mapW * 100,
+            );
+        };
+        $photoMap = $manHenkaten->where('henkaten.is_done', '1')->filter(fn($man) => $man->manAfter)->pluck('manAfter.photo', 'employee_before_id')->all();
+        $isBody = $origin->id === env('ORIGIN_BODY');
+
+        /*
+         * Data untuk peta 3D.
+         *
+         * Dihitung dari $pinStyle yang sama persis dengan pin 2D, lalu diubah ke
+         * titik TENGAH pin (pin 2D dipasang dari sudut kiri-atas, dan CSS-nya
+         * aspect-ratio:1 sehingga tingginya sama dengan lebarnya). Satu rumus,
+         * dua tampilan — tidak mungkin melenceng satu sama lain.
+         */
+        $peta3d = [];
+        foreach ($activeEmployees as $emp) {
+            if (!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id)) {
+                continue;
+            }
+            $pos = $emp->pos;
+            if (!$pos) {
+                continue;
+            }
+            $sisiPx = ($pos->size ?: 5) * $vhPx;
+            $fx = ($pos->left * $vhPx + $sisiPx / 2) / $mapW;
+            $fy = ($pos->top * $vhPx + $sisiPx / 2) / $mapH;
+            $peta3d[] = [
+                'pos' => (string) $pos->pos,
+                'nama' => optional($emp->employee)->name ?? 'Operator',
+                'npk' => optional($emp->employee)->npk ?? '',
+                'hadir' => $attendance->contains('employee_active_id', $emp->id),
+                'status' => $line->status_man,
+                'd' => round($sisiPx / $mapW, 5),
+                // lebar lantai dipatok 10 satuan di sisi JS
+                'wx' => round(($fx - 0.5) * 10, 4),
+                'wz' => round(($fy - 0.5) * 10 / ($mapW / $mapH), 4),
+            ];
+        }
+    @endphp
+
+    <div class="row g-3 mb-3">
+    <div class="col-12 col-xl-6">
+    <div class="card h-100 mb-0">
+        <div class="card-header">
+            <div class="d-flex align-items-center gap-3">
+                <span class="ibadge"><i class="ti ti-map-2"></i></span>
+                <div><h4 class="card-title">Peta area</h4><p class="card-subtitle">Posisi operator aktif di {{ $line->name }}</p></div>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div class="legend"><span><i class="sh sh-circle" style="--s:13px"></i> Normal</span><span><i class="sh sh-triangle" style="--s:13px"></i> Henkaten</span></div>
+                <div class="map-switch" role="group" aria-label="Tampilan peta">
+                    <button type="button" data-map-view="2d">2D</button>
+                    <button type="button" class="is-on" data-map-view="3d">3D</button>
                 </div>
+            </div>
+        </div>
+        <div class="card-body">
+            @include('pages.website.partials.line-map-3d', [
+                'peta3d' => $peta3d,
+                'peta3dGambar' => asset('assets/images/' . $lineMap->photo),
+                'peta3dRasio' => round($mapW / $mapH, 5),
+            ])
+            {{-- tampilan awal 3D; 2D disembunyikan dari awal supaya tidak berkedip --}}
+            <div class="line-map" hidden>
+                <img src="{{ asset('assets/images/' . $lineMap->photo) }}" class="line-map-img" alt="Denah area {{ $line->name }}" loading="lazy">
+                @foreach ($activeEmployees as $emp)
+                    @continue(!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id))
+                    @php
+                        $pinPhoto = $photoMap[$emp->employee_id] ?? optional($emp->employee)->photo;
+                        $pinName = optional($emp->employee)->name ?? 'Operator';
+                        $pinInitial = collect(explode(' ', $pinName))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
+                    @endphp
+                    <div class="line-map-pin {{ $line->status_man !== 'running' ? 'is-hen' : '' }}" style="{{ $pinStyle($emp->pos) }}" title="{{ $pinName }}">
+                        @if ($pinPhoto && is_file(public_path('uploads/doc/' . $pinPhoto)))
+                            <img src="{{ asset('uploads/doc/' . $pinPhoto) }}" alt="{{ $pinName }}" loading="lazy">
+                        @else
+                            <span class="av">{{ strtoupper($pinInitial) }}</span>
+                        @endif
+                    </div>
+                @endforeach
             </div>
         </div>
     </div>
-
-    {{-- ====== (bagian peta & manpower) ====== --}}
-    <div class="row">
-        <div class="col-lg-6 col-md-12">
-            <img src="{{ asset('assets/images/' . $lineMap->photo) }}" alt="" class="mw-100" usemap="#roomMap"
-                width="980vh" loading="lazy">
-            @if (!$manHenkaten->isEmpty())
-                @php
-                    $photoMap = $manHenkaten
-                        ->where('henkaten.is_done', '1')
-                        ->filter(function ($man) {
-                            return $man->manAfter;
-                        })
-                        ->pluck('manAfter.photo', 'employee_before_id')
-                        ->all();
-                @endphp
-
-                @foreach ($activeEmployees as $emp)
-                    @php
-                        $photo = $photoMap[$emp->employee_id] ?? $emp->employee->photo;
-                    @endphp
-
-                    @if ($origin->id !== env('ORIGIN_BODY'))
-                        @php
-                            $isPresent = $attendance->contains('employee_active_id', $emp->id);
-                        @endphp
-                        @if ($isPresent)
-                            <div style="position: absolute; top: {{ $emp->pos->top }}vh; left: {{ $emp->pos->left }}vh;">
-                                <img src="{{ asset('uploads/doc/' . $photo) }}" alt="Employee Photo"
-                                    style="width: {{ $emp->pos->size }}; height: {{ $emp->pos->size }};"
-                                    class="rounded-1" loading="lazy" />
-                            </div>
-                        @endif
-                    @else
-                        <div style="position: absolute; top: {{ $emp->pos->top }}vh; left: {{ $emp->pos->left }}vh;">
-                            <img src="{{ asset('uploads/doc/' . $photo) }}" alt="Employee Photo"
-                                style="width: {{ $emp->pos->size }}; height: {{ $emp->pos->size }};" class="rounded-1"
-                                loading="lazy" />
-                        </div>
-                    @endif
-                @endforeach
-            @else
-                @foreach ($activeEmployees as $emp)
-                    @php
-                        $photo = $emp->employee->photo;
-                        $positionStyle = "position: absolute; top: {$emp->pos->top}vh; left: {$emp->pos->left}vh;";
-                        $sizeStyle = "width: {$emp->pos->size}; height: {$emp->pos->size};";
-                    @endphp
-                    @if ($origin->id !== env('ORIGIN_BODY'))
-                        @php
-                            $isPresent = $attendance->contains('employee_active_id', $emp->id);
-                        @endphp
-                        @if ($isPresent)
-                            <div style="{{ $positionStyle }}">
-                                <img src="{{ asset('uploads/doc/' . $photo) }}" alt="Employee Photo"
-                                    style="{{ $sizeStyle }}" class="rounded-1" loading="lazy" />
-                            </div>
-                        @endif
-                    @else
-                        <div style="{{ $positionStyle }}">
-                            <img src="{{ asset('uploads/doc/' . $photo) }}" alt="Employee Photo"
-                                style="{{ $sizeStyle }}" class="rounded-1" loading="lazy" />
-                        </div>
-                    @endif
-                @endforeach
-            @endif
-        </div>
-
-        <div class="col-lg-6">
-            <div class="row text-center">
-                @foreach ($modals as $modal)
-                    @php
-                        $flag = '';
-                        if ($activeEmployees->isEmpty()) {
-                            $flag = '-flag';
-                        }
-                        $target =
-                            $modal['modalId'] == 'manModal' ? '#' . $modal['modalId'] . $flag : '#' . $modal['modalId'];
-                    @endphp
-                    <div class="col-lg-12">
-                        <div class="card overflow-hidden card-hover" data-bs-toggle="modal"
-                            data-bs-target="{{ $target }}">
-                            <div class="d-flex flex-row">
-                                <div class="p-3 text-start">
-                                    <h3 class="text-{{ $modal['color'] }} mb-0 fs-6 fw-bolder pb-2">{{ $modal['title'] }}
-                                    </h3>
-                                    <span class="text-muted">{{ $modal['status'] }}</span>
-                                </div>
-                                <div class="align-self-center me-3 ms-auto">
-                                    <h2 class="fs-7 text-success mb-0"></h2>
-                                </div>
-                                <div class="p-4 bg-{{ $modal['color'] }}">
-                                    <h3 class="text-white box mb-0">
-                                        <i class="ti ti-{{ $modal['shape'] }}"></i>
-                                    </h3>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-
-        {{-- ====== (bagian manpower list) ====== --}}
-        <div class="row">
-            @if (!$activeEmployees->isEmpty())
-                <h5 class="text-muted mb-2 fw-bolder">Man Power</h5>
-                <div class="col-lg-6 col-md-12">
-                    <div class="owl-carousel owl-theme" id="carousel">
-                        <div class="row temp-row">
-                            @foreach ($activeEmployees as $emp)
-                                @php
-                                    $photo = $emp->employee->photo;
-                                    $role = $emp->employee->role;
-                                    $name = $emp->employee->name;
-                                    $npk = $emp->employee->npk;
-
-                                    foreach ($manHenkaten as $man) {
-                                        if ($man->henkaten->is_done === '1') {
-                                            $henkatenEmployeeId = $man->employee_before_id;
-                                            $activeEmployeeId = $emp->employee_id;
-
-                                            if ($activeEmployeeId == $henkatenEmployeeId && $man->manAfter) {
-                                                $photo = $man->manAfter->photo;
-                                                $role = $man->manAfter->role;
-                                                $name = $man->manAfter->name;
-                                                $npk = $man->manAfter->npk;
-                                            }
-                                        }
-                                    }
-
-                                    if (!function_exists('mapRoleToColor')) {
-                                        function mapRoleToColor($role)
-                                        {
-                                            switch ($role) {
-                                                case 'JP':
-                                                    return 'danger';
-                                                case 'Operator':
-                                                    return 'warning';
-                                                case 'Leader':
-                                                    return 'dark';
-                                                default:
-                                                    return 'dark';
-                                            }
-                                        }
-                                    }
-
-                                    $color = mapRoleToColor($role);
-                                    $col = $line->total_emp !== 2 ? '12' : '6';
-
-                                    $pos_number = true;
-                                    if ($line->name === 'DSAA01-02' && $emp->pos->pos == '1') {
-                                        $pos_name = 'HAITO';
-                                        $pos_number = false;
-                                    } elseif (
-                                        $origin->name === 'ELECTRIC' &&
-                                        substr($line->name, 0, 2) === 'AS' &&
-                                        substr($line->name, 2, 1) !== '0' &&
-                                        $emp->pos->pos == $line->total_emp &&
-                                        $line->total_emp !== 1
-                                    ) {
-                                        $pos_name = 'LAST MAN';
-                                        $pos_number = false;
-                                    } else {
-                                        $pos_name = 'POS';
-                                    }
-                                @endphp
-
-                                <div class="col-lg-{{ $col }} col-md-12">
-                                    <div class="item">
-                                        <div class="card text-center">
-                                            <div class="card-body">
-                                                <img src="{{ asset('uploads/doc/' . $photo) }}" class="rounded-1 center"
-                                                    height="100"
-                                                    style="width: 100px !important; margin-left: auto;margin-right: auto;"
-                                                    loading="lazy">
-                                                <div class="mt-n2">
-                                                    <span
-                                                        class="badge bg-{{ $color }}">{{ strtoupper($role) }}</span>
-                                                    <h3 class="card-title mt-3">{{ ucwords($name) }}</h3>
-                                                    <h6 class="card-subtitle">{{ $npk }}</h6>
-                                                </div>
-                                                <div class="row mt-4">
-                                                    <div class="col-12">
-                                                        <button class="btn btn-light-danger text-danger"
-                                                            style="width: 100% !important">
-                                                            {{ $pos_name }}
-                                                            @if ($pos_number)
-                                                                {{ strtoupper($emp->pos->pos) }}
-                                                            @endif
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-6 col-md-12">
-                    <div class="row">
-                        @if ($activeMh !== null)
-                            @php
-                                $mhColor = mapRoleToColor($activeMh->employee->role);
-                                $mhPhoto = $activeMh->employee->photo;
-                                $mhRole = $activeMh->employee->role;
-                                $mhName = $activeMh->employee->name;
-                                $mhNpk = $activeMh->employee->npk;
-
-                                foreach ($manHenkaten as $man) {
-                                    if ($man->henkaten->is_done === '1') {
-                                        $henkatenEmployeeId = $man->mh_before_id;
-                                        $activeEmployeeId = $activeMh->employee_id;
-
-                                        if ($activeEmployeeId == $henkatenEmployeeId) {
-                                            $mhPhoto = $man->mhAfter->photo;
-                                            $mhRole = $man->mhAfter->role;
-                                            $mhName = $man->mhAfter->name;
-                                            $mhNpk = $man->mhAfter->npk;
-                                        }
-                                    }
-                                }
-                                $role = 'Material Handling';
-                                if ($line->name == 'DELIVERY' || $line->name == 'RECEIVING') {
-                                    $role = 'Admin';
-                                }
-                            @endphp
-
-                            <div class="col-lg-6 col-md-12">
-                                <div class="card text-center">
-                                    <div class="card-body">
-                                        <img src="{{ asset('uploads/doc/' . $mhPhoto) }}" class="rounded-1"
-                                            width="100" height="100" loading="lazy">
-                                        <div class="mt-n2">
-                                            <span class="badge bg-info">{{ strtoupper($mhRole) }}</span>
-                                            <h3 class="card-title mt-3">{{ ucwords($mhName) }}</h3>
-                                            <h6 class="card-subtitle">{{ $mhNpk }}</h6>
-                                        </div>
-                                        <div class="row mt-4">
-                                            <div class="col-12">
-                                                <button class="btn btn-info" style="width: 100% !important">
-                                                    {{ strtoupper($role) }}</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        @endif
-
-                        @if ($activePic !== null)
-                            @php
-                                $picColor = mapRoleToColor($activePic->employee->role);
-                                $picPhoto = $activePic->employee->photo;
-                                $picRole = $activePic->employee->role;
-                                $picName = $activePic->employee->name;
-                                $picNpk = $activePic->employee->npk;
-
-                                foreach ($manHenkaten as $man) {
-                                    if ($man->henkaten->is_done === '1') {
-                                        $henkatenEmployeeId = $man->pic_before_id;
-                                        $activeEmployeeId = $activePic->employee_id;
-
-                                        if ($activeEmployeeId == $henkatenEmployeeId && $man->picAfter) {
-                                            $picPhoto = $man->picAfter->photo;
-                                            $picRole = $man->picAfter->role;
-                                            $picName = $man->picAfter->name;
-                                            $picNpk = $man->picAfter->npk;
-                                        }
-                                    }
-                                }
-                            @endphp
-
-                            <div class="col-lg-6 col-md-12">
-                                <div class="card text-center">
-                                    <div class="card-body">
-                                        <img src="{{ asset('uploads/doc/' . $picPhoto) }}" class="rounded-1"
-                                            width="100" height="100" loading="lazy">
-                                        <div class="mt-n2">
-                                            <span class="badge bg-dark">{{ strtoupper($picRole) }}</span>
-                                            <h3 class="card-title mt-3">{{ ucwords($picName) }}</h3>
-                                            <h6 class="card-subtitle">{{ $picNpk }}</h6>
-                                        </div>
-                                        <div class="row mt-4">
-                                            <div class="col-12">
-                                                <button class="btn btn-dark" style="width: 100% !important">
-                                                    {{ strtoupper('JP') }}</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        @endif
-
-                    </div>
-                </div>
-            @else
-                <div class="col-6"></div>
-                <div class="col-lg-6 col-sm-12" id="firstPicContainer">
-                    <h5 class="text-muted mb-2 fw-bolder mb-3">Man Power</h5>
-                    <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="#firstPicModal"
-                        id="firstPic">
-                        <a class="dropzone dz-clickable p-3 rounded-1 planning-link">
-                            <p class="text-center pt-3 text-danger">Create Employee Planning</p>
-                        </a>
-                    </div>
-                </div>
-            @endif
-        </div>
     </div>
 
-    {{-- ====== Pending Assignments ====== --}}
-    <div class="row">
-        <div class="card">
-            <div class="card-header" style="background-color: white !important">
-                <div class="row">
-                    <div class="col-10">
-                        <h4 class="fw-4">
-                            Pending Assignments
-                            <h6 class="text-muted">
-                                {{ Carbon\Carbon::now()->format('l, j F Y') }}
-                            </h6>
-                        </h4>
+    <div class="col-12 col-xl-6 d-grid gap-3">
+            <div class="card mb-0">
+                <div class="card-header"><h4 class="card-title">Status 4M</h4><span class="text-muted" style="font-size:12px">Klik status untuk mencatat abnormality</span></div>
+                <div class="table-responsive">
+                    <table class="table"><tbody>
+                        @foreach ($modals as $modal)
+                            @php
+                                $flag = $activeEmployees->isEmpty() && $modal['modalId'] === 'manModal' ? '-flag' : '';
+                                $target = '#'.$modal['modalId'].$flag;
+                                $shapeClass = ['circle' => 'sh-circle', 'triangle' => 'sh-triangle', 'x' => 'sh-x', 'zzz' => 'sh-zzz'][$modal['shape']] ?? 'sh-zzz';
+                                $issue = $histories->first(fn($history) => strtolower(optional($history->henkaten)->{'4M'} ?? '') === strtolower($modal['title']));
+                            @endphp
+                            <tr>
+                                <td style="width:120px"><b>{{ $modal['title'] }}</b></td>
+                                <td style="width:180px"><button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="{{ $target }}"><i class="sh {{ $shapeClass }}" style="--s:13px"></i><span class="ms-2">{{ $modal['status'] }}</span></button></td>
+                                <td class="text-muted">{{ optional($issue?->henkaten)->abnormality ?? '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody></table>
+                </div>
+            </div>
+            <div class="card mb-0">
+                <div class="card-header">
+                    <div><h4 class="card-title">Man power</h4><p class="card-subtitle">{{ $activeEmployees->count() }} dari {{ $line->total_emp }} pos terisi</p></div>
+                    <span class="badge {{ $activeEmployees->count() >= $line->total_emp ? 'bg-light-success' : 'bg-light-warning' }}">{{ max(0, $line->total_emp - $activeEmployees->count()) }} pos kosong</span>
+                </div>
+                <div class="card-body pt-0" style="max-height:360px;overflow-y:auto">
+                    @forelse ($activeEmployees as $emp)
+                        @php
+                            $shownEmployee = $emp->employee;
+                            foreach ($manHenkaten as $man) {
+                                if ($man->henkaten->is_done === '1' && $man->employee_before_id == $emp->employee_id && $man->manAfter) $shownEmployee = $man->manAfter;
+                            }
+                            $shownName = optional($shownEmployee)->name ?? '-';
+                            $initials = collect(explode(' ', $shownName))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
+                            $positionLabel = 'Pos ' . optional($emp->pos)->pos;
+                            if ($line->name === 'DSAA01-02' && optional($emp->pos)->pos == '1') $positionLabel = 'HAITO';
+                            if ($origin->name === 'ELECTRIC' && substr($line->name, 0, 2) === 'AS' && substr($line->name, 2, 1) !== '0' && optional($emp->pos)->pos == $line->total_emp && $line->total_emp !== 1) $positionLabel = 'LAST MAN';
+                            $present = $isBody || $attendance->contains('employee_active_id', $emp->id);
+                        @endphp
+                        <div class="person">
+                            @if (optional($shownEmployee)->photo && is_file(public_path('uploads/doc/' . $shownEmployee->photo)))
+                                <img src="{{ asset('uploads/doc/' . $shownEmployee->photo) }}" alt="{{ $shownName }}" class="av" style="object-fit:cover">
+                            @else
+                                <span class="av">{{ strtoupper($initials) }}</span>
+                            @endif
+                            <div class="me-auto"><b>{{ $shownName }}</b><small>{{ $positionLabel }} · {{ optional($shownEmployee)->npk }}</small></div>
+                            <span class="badge {{ $present ? 'bg-light-success' : 'bg-light-warning' }}">{{ $present ? 'Hadir' : 'Belum scan' }}</span>
+                        </div>
+                    @empty
+                        <div class="empty py-4"><i class="ti ti-users-off"></i><p>Belum ada planning operator.</p><a class="btn btn-primary planning-link" href="{{ route('employeePlanning.index', $origin->id ?? null) }}">Buat planning</a></div>
+                    @endforelse
+
+                    <div class="d-flex gap-2 flex-wrap mt-3 pt-3" style="border-top:1px solid var(--c-line)">
+                        <span class="badge {{ $activePic ? 'bg-light-success' : 'bg-light-warning' }}">JP: {{ optional(optional($activePic)->employee)->name ?? 'belum diisi' }}</span>
+                        <span class="badge {{ $activeMh ? 'bg-light-success' : 'bg-light-warning' }}">MH: {{ optional(optional($activeMh)->employee)->name ?? 'belum diisi' }}</span>
                     </div>
                 </div>
             </div>
-            <div class="card-body p-3">
-                <table class="table table-responsive-lg" id="henkatenHistory" style="width:100%">
+    </div>
+    </div>
+
+    <div class="card mt-3">
+            <div class="card-header">
+                <div><h4 class="card-title">Abnormality hari ini</h4><p class="card-subtitle">Henkaten dan stop yang masih menunggu penanganan atau approval</p></div>
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <span class="badge bg-light-secondary">{{ $histories->count() }} kejadian</span>
+                    <a class="btn btn-light btn-sm" href="{{ route('history', ['originId' => $line->origin_id, 'line' => $line->id]) }}#history-list">
+                        Lihat semua abnormality <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+            <div class="card-body">
+                <table class="table" id="henkatenHistory" style="width:100%">
                     <thead>
                         <tr>
                             <th>Line Status</th>
@@ -682,11 +557,17 @@
                     <tbody style="font-size: 15px">
                         @foreach ($histories as $history)
                             @php
+                                /*
+                                 * Label di tabel ini memakai satu bahasa: latar nada
+                                 * tipis + teks warna semantik. Blok warna penuh
+                                 * (bg-warning / bg-danger) menyala sendirian di
+                                 * tengah tema yang lain-lainnya kalem.
+                                 */
                                 $statusColor = [
-                                    'running' => 'success',
-                                    'henkaten' => 'warning',
-                                    'stop' => 'danger',
-                                    'default' => 'dark',
+                                    'running' => 'bg-light-success text-success',
+                                    'henkaten' => 'bg-light-warning text-warning',
+                                    'stop' => 'bg-light-danger text-danger',
+                                    'default' => 'bg-light-secondary',
                                 ];
                                 $color = $statusColor[$history->henkaten->status] ?? $statusColor['default'];
 
@@ -703,92 +584,90 @@
                             @endphp
                             <tr>
                                 <td>
-                                    <span class="mb-1 badge bg-{{ $color }} rounded-pill">
+                                    <span class="mb-1 badge {{ $color }}">
                                         {{ $history->henkaten->status }}
                                     </span>
                                 </td>
                                 <td>{{ strtoupper($history->henkaten->{"4M"}) }}</td>
                                 <td>{{ $history->henkaten->abnormality }}</td>
-                                <td>{{ Carbon\Carbon::parse($history->henkaten->date)->format('j F Y, H:i:s') }} -
-                                    {{ Carbon\Carbon::parse($history->henkaten->end_date)->format('j F Y') }}</td>
+                                @php
+                                    $mulai = Carbon\Carbon::parse($history->henkaten->date);
+                                    $selesai = $history->henkaten->end_date
+                                        ? Carbon\Carbon::parse($history->henkaten->end_date)
+                                        : null;
+                                @endphp
+                                {{-- rentang sehari ditulis sebagai satu tanggal: "9 Oct 07:37 - 9 Oct"
+                                     cuma mengulang tanggal yang sama dan memaksa kolomnya melebar --}}
+                                <td>
+                                    {{ $mulai->format('j F Y, H:i:s') }}
+                                    @if ($selesai && !$selesai->isSameDay($mulai))
+                                        - {{ $selesai->format('j F Y') }}
+                                    @endif
+                                </td>
 
                                 @if (!$history->henkaten->troubleshoot)
                                     <td class="text-center">
-                                        <span class="badge bg-danger">Belum ditangani</span>
+                                        <span class="mb-1 badge bg-light-danger text-danger">Belum ditangani</span>
                                     </td>
                                     <td>
                                         <span class="mb-1 badge bg-light-danger text-danger">
                                             Waiting Troubleshoot
                                         </span>
                                     </td>
-                                    <td class="text-center">
-                                        <button class="btn btn-secondary view-employee detail" data-bs-toggle="modal"
-                                            data-bs-target="" data-history-id="{{ $history->henkaten->id }}">
-                                            <span class="rounded-3" id="icon">
-                                                <i class="ti ti-search"></i>
-                                            </span>
+                                    <td class="text-center td-aksi">
+                                        <button type="button" class="btn-aksi is-lihat view-employee detail"
+                                            data-history-id="{{ $history->henkaten->id }}">
+                                            <i class="ti ti-search"></i>
                                         </button>
                                         @can('JP')
-                                            <button class="btn btn-warning troubleshoot"
+                                            <button class="btn-aksi is-tangani troubleshoot"
                                                 data-history-id="{{ $history->henkaten->id }}">
-                                                <span class="rounded-3" id="icon">
-                                                    <i class="ti ti-edit"></i>
-                                                </span>
+                                                <i class="ti ti-edit"></i>
                                             </button>
                                             <form
                                                 action="{{ route('dashboard.henkaten.destroy', ['id' => $history->henkaten->id]) }}"
                                                 method="post" class="delete d-inline-block m-0">
                                                 @csrf
                                                 @method('DELETE')
-                                                <button type="submit" class="btn btn-danger delete">
-                                                    <span class="rounded-3" id="icon">
-                                                        <i class="ti ti-x"></i>
-                                                    </span>
+                                                <button type="submit" class="btn-aksi is-hapus delete">
+                                                    <i class="ti ti-x"></i>
                                                 </button>
                                             </form>
                                         @endcan
                                     </td>
 
                                     @can('LDR')
-                                        <td class="text-center">
-                                            <button class="btn btn-warning troubleshoot"
+                                        <td class="text-center td-aksi">
+                                            <button class="btn-aksi is-tangani troubleshoot"
                                                 data-history-id="{{ $history->henkaten->id }}">
-                                                <span class="rounded-3" id="icon">
-                                                    <i class="ti ti-edit"></i>
-                                                </span>
+                                                <i class="ti ti-edit"></i>
                                             </button>
                                             <form
                                                 action="{{ route('dashboard.henkaten.destroy', ['id' => $history->henkaten->id]) }}"
                                                 method="post" class="delete d-inline-block m-0">
                                                 @csrf
                                                 @method('DELETE')
-                                                <button type="submit" class="btn btn-danger delete">
-                                                    <span class="rounded-3" id="icon">
-                                                        <i class="ti ti-x"></i>
-                                                    </span>
+                                                <button type="submit" class="btn-aksi is-hapus delete">
+                                                    <i class="ti ti-x"></i>
                                                 </button>
                                             </form>
                                         </td>
                                     @endcan
 
                                     @can('SPV')
-                                        <td class="text-center">
-                                            <button class="btn btn-danger" data-history-id="{{ $history->henkaten->id }}"
+                                        <td class="text-center td-aksi">
+                                            <button class="btn-aksi is-menunggu" data-history-id="{{ $history->henkaten->id }}"
                                                 disabled>
-                                                <span class="rounded-3" id="icon">
-                                                    <i class="ti ti-checks"></i>
-                                                </span>
+                                                <i class="ti ti-checks"></i>
                                             </button>
                                         </td>
                                     @endcan
 
                                     @can('MGR')
-                                        <td class="text-center">
-                                            <button class="btn btn-danger" data-history-id="{{ $history->henkaten->id }}"
+                                        <td class="text-center td-aksi">
+                                            <button class="btn-aksi is-menunggu" data-history-id="{{ $history->henkaten->id }}"
                                                 disabled>
-                                                <span class="rounded-3" id="icon">
-                                                    <i class="ti ti-checks"></i>
-                                                </span>
+                                                <i class="ti ti-checks"></i>
                                             </button>
                                         </td>
                                     @endcan
@@ -815,34 +694,30 @@
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="text-center">
-                                        <button class="btn btn-secondary view-employee detail" data-bs-toggle="modal"
-                                            data-bs-target="" data-history-id="{{ $history->henkaten->id }}">
-                                            <span class="rounded-3" id="icon">
-                                                <i class="ti ti-search"></i>
-                                            </span>
+                                    <td class="text-center td-aksi">
+                                        <button type="button" class="btn-aksi is-lihat view-employee detail"
+                                            data-history-id="{{ $history->henkaten->id }}">
+                                            <i class="ti ti-search"></i>
                                         </button>
                                         @can('JP')
-                                            <button class="btn btn-warning troubleshoot"
+                                            <button class="btn-aksi is-tangani troubleshoot"
                                                 data-history-id="{{ $history->henkaten->id }}">
-                                                <span class="rounded-3" id="icon">
-                                                    <i class="ti ti-edit"></i>
-                                                </span>
+                                                <i class="ti ti-edit"></i>
                                             </button>
                                         @endcan
                                     </td>
 
                                     @if ($isLeader)
                                         @if (!$ldrApproved)
-                                            <td class="text-center">
-                                                <button class="btn btn-danger approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu approve"
                                                     data-history-id="{{ $history->henkaten->id }}">
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @else
-                                            <td class="text-center">
-                                                <button class="btn btn-success approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-selesai approve"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
@@ -850,22 +725,22 @@
                                         @endif
                                     @elseif ($isSupervisor)
                                         @if (!$ldrApproved)
-                                            <td class="text-center">
-                                                <button class="btn btn-danger approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu approve"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @elseif (!$spvApproved)
-                                            <td class="text-center">
-                                                <button class="btn btn-danger approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu approve"
                                                     data-history-id="{{ $history->henkaten->id }}">
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @else
-                                            <td class="text-center">
-                                                <button class="btn btn-success approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-selesai approve"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
@@ -873,29 +748,29 @@
                                         @endif
                                     @elseif ($isManager)
                                         @if (!$ldrApproved)
-                                            <td class="text-center">
-                                                <button class="btn btn-danger approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu approve"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @elseif (!$spvApproved)
-                                            <td class="text-center">
-                                                <button class="btn btn-danger approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu approve"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @elseif (!$mgrApproved)
-                                            <td class="text-center">
-                                                <button class="btn btn-danger approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu approve"
                                                     data-history-id="{{ $history->henkaten->id }}">
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @else
-                                            <td class="text-center">
-                                                <button class="btn btn-success approve"
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-selesai approve"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
@@ -908,8 +783,22 @@
                     </tbody>
                 </table>
             </div>
-        </div>
     </div>
+
+    {{-- Satu set <datalist> untuk seluruh halaman, BUKAN satu per modal: id
+         harus unik, dan isinya sama saja karena sumbernya line yang sama. --}}
+    @foreach ([
+        'part' => 'part_list',
+        'pic_quality' => 'pic_quality_list',
+        'pic_safety' => 'pic_safety_list',
+        'done_by' => 'doneBy_list',
+    ] as $kolom => $listId)
+        <datalist id="{{ $listId }}">
+            @foreach ($saranIsian[$kolom] as $nilai)
+                <option value="{{ $nilai }}"></option>
+            @endforeach
+        </datalist>
+    @endforeach
 
     {{-- =========================
         MODAL TROUBLESHOOT (FIXED: unique IDs + troubleshoot visible + origin per-modal)
@@ -933,9 +822,6 @@
             $picSafetyId = "pic_safety-$hid";
             $doneById = "doneBy-$hid";
 
-            $beforeSelectId = "{$hid}BeforeTreatment";
-            $afterSelectId = "{$hid}AfterTreatment";
-            $resultSelectId = "{$hid}ResultCheck";
 
             $photoId = "photo-$hid";
         @endphp
@@ -971,10 +857,10 @@
                                 id="{{ $accordionId }}">
                                 <div class="row">
                                     <div class="col-12">
-                                        <div class="accordion-item mb-3 border rounded-top rounded-bottom">
+                                        <div class="accordion-item">
                                             <h2 class="accordion-header" id="flush-headingOne-{{ $hid }}">
                                                 <button
-                                                    class="accordion-button fs-4 fw-bolder px-3 py-6 lh-base border-0 rounded-top collapsed"
+                                                    class="accordion-button collapsed"
                                                     type="button" data-bs-toggle="collapse"
                                                     data-bs-target="#{{ $collapseOneId }}" aria-expanded="false"
                                                     aria-controls="{{ $collapseOneId }}">
@@ -985,90 +871,77 @@
                                                 aria-labelledby="flush-headingOne-{{ $hid }}"
                                                 data-bs-parent="#{{ $accordionId }}">
                                                 <div class="accordion-body px-3 fw-normal">
-                                                    <div class="text-center mb-2">
-                                                        <h6 class="fw-semibold">Abnormality Inspection Report</h6>
-
-                                                        <div class="form-check form-check-inline">
-                                                            <label class="form-check-label"
-                                                                for="{{ $needId }}">Need</label>
-                                                            <input class="form-check-input" type="radio"
-                                                                name="inspection" id="{{ $needId }}"
-                                                                value="need"
-                                                                @if (optional($history->henkaten->troubleshoot)->inspection_report == 'need') checked @endif>
-                                                        </div>
-
-                                                        <div class="form-check form-check-inline">
-                                                            <input class="form-check-input" type="radio"
-                                                                name="inspection" id="{{ $noNeedId }}"
-                                                                value="no need"
-                                                                @if (optional($history->henkaten->troubleshoot)->inspection_report == 'no need') checked @endif>
-                                                            <label class="form-check-label" for="{{ $noNeedId }}">No
-                                                                Need</label>
+                                                    {{-- Dua nilai yang saling meniadakan: segmented, sama seperti modal
+                                                         henkaten. Judul tengah dilepas — sisanya label rata kiri, jadi
+                                                         satu baris di tengah bikin matanya lompat. --}}
+                                                    <div class="hk-seksi">
+                                                        <span class="hk-label">Abnormality Inspection Report</span>
+                                                        <div class="hk-segment hk-segment-netral">
+                                                            <label class="hk-pilih">
+                                                                <input type="radio" name="inspection" id="{{ $needId }}" value="need" required
+                                                                    @checked(optional($history->henkaten->troubleshoot)->inspection_report == 'need')>
+                                                                <span>Need</span>
+                                                            </label>
+                                                            <label class="hk-pilih">
+                                                                <input type="radio" name="inspection" id="{{ $noNeedId }}" value="no need"
+                                                                    @checked(optional($history->henkaten->troubleshoot)->inspection_report == 'no need')>
+                                                                <span>No Need</span>
+                                                            </label>
                                                         </div>
                                                     </div>
 
                                                     <div class="row">
-                                                        <div class="col-12 mb-3">
-                                                            <div class="form-group pic-form">
-                                                                <label for="{{ $partId }}"
-                                                                    class="form-label fw-semibold">Part</label>
-                                                                <input type="text" class="form-control"
-                                                                    id="{{ $partId }}" name="part"
+                                                        <div class="col-12">
+                                                            <div class="hk-seksi">
+                                                                <label class="hk-label" for="{{ $partId }}">Part</label>
+                                                                <input type="text" class="form-control" list="part_list" id="{{ $partId }}"
+                                                                    name="part" placeholder="Pilih atau ketik part"
                                                                     value="{{ optional($history->henkaten->troubleshoot)->part }}">
                                                             </div>
                                                         </div>
 
-                                                        <div class="col-12 mb-3">
-                                                            <div class="form-group pic-form">
-                                                                <label class="form-label mb-2 fw-semibold">Before
-                                                                    Treatment</label>
-                                                                <select
-                                                                    class="select2 form-control select2-hidden-accessible beforeTreatment"
-                                                                    style="width: 100%; height: 36px" tabindex="-1"
-                                                                    aria-hidden="true" id="{{ $beforeSelectId }}"
-                                                                    name="beforeTreatment" required>
-                                                                    <option value="0">-- Select --</option>
-                                                                    <option value="ok"
-                                                                        @if (optional($history->henkaten->troubleshoot)->before_treatment == 'ok') selected @endif>
-                                                                        OK
-                                                                    </option>
-                                                                    <option value="ng"
-                                                                        @if (optional($history->henkaten->troubleshoot)->before_treatment == 'ng') selected @endif>
-                                                                        NG</option>
-                                                                </select>
+                                                        <div class="col-12">
+                                                            <div class="hk-seksi">
+                                                                <span class="hk-label">Before Treatment</span>
+                                                                <div class="hk-segment hk-segment-nilai">
+                                                                    <label class="hk-pilih is-ok">
+                                                                        <input type="radio" name="beforeTreatment" value="ok" required
+                                                                            @checked(optional($history->henkaten->troubleshoot)->before_treatment == 'ok')>
+                                                                        <span><i class="ti ti-check"></i>OK</span>
+                                                                    </label>
+                                                                    <label class="hk-pilih is-ng">
+                                                                        <input type="radio" name="beforeTreatment" value="ng"
+                                                                            @checked(optional($history->henkaten->troubleshoot)->before_treatment == 'ng')>
+                                                                        <span><i class="ti ti-x"></i>NG</span>
+                                                                    </label>
+                                                                </div>
                                                             </div>
                                                         </div>
 
-                                                        <div class="col-12 mb-3">
-                                                            <div class="form-group pic-form">
-                                                                <label class="form-label mb-2 fw-semibold">After
-                                                                    Treatment</label>
-                                                                <select
-                                                                    class="select2 form-control select2-hidden-accessible"
-                                                                    style="width: 100%; height: 36px" tabindex="-1"
-                                                                    aria-hidden="true" id="{{ $afterSelectId }}"
-                                                                    name="afterTreatment" required>
-                                                                    <option value="0">-- Select --</option>
-                                                                    <option value="ok"
-                                                                        @if (optional($history->henkaten->troubleshoot)->after_treatment == 'ok') selected @endif>
-                                                                        OK</option>
-                                                                    <option value="ng"
-                                                                        @if (optional($history->henkaten->troubleshoot)->after_treatment == 'ng') selected @endif>
-                                                                        NG</option>
-                                                                </select>
+                                                        <div class="col-12">
+                                                            <div class="hk-seksi">
+                                                                <span class="hk-label">After Treatment</span>
+                                                                <div class="hk-segment hk-segment-nilai">
+                                                                    <label class="hk-pilih is-ok">
+                                                                        <input type="radio" name="afterTreatment" value="ok" required
+                                                                            @checked(optional($history->henkaten->troubleshoot)->after_treatment == 'ok')>
+                                                                        <span><i class="ti ti-check"></i>OK</span>
+                                                                    </label>
+                                                                    <label class="hk-pilih is-ng">
+                                                                        <input type="radio" name="afterTreatment" value="ng"
+                                                                            @checked(optional($history->henkaten->troubleshoot)->after_treatment == 'ng')>
+                                                                        <span><i class="ti ti-x"></i>NG</span>
+                                                                    </label>
+                                                                </div>
                                                             </div>
                                                         </div>
 
-                                                        <div class="col-12 mb-3">
-                                                            <div class="form-group mt-3 mb-3 description">
-                                                                <label class="form-label">PIC</label>
-                                                                <input class="form-control" list="pic_quality_list"
-                                                                    name="picQuality" placeholder="Input PIC ..."
-                                                                    id="{{ $picQualityId }}" required
+                                                        <div class="col-12">
+                                                            <div class="hk-seksi">
+                                                                <label class="hk-label" for="{{ $picQualityId }}">PIC</label>
+                                                                <input class="form-control" list="pic_quality_list" name="picQuality"
+                                                                    placeholder="Input PIC ..." id="{{ $picQualityId }}" required
                                                                     value="{{ optional($history->henkaten->troubleshoot)->pic_quality }}">
-                                                                <datalist id="pic_quality_list">
-                                                                    <option value="saiful">
-                                                                </datalist>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1080,10 +953,10 @@
 
                                     {{-- Safety --}}
                                     <div class="col-12">
-                                        <div class="accordion-item mb-3 border rounded-top rounded-bottom">
+                                        <div class="accordion-item">
                                             <h2 class="accordion-header" id="flush-headingThree-{{ $hid }}">
                                                 <button
-                                                    class="accordion-button fs-4 fw-semibold px-3 py-6 lh-base border-0 rounded-bottom collapsed"
+                                                    class="accordion-button collapsed"
                                                     type="button" data-bs-toggle="collapse"
                                                     data-bs-target="#{{ $collapseThreeId }}" aria-expanded="false"
                                                     aria-controls="{{ $collapseThreeId }}">
@@ -1095,36 +968,30 @@
                                                 data-bs-parent="#{{ $accordionId }}">
                                                 <div class="accordion-body px-3 fw-normal">
                                                     <div class="row">
-                                                        <div class="col-12 mb-3">
-                                                            <div class="form-group pic-form">
-                                                                <label class="form-label mb-2 fw-semibold">Result
-                                                                    Check</label>
-                                                                <select
-                                                                    class="select2 form-control select2-hidden-accessible"
-                                                                    style="width: 100%; height: 36px" tabindex="-1"
-                                                                    aria-hidden="true" id="{{ $resultSelectId }}"
-                                                                    name="resultCheck" required>
-                                                                    <option value="0">-- Select --</option>
-                                                                    <option value="ok"
-                                                                        @if (optional($history->henkaten->troubleshoot)->result_check == 'ok') selected @endif>
-                                                                        OK</option>
-                                                                    <option value="ng"
-                                                                        @if (optional($history->henkaten->troubleshoot)->result_check == 'ng') selected @endif>
-                                                                        NG</option>
-                                                                </select>
+                                                        <div class="col-12">
+                                                            <div class="hk-seksi">
+                                                                <span class="hk-label">Result Check</span>
+                                                                <div class="hk-segment hk-segment-nilai">
+                                                                    <label class="hk-pilih is-ok">
+                                                                        <input type="radio" name="resultCheck" value="ok" required
+                                                                            @checked(optional($history->henkaten->troubleshoot)->result_check == 'ok')>
+                                                                        <span><i class="ti ti-check"></i>OK</span>
+                                                                    </label>
+                                                                    <label class="hk-pilih is-ng">
+                                                                        <input type="radio" name="resultCheck" value="ng"
+                                                                            @checked(optional($history->henkaten->troubleshoot)->result_check == 'ng')>
+                                                                        <span><i class="ti ti-x"></i>NG</span>
+                                                                    </label>
+                                                                </div>
                                                             </div>
                                                         </div>
 
-                                                        <div class="col-12 mb-3">
-                                                            <div class="form-group mt-3 mb-3 description">
-                                                                <label class="form-label">PIC</label>
-                                                                <input class="form-control" list="pic_safety_list"
-                                                                    name="picSafety" placeholder="Input PIC ..."
-                                                                    id="{{ $picSafetyId }}" required
+                                                        <div class="col-12">
+                                                            <div class="hk-seksi">
+                                                                <label class="hk-label" for="{{ $picSafetyId }}">PIC</label>
+                                                                <input class="form-control" list="pic_safety_list" name="picSafety"
+                                                                    placeholder="Input PIC ..." id="{{ $picSafetyId }}" required
                                                                     value="{{ optional($history->henkaten->troubleshoot)->pic_safety }}">
-                                                                <datalist id="pic_safety_list">
-                                                                    <option value="saiful">
-                                                                </datalist>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1135,11 +1002,11 @@
 
                                     {{-- Man replacement (optional) --}}
                                     <div class="col-12">
-                                        <div class="accordion-item mb-3 border rounded-top rounded-bottom">
+                                        <div class="accordion-item">
                                             @if ($history->henkaten->{"4M"} === 'man')
                                                 <h2 class="accordion-header" id="flush-headingTwo-{{ $hid }}">
                                                     <button
-                                                        class="accordion-button fs-4 fw-bolder px-3 py-6 lh-base border-0 rounded-top collapsed"
+                                                        class="accordion-button collapsed"
                                                         type="button" data-bs-toggle="collapse"
                                                         data-bs-target="#{{ $collapseTwoId }}" aria-expanded="false"
                                                         aria-controls="{{ $collapseTwoId }}">
@@ -1254,11 +1121,10 @@
                                     {{-- Upload --}}
                                     <div class="col-12 mt-4">
                                         <div class="mb-3">
-                                            <label for="{{ $photoId }}" class="form-label">Dokumen
-                                                pendukung</label>
-                                            <input class="form-control form-control" id="{{ $photoId }}"
-                                                type="file" name="photo">
-                                            <small class="text-danger">*optional</small>
+                                            <label for="{{ $photoId }}" class="form-label">Dokumen pendukung
+                                                <span class="hk-opsional">opsional</span></label>
+                                            <input class="form-control" id="{{ $photoId }}" type="file"
+                                                name="photo">
                                         </div>
                                     </div>
 
@@ -1269,9 +1135,6 @@
                                             <input class="form-control" list="doneBy_list" name="doneBy"
                                                 placeholder="Input Name..." id="{{ $doneById }}" required
                                                 value="{{ optional($history->henkaten->troubleshoot)->done_by }}">
-                                            <datalist id="doneBy_list">
-                                                <option value="saiful">
-                                            </datalist>
                                         </div>
                                     </div>
 
@@ -1279,16 +1142,12 @@
                             </div>
                         </div>
 
-                        <div class="modal-footer">
-                            <button type="submit" class="btn btn-secondary troubleshootSubmitButton">
+                        <div class="modal-footer hk-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-primary troubleshootSubmitButton">
                                 <span class="spinner-border spinner-border-sm d-none" role="status"
                                     aria-hidden="true"></span>
-                                <span class="button-text">Save changes</span>
-                            </button>
-                            <button type="button"
-                                class="btn btn-light-danger text-danger font-medium waves-effect text-start"
-                                data-bs-dismiss="modal">
-                                Close
+                                <span class="button-text">Simpan</span>
                             </button>
                         </div>
                     </form>
@@ -1322,16 +1181,12 @@
                             <input type="hidden" name="status" value="{{ $history->henkaten->status }}">
                             Do you really want to approve?
                         </div>
-                        <div class="modal-footer">
-                            <button type="submit" class="btn btn-secondary approveSubmitButton">
+                        <div class="modal-footer hk-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-primary approveSubmitButton">
                                 <span class="spinner-border spinner-border-sm d-none" role="status"
                                     aria-hidden="true"></span>
                                 <span class="button-text">Approve</span>
-                            </button>
-                            <button type="button"
-                                class="btn btn-light-danger text-danger font-medium waves-effect text-start"
-                                data-bs-dismiss="modal">
-                                Cancel
                             </button>
                         </div>
                     </form>
@@ -1345,247 +1200,127 @@
     @foreach ($histories as $history)
         @php
             $hid = $history->henkaten->id;
-
-            if ($history->henkaten->status === 'henkaten') {
-                $color = 'warning';
-                $shape = 'henkaten.svg';
-            } else {
-                $color = 'danger';
-                $shape = 'stop.svg';
-            }
+            $isHenkaten = $history->henkaten->status === 'henkaten';
+            $troubleshoot = $history->henkaten->troubleshoot;
+            $detailValue = fn($value) => filled($value) ? strtoupper((string) $value) : '—';
+            $tableItem = optional($history->henkaten->henkatenManagement)->henkaten_item;
+            $tableNo = optional($history->henkaten->henkatenManagement)->table_no;
         @endphp
 
-        <div class="modal fade modal-md" id="{{ $hid }}Detail" tabindex="-1"
-            aria-labelledby="bs-example-modal-xl" style="display: none;" aria-hidden="true">
-            <div class="modal-dialog">
+        <div class="modal fade line-detail-modal" id="{{ $hid }}Detail" tabindex="-1"
+            aria-labelledby="detail-title-{{ $hid }}" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
-                    <div class="modal-header d-flex align-items-center">
-                        <h4 class="modal-title" id="myLargeModalLabel">Detail</h4>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="modal-header">
+                        <div class="line-detail-heading">
+                            <span class="ibadge"><i class="ti ti-file-description"></i></span>
+                            <div>
+                                <h4 class="modal-title" id="detail-title-{{ $hid }}">Detail abnormality</h4>
+                                <p>{{ $line->name }} · {{ \Carbon\Carbon::parse($history->henkaten->date)->translatedFormat('j F Y, H:i') }}</p>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                     </div>
 
                     <div class="modal-body">
-                        <div class="card-group mb-4">
-                            <div class="card bg-{{ $color }}">
-                                <div class="card-body text-center text-white">
-                                    <div class="pt-2">
-                                        <h4 class="fw-bolder text-white">
-                                            {{ strtoupper($history->henkaten->status) }}
-                                        </h4>
-                                    </div>
+                        <div class="line-detail-summary">
+                            <div class="line-detail-state {{ $isHenkaten ? 'is-henkaten' : 'is-stop' }}">
+                                <i class="sh {{ $isHenkaten ? 'sh-triangle' : 'sh-x' }}"></i>
+                                <div>
+                                    <span>Status line</span>
+                                    <strong>{{ strtoupper($history->henkaten->status) }}</strong>
                                 </div>
+                            </div>
+                            <div class="line-detail-fact"><span>4M</span><strong>{{ $detailValue($history->henkaten->{'4M'}) }}</strong></div>
+                            <div class="line-detail-fact"><span>Kategori</span><strong>{{ $detailValue($history->henkaten->category) }}</strong></div>
+                            <div class="line-detail-fact">
+                                <span>Penanganan</span>
+                                <strong class="{{ $troubleshoot ? 'text-success' : 'text-warning' }}">{{ $troubleshoot ? 'SUDAH DITANGANI' : 'BELUM DITANGANI' }}</strong>
                             </div>
                         </div>
 
-                        <div class="card-body">
-                            <!-- Nav tabs -->
-                            <ul class="nav nav-pills nav-fill mt-4" role="tablist">
-                                <li class="nav-item" role="presentation">
-                                    <a class="nav-link active" data-bs-toggle="tab" href="#{{ $hid }}Abnormal"
-                                        role="tab" aria-selected="true">
-                                        <span>Abnormality</span>
-                                    </a>
-                                </li>
-                                <li class="nav-item" role="presentation">
-                                    <a class="nav-link" data-bs-toggle="tab" href="#{{ $hid }}Trouble"
-                                        role="tab" aria-selected="false" tabindex="-1">
-                                        <span>Troubleshoot</span>
-                                    </a>
-                                </li>
-                            </ul>
+                        <ul class="nav line-detail-tabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#{{ $hid }}Abnormal"
+                                    type="button" role="tab" aria-controls="{{ $hid }}Abnormal" aria-selected="true">
+                                    <i class="ti ti-alert-triangle"></i> Abnormality
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#{{ $hid }}Trouble"
+                                    type="button" role="tab" aria-controls="{{ $hid }}Trouble" aria-selected="false">
+                                    <i class="ti ti-tool"></i> Penanganan
+                                </button>
+                            </li>
+                        </ul>
 
-                            <!-- Tab panes -->
-                            <div class="tab-content border mt-2">
-                                {{-- TAB: Abnormality --}}
-                                <div class="tab-pane p-3 active" id="{{ $hid }}Abnormal" role="tabpanel">
-                                    <div class="row">
-                                        <div class="col-12">
-                                            <div class="form-floating mb-3">
-                                                <input type="text" class="form-control fw-bolder"
-                                                    id="tb-4m-{{ $hid }}"
-                                                    value="{{ strtoupper($history->henkaten->{'4M'}) }}" disabled>
-                                                <label for="tb-4m-{{ $hid }}">4M</label>
-                                            </div>
-
-                                            <div class="form-floating mb-3">
-                                                <input type="text" class="form-control fw-bolder"
-                                                    id="tb-cat-{{ $hid }}"
-                                                    value="{{ strtoupper($history->henkaten->category) }}" disabled>
-                                                <label for="tb-cat-{{ $hid }}">Category</label>
-                                            </div>
-
-                                            <div class="form-floating mb-3">
-                                                <input type="text" class="form-control fw-bolder"
-                                                    id="tb-table-{{ $hid }}"
-                                                    value="{{ $history->henkaten->henkatenManagement->henkaten_item }} [Table no: {{ $history->henkaten->henkatenManagement->table_no }}]"
-                                                    disabled>
-                                                <label for="tb-table-{{ $hid }}">Hankaten Table No.</label>
-                                            </div>
-
-                                            <div class="form-floating mb-3">
-                                                <textarea class="form-control fw-bolder" id="tb-abn-{{ $hid }}" disabled style="height: 120px;">{{ strtoupper($history->henkaten->abnormality) }}</textarea>
-                                                <label for="tb-abn-{{ $hid }}">Abnormality Content</label>
-                                            </div>
-
-                                            <div class="row">
-                                                <div class="col-6">
-                                                    <div class="form-floating mb-3">
-                                                        <input type="text" class="form-control fw-bolder"
-                                                            id="tb-time-{{ $hid }}"
-                                                            value="{{ \Carbon\Carbon::parse($history->henkaten->date)->format('j F Y,  H:i:s') }}"
-                                                            disabled>
-                                                        <label for="tb-time-{{ $hid }}">Time</label>
-                                                    </div>
-                                                </div>
-
-                                                <div class="col-lg-6">
-                                                    @php
-                                                        $docDisabled = $history->henkaten->photo ? '' : 'disabled';
-                                                    @endphp
-                                                    <button class="btn btn-lg btn-success py-3 px-4" {{ $docDisabled }}>
-                                                        <i class="ti ti-eye fs-4 pe-2"></i>
-                                                        <a href="{{ asset('uploads/ts_henkaten/' . $history->henkaten->photo) }}"
-                                                            target="_blank" style="color: white">
-                                                            See Document
-                                                        </a>
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                        </div>
+                        <div class="tab-content line-detail-content">
+                            <div class="tab-pane fade show active" id="{{ $hid }}Abnormal" role="tabpanel">
+                                <div class="line-detail-grid">
+                                    <div class="line-detail-field is-wide">
+                                        <span>Henkaten table</span>
+                                        <strong>{{ $tableItem ? $tableItem . ($tableNo ? ' · Table no. ' . $tableNo : '') : '—' }}</strong>
+                                    </div>
+                                    <div class="line-detail-field is-wide">
+                                        <span>Isi abnormality</span>
+                                        <p>{{ $detailValue($history->henkaten->abnormality) }}</p>
+                                    </div>
+                                    <div class="line-detail-field">
+                                        <span>Waktu kejadian</span>
+                                        <strong>{{ \Carbon\Carbon::parse($history->henkaten->date)->translatedFormat('j F Y, H:i:s') }}</strong>
+                                    </div>
+                                    <div class="line-detail-field">
+                                        <span>Dokumen pendukung</span>
+                                        @if ($history->henkaten->photo)
+                                            <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $history->henkaten->photo) }}" target="_blank" rel="noopener noreferrer">
+                                                <i class="ti ti-eye"></i> Lihat dokumen
+                                            </a>
+                                        @else
+                                            <strong class="text-muted">Tidak ada dokumen</strong>
+                                        @endif
                                     </div>
                                 </div>
+                            </div>
 
-                                {{-- TAB: Troubleshoot --}}
-                                <div class="tab-pane p-3" id="{{ $hid }}Trouble" role="tabpanel">
-                                    <div class="row">
-                                        <div class="col-12 text-center">
-                                            @if ($history->henkaten->troubleshoot === null)
-                                                <span class="badge bg-danger">Belum dilakukan penanganan</span>
+                            <div class="tab-pane fade" id="{{ $hid }}Trouble" role="tabpanel">
+                                @if (!$troubleshoot)
+                                    <div class="line-detail-empty">
+                                        <span class="ibadge"><i class="ti ti-tool-off"></i></span>
+                                        <div>
+                                            <strong>Belum dilakukan penanganan</strong>
+                                            <p>Detail troubleshoot akan tampil setelah masalah ditangani.</p>
+                                        </div>
+                                    </div>
+                                @else
+                                    <div class="line-detail-grid">
+                                        <div class="line-detail-field is-wide"><span>Troubleshoot</span><p>{{ $detailValue($troubleshoot->troubleshoot) }}</p></div>
+                                        <div class="line-detail-field"><span>Result check</span><strong>{{ $detailValue($troubleshoot->result_check) }}</strong></div>
+                                        <div class="line-detail-field"><span>Inspection report</span><strong>{{ $detailValue($troubleshoot->inspection_report) }}</strong></div>
+                                        <div class="line-detail-field"><span>Part</span><strong>{{ $detailValue($troubleshoot->part) }}</strong></div>
+                                        <div class="line-detail-field"><span>Done by</span><strong>{{ $detailValue($troubleshoot->done_by) }}</strong></div>
+                                        <div class="line-detail-field"><span>Before treatment</span><strong>{{ $detailValue($troubleshoot->before_treatment) }}</strong></div>
+                                        <div class="line-detail-field"><span>After treatment</span><strong>{{ $detailValue($troubleshoot->after_treatment) }}</strong></div>
+                                        <div class="line-detail-field"><span>PIC safety</span><strong>{{ $detailValue($troubleshoot->pic_safety) }}</strong></div>
+                                        <div class="line-detail-field"><span>PIC quality</span><strong>{{ $detailValue($troubleshoot->pic_quality) }}</strong></div>
+                                        <div class="line-detail-field"><span>Waktu penanganan</span><strong>{{ \Carbon\Carbon::parse($troubleshoot->created_at)->translatedFormat('j F Y, H:i:s') }}</strong></div>
+                                        <div class="line-detail-field">
+                                            <span>Dokumen penanganan</span>
+                                            @if ($troubleshoot->photo)
+                                                <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $troubleshoot->photo) }}" target="_blank" rel="noopener noreferrer">
+                                                    <i class="ti ti-eye"></i> Lihat dokumen
+                                                </a>
                                             @else
-                                                <div class="form-floating mb-3">
-                                                    <textarea class="form-control fw-bolder" id="tb-ts-{{ $hid }}" disabled style="height: 120px;">{{ strtoupper($history->henkaten->troubleshoot->troubleshoot) }}</textarea>
-                                                    <label for="tb-ts-{{ $hid }}">Troubleshoot</label>
-                                                </div>
-
-                                                <div class="row">
-                                                    <div class="col-lg-6">
-                                                        <div class="form-floating mb-3">
-                                                            <input type="text" class="form-control fw-bolder"
-                                                                id="tb-rc-{{ $hid }}"
-                                                                value="{{ strtoupper($history->henkaten->troubleshoot->result_check) }}"
-                                                                disabled>
-                                                            <label for="tb-rc-{{ $hid }}">Result Check</label>
-                                                        </div>
-                                                    </div>
-                                                    <div class="col-lg-6">
-                                                        <div class="form-floating mb-3">
-                                                            <input type="text" class="form-control fw-bolder"
-                                                                id="tb-pics-{{ $hid }}"
-                                                                value="{{ strtoupper($history->henkaten->troubleshoot->pic_safety) }}"
-                                                                disabled>
-                                                            <label for="tb-pics-{{ $hid }}">PIC Safety</label>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div class="form-floating mb-3">
-                                                    <input type="text" class="form-control fw-bolder"
-                                                        id="tb-insp-{{ $hid }}"
-                                                        value="{{ strtoupper($history->henkaten->troubleshoot->inspection_report) }}"
-                                                        disabled>
-                                                    <label for="tb-insp-{{ $hid }}">Inspection Report</label>
-                                                </div>
-
-                                                <div class="form-floating mb-3">
-                                                    <input type="text" class="form-control fw-bolder"
-                                                        id="tb-part-{{ $hid }}"
-                                                        value="{{ strtoupper($history->henkaten->troubleshoot->part) }}"
-                                                        disabled>
-                                                    <label for="tb-part-{{ $hid }}">Part</label>
-                                                </div>
-
-                                                <div class="row">
-                                                    <div class="col-lg-6">
-                                                        <div class="form-floating mb-3">
-                                                            <input type="text" class="form-control fw-bolder"
-                                                                id="tb-bt-{{ $hid }}"
-                                                                value="{{ strtoupper($history->henkaten->troubleshoot->before_treatment) }}"
-                                                                disabled>
-                                                            <label for="tb-bt-{{ $hid }}">Before
-                                                                Treatment</label>
-                                                        </div>
-                                                    </div>
-                                                    <div class="col-lg-6">
-                                                        <div class="form-floating mb-3">
-                                                            <input type="text" class="form-control fw-bolder"
-                                                                id="tb-at-{{ $hid }}"
-                                                                value="{{ strtoupper($history->henkaten->troubleshoot->after_treatment) }}"
-                                                                disabled>
-                                                            <label for="tb-at-{{ $hid }}">After
-                                                                Treatment</label>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                {{-- PIC Quality (aku betulin supaya bener) --}}
-                                                <div class="form-floating mb-3">
-                                                    <input type="text" class="form-control fw-bolder"
-                                                        id="tb-picq-{{ $hid }}"
-                                                        value="{{ strtoupper($history->henkaten->troubleshoot->pic_quality) }}"
-                                                        disabled>
-                                                    <label for="tb-picq-{{ $hid }}">PIC Quality</label>
-                                                </div>
-
-                                                <div class="form-floating mb-3">
-                                                    <input type="text" class="form-control fw-bolder"
-                                                        id="tb-doneby-{{ $hid }}"
-                                                        value="{{ strtoupper($history->henkaten->troubleshoot->done_by) }}"
-                                                        disabled>
-                                                    <label for="tb-doneby-{{ $hid }}">Done By</label>
-                                                </div>
-
-                                                <div class="row">
-                                                    <div class="col-lg-6">
-                                                        <div class="form-floating mb-3">
-                                                            <input type="text" class="form-control fw-bolder"
-                                                                id="tb-ts-time-{{ $hid }}"
-                                                                value="{{ \Carbon\Carbon::parse($history->henkaten->troubleshoot->created_at)->format('j F Y,  H:i:s') }}"
-                                                                disabled>
-                                                            <label for="tb-ts-time-{{ $hid }}">Time</label>
-                                                        </div>
-                                                    </div>
-
-                                                    <div class="col-lg-6">
-                                                        @php
-                                                            $tsDocDisabled = $history->henkaten->troubleshoot->photo
-                                                                ? ''
-                                                                : 'disabled';
-                                                        @endphp
-                                                        <button class="btn btn-lg btn-success py-3 px-4"
-                                                            {{ $tsDocDisabled }}>
-                                                            <i class="ti ti-eye fs-4 pe-2"></i>
-                                                            <a href="{{ asset('uploads/ts_henkaten/' . $history->henkaten->troubleshoot->photo) }}"
-                                                                target="_blank" style="color: white">
-                                                                See Document
-                                                            </a>
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                                <strong class="text-muted">Tidak ada dokumen</strong>
                                             @endif
                                         </div>
                                     </div>
-                                </div>
-                            </div> {{-- end tab-content --}}
-                        </div> {{-- end card-body --}}
-                    </div> {{-- end modal-body --}}
+                                @endif
+                            </div>
+                        </div>
+                    </div>
 
                     <div class="modal-footer">
-                        <button type="button"
-                            class="btn btn-light-danger text-danger font-medium waves-effect text-start"
-                            data-bs-dismiss="modal">
-                            Close
-                        </button>
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Tutup</button>
                     </div>
 
                 </div>
@@ -1674,11 +1409,36 @@
         </div>
     </div>
     {{-- end of modal --}}
+
+    {{-- Penggeser waktu. Disisipkan sebagai blok mandiri supaya markup halaman
+         ini tidak perlu disetir dari JavaScript. --}}
+    @include('pages.website.partials.line-replay', ['line' => $line])
 @endsection
 
-<script src="{{ asset('js/jquery-3.6.3.min.js') }}" integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
+@push('scripts')
+    <script>
+        /*
+         * Dipasang lewat jQuery, bukan addEventListener: select2 memicu event
+         * change-nya dari jQuery, dan pendengar DOM biasa tidak ikut terpanggil.
+         */
+        jQuery(function($) {
+            $('#lompatLine').on('change', function() {
+                if (this.value) window.location.href = this.value;
+            });
+        });
+    </script>
+@endpush
 
+{{--
+    Dipindahkan ke @push('scripts') supaya dirender di ujung <body>, SESUDAH
+    layout memuat jQuery.
+
+    Sebelumnya blok ini berada di luar section, jadi Blade mengeluarkannya
+    duluan — sebelum <!DOCTYPE html> — sehingga halaman ini harus memuat
+    jQuery-nya sendiri (muatan kedua, ±90 KB) dan doctype-nya terdorong ke
+    bawah sampai browser masuk quirks mode.
+--}}
+@push('scripts')
 <script>
     function submitLineForm() {
         const offSwitchChecked = $("#OffSwitch").is(':checked');
@@ -1706,22 +1466,33 @@
         }
     }
 
+    /*
+     * Layout lama memuat toastr; layout sekarang memuat iziToast dan halaman ini
+     * tidak ikut diubah. Jadi tiap kali ada flash session, baris pertama di
+     * $(document).ready melempar ReferenceError dan SELURUH sisa blok itu tidak
+     * pernah jalan — termasuk yang memasang handler tombol Troubleshoot. Itu
+     * sebabnya setelah simpan henkaten tombolnya mati sampai halaman di-refresh
+     * (refresh = flash sudah habis = tidak ada yang dilempar).
+     *
+     * Dijaga typeof supaya notifikasi yang gagal tidak akan pernah lagi
+     * menjatuhkan hal lain, sama seperti safeSelect2 dan guard DataTable.
+     */
     function notif(status, message) {
         if (!message) return;
-        if (status === 'success') {
-            toastr.success(message, "Success!", {
-                progressBar: true
-            });
-        } else {
-            toastr.error(message, "Error!", {
-                progressBar: true
-            });
+        if (typeof iziToast === 'undefined') {
+            console.warn('iziToast tidak dimuat, notifikasi dilewati:', message);
+            return;
         }
+        iziToast[status === 'success' ? 'success' : 'error']({
+            title: status === 'success' ? 'Berhasil' : 'Gagal',
+            message: message,
+            position: 'bottomRight',
+        });
     }
 
     $(document).ready(function() {
 
-        // ===== SAFE TOASTR
+        // ===== flash session -> notifikasi
         const sessionError = @json(session('error'));
         const sessionSuccess = @json(session('success'));
         const firstError = @json($errors->first());
@@ -1733,9 +1504,14 @@
         if ($.fn.DataTable) {
             $('#henkatenHistory').DataTable({
                 scrollX: true,
+                language: {
+                    emptyTable: 'Tidak ada abnormality yang menunggu.',
+                    search: 'Cari:',
+                    zeroRecords: 'Data tidak ditemukan.'
+                },
                 columnDefs: [{
                     orderable: false,
-                    targets: 6
+                    targets: -1
                 }]
             });
         }
@@ -1802,16 +1578,8 @@
 
             const $modal = $(`#${historyId}Troubleshoot`);
 
-            // select2 inside troubleshoot modal (scoped)
-            safeSelect2($modal.find(`#${historyId}BeforeTreatment`), {
-                dropdownParent: $modal
-            });
-            safeSelect2($modal.find(`#${historyId}AfterTreatment`), {
-                dropdownParent: $modal
-            });
-            safeSelect2($modal.find(`#${historyId}ResultCheck`), {
-                dropdownParent: $modal
-            });
+            // OK/NG sekarang segmented radio, jadi tidak ada select2 lagi di
+            // sini selain pengganti MP
             safeSelect2($modal.find('.employeeReplacement'), {
                 dropdownParent: $modal
             });
@@ -1830,6 +1598,23 @@
         });
 
         // ===== set origin per-form
+        /*
+         * Markup spinner-nya sudah lama ada di ketiga form modal tapi tidak pernah
+         * dinyalakan, jadi tombolnya diam saja setelah ditekan. Di jaringan pabrik
+         * jeda itu terbaca sebagai "tidak kepencet" dan orang menekan dua kali.
+         *
+         * Tombol dimatikan SESUDAH form terkirim (setTimeout 0): tombol submit yang
+         * disabled saat event submit masih berjalan justru membatalkan
+         * pengirimannya.
+         */
+        function kunciTombolKirim($tombol, teks) {
+            setTimeout(function() {
+                $tombol.prop('disabled', true)
+                    .find('.spinner-border').removeClass('d-none');
+                $tombol.find('.button-text').text(teks);
+            }, 0);
+        }
+
         function fillOriginInForm($form) {
             const origin = localStorage.getItem('origin_id');
             $form.find('input[name="origin"]').val(origin);
@@ -1837,16 +1622,20 @@
 
         $('.henkatenForm').on('submit', function() {
             fillOriginInForm($(this));
+
+            kunciTombolKirim($(this).find('.henkatenSubmitButton'), 'Menyimpan...');
             return true;
         });
 
         $('.henkatenTroubleshoot').on('submit', function() {
             fillOriginInForm($(this));
+            kunciTombolKirim($(this).find('.troubleshootSubmitButton'), 'Menyimpan...');
             return true;
         });
 
         $('.henkatenApproval').on('submit', function() {
             fillOriginInForm($(this));
+            kunciTombolKirim($(this).find('.approveSubmitButton'), 'Memproses...');
             return true;
         });
 
@@ -1866,74 +1655,34 @@
             if (deleteForm) deleteForm.submit();
         });
 
-        function initManPowerCarouselFixed() {
-            const $carousel = $('#carousel');
-            if (!$carousel.length) return;
+        /*
+         * Panel "pernah terjadi di line ini": menyaring daftar sesuai ketikan,
+         * dan klik salah satunya menyalin teksnya ke textarea. Buka-tutupnya
+         * diurus <details> sendiri, jadi di sini cuma soal isi.
+         */
+        $('.hk-ulang-item').on('click', function() {
+            const $panel = $(this).closest('.hk-ulang');
+            $panel.siblings('textarea').val($(this).data('teks')).trigger('input').focus();
+            $panel.prop('open', false);
+        });
 
-            // kalau owl tidak ada, jangan biarin class owl-carousel (bisa display:none)
-            if (!$.fn.owlCarousel) {
-                $carousel.removeClass('owl-carousel owl-theme');
-                return;
-            }
+        $('.hk-ulang').siblings('textarea').on('input', function() {
+            const cari = this.value.trim().toLowerCase();
+            const $panel = $(this).siblings('.hk-ulang');
+            let cocok = 0;
 
-            // kalau sudah pernah init, STOP (biar ga dobel)
-            if ($carousel.hasClass('owl-loaded')) return;
-
-            // =========================
-            // 1) Rapihin struktur DOM:
-            //    Pindahkan semua `.item` jadi anak langsung dari #carousel
-            // =========================
-            const $row = $carousel.find('> .temp-row, > .row.temp-row').first();
-
-            if ($row.length) {
-                // ambil item dari dalam col/row (item ada di dalam .col-*)
-                const $items = $row.find('> [class*="col-"] .item');
-
-                // kalau struktur beda, fallback: cari semua .item di dalam row
-                const $finalItems = $items.length ? $items : $row.find('.item');
-
-                // pindahkan item ke #carousel (jadi direct children)
-                $finalItems.each(function() {
-                    $carousel.append($(this));
-                });
-
-                // hapus wrapper row + col kosong biar bersih
-                $row.remove();
-            }
-
-            // pastikan hanya direct children .item yang dihitung
-            const itemsCount = $carousel.find('> .item').length;
-
-            // kalau item <= 1, ga usah carousel
-            if (itemsCount <= 1) {
-                $carousel.removeClass('owl-carousel owl-theme');
-                return;
-            }
-
-            // =========================
-            // 2) Init owl (sekali)
-            // =========================
-            $carousel.owlCarousel({
-                margin: 25,
-                autoplay: true,
-                autoWidth: false,
-                items: 2,
-                loop: itemsCount > 2, // loop cuma kalau banyak (biar ga clone aneh)
-                rewind: itemsCount <= 2, // kalau cuma 2 item, mending rewind
-                responsive: {
-                    0: {
-                        items: 1
-                    },
-                    992: {
-                        items: 2
-                    }
-                }
+            $panel.find('.hk-ulang-item').each(function() {
+                const ada = !cari || String($(this).data('teks')).toLowerCase().includes(cari);
+                $(this).toggleClass('d-none', !ada);
+                cocok += ada ? 1 : 0;
             });
-        }
 
-        $(document).ready(function() {
-            initManPowerCarouselFixed();
+            $panel.find('.hk-ulang-jumlah').text(cocok);
+            $panel.find('.hk-ulang-kosong').toggleClass('d-none', cocok > 0);
+            // dibuka sendiri hanya kalau ketikannya benar-benar menyentuh sesuatu
+            if (cari.length >= 3 && cocok > 0) $panel.prop('open', true);
         });
 
     });
 </script>
+@endpush

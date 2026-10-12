@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use Carbon\Carbon;
-use Pusher\Pusher;
 use App\Models\Line;
 use App\Models\User;
 use App\Models\Pivot;
@@ -24,14 +23,22 @@ use App\Models\HenkatenMachine;
 use App\Models\HenkatenMaterial;
 use App\Models\HenkatenManagement;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Jobs\SendWhatsAppNotification;
+use App\Services\DashboardNotifier;
+use App\Services\LineStatusService;
+use App\Services\WhatsAppMessage;
 use PhpMqtt\Client\ConnectionSettings;
 use App\Imports\HenkatenManagementImport;
 
 class HenkatenController extends Controller
 {
+    public function __construct(
+        private DashboardNotifier $dashboardNotifier,
+        private LineStatusService $lineStatuses
+    ) {
+    }
+
     public function mqttConnect($topic, $message)
     {
         $server   = '172.18.3.70';
@@ -77,32 +84,41 @@ class HenkatenController extends Controller
     
     public function pushData($is_updated)
     {
-        // connection to pusher
-        $options = [
-            'cluster' => 'ap1',
-            'encrypted' => true,
-        ];
-
-        $pusher = new Pusher('8ee9e8a15df964407aec', '36cee438943f3d49da89', '1741472', $options);
-
-        // sending data
-        $result = $pusher->trigger('henkaten', 'DashboardUpdated', $is_updated);
-
-        return $result;
+        $this->dashboardNotifier->afterCommit((bool) $is_updated);
     }
 
     public function storeHenkaten(Request $request)
     {
         $type = $request->planned ? 'planned' : 'unplanned';
 
-        // Use null coalescing operator to simplify date selection
-        $dateRange = $request->planned ?? $request->unplanned;
-        $dates = explode(' - ', $dateRange);
-        
-        // Trim and convert start and end dates to Y-m-d format
-        [$startDate, $endDate] = array_map(function($date) {
-            return Carbon::createFromFormat('m/d/Y', trim($date))->format('Y-m-d');
-        }, $dates);
+        /*
+         * Rentang tanggal datang dari daterangepicker sebagai "m/d/Y - m/d/Y".
+         *
+         * Dijaga, bukan langsung diurai: kolomnya kolom teks biasa, jadi bisa
+         * terkirim kosong atau diketik tangan. Sebelum ini Carbon langsung
+         * melempar InvalidFormatException dan pemakai dapat halaman error,
+         * bukan pesan yang bisa ditindaklanjuti.
+         *
+         * Pakai ?: bukan ??, karena kolom yang tidak diisi terkirim sebagai
+         * string kosong — bukan null — sehingga ?? tidak pernah beralih.
+         */
+        $dateRange = trim((string) ($request->planned ?: $request->unplanned));
+        $dates = array_map('trim', explode(' - ', $dateRange));
+
+        if (count($dates) !== 2 || $dates[0] === '' || $dates[1] === '') {
+            return redirect()
+                ->back()
+                ->with('error', 'Belum memilih rentang tanggal!');
+        }
+
+        try {
+            $startDate = Carbon::createFromFormat('m/d/Y', $dates[0])->format('Y-m-d');
+            $endDate = Carbon::createFromFormat('m/d/Y', $dates[1])->format('Y-m-d');
+        } catch (\Exception $e) {
+            return redirect()
+                ->back()
+                ->with('error', 'Format tanggal tidak dikenali. Pilih ulang lewat kalender.');
+        }
 
         // get origin id
         if(json_decode(auth()->user()->origin_id)){
@@ -117,55 +133,10 @@ class HenkatenController extends Controller
         
         $docName = null;
         
-        $originToGroupIdMap = [
-            env('ORIGIN_MA') => env('GROUP_ID_MA') . '@g.us',
-            env('ORIGIN_DC') => env('GROUP_ID_DC') . '@g.us',
-            env('ORIGIN_ELC') => env('GROUP_ID_ELC') . '@g.us',
-            env('ORIGIN_BODY') => env('GROUP_ID_BODY') . '@g.us',
-            // env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
-        ];
-        
-        // Use the origin to get the group ID directly from the map, if available
-        $groupId = $originToGroupIdMap[$empOrigin] ?? null;
+        $groupId = config('services.whatsapp.groups', [])[$empOrigin] ?? null;
 
         $currentTime = Carbon::now();
-        $shifts = Shift::all();
-        $shiftId = null;
-
-        // get name
-        $line = Line::select('name')
-            ->where('id', $request->line)
-            ->first();
-
-        // get pic
-        $current_date = Carbon::now()->toDateString();
-        $pivot = Pivot::with('firstPic')
-            ->where('active_date', $current_date)
-            ->where('origin_id', $empOrigin)
-            ->first();
-
-        $pivot = $pivot && $pivot->firstPic ? $pivot->firstPic->name : 'unknown';
-
-        $statusMappings = [
-            'henkaten' => ['priority' => 1, 'overall' => 'henkaten'],
-            'stop' => ['priority' => 2, 'overall' => 'stop'],
-        ];
-
-        foreach ($shifts as $shift) {
-            if ($shift->time_start > $shift->time_end) {
-                // Shift spans midnight
-                if ($currentTime->gte($shift->time_start) || $currentTime->lte($shift->time_end)) {
-                    $shiftId = $shift->id;
-                    break;
-                }
-            } else {
-                // Regular shift
-                if ($currentTime->between($shift->time_start, $shift->time_end)) {
-                    $shiftId = $shift->id;
-                    break;
-                }
-            }
-        }        
+        $shiftId = Shift::currentProductionAt($currentTime)?->id;
 
         if (!$request->status) {
             return redirect()
@@ -185,68 +156,22 @@ class HenkatenController extends Controller
                 ->with('error', 'Belum memilih tabel henkaten management!');
         }
 
+        if (!$shiftId) {
+            return redirect()
+                ->back()
+                ->with('error', 'Shift produksi aktif tidak ditemukan!');
+        }
+
         try {
             DB::beginTransaction();
+
+            $lockedLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
 
             // storing image
             if ($request->has('photo')) {
                 $doc = $request->file('photo');
                 $docName = time() . '-' . $doc->getClientOriginalName();
                 $doc->move(public_path('uploads/ts_henkaten'), $docName);
-            }
-
-            $otherStats = Henkaten::select('status')
-                ->where('is_done', '0')
-                ->where('line_id', $request->line)
-                ->where('4M', $request->type)
-                ->where('date', 'LIKE', $current_date . '%')
-                ->where('shift_id', $shiftId)
-                ->get();
-
-            if ($otherStats->isEmpty()) {
-                try {
-                    DB::beginTransaction();
-
-                    // change line status
-                    Line::where('id', $request->line)->update([
-                        'status_' . $request->type => $request->status,
-                    ]);
-
-                    DB::commit();
-                } catch (\Throwable $th) {
-                    DB::rollBack();
-                    return redirect()
-                        ->back()
-                        ->with('error', 'Data gagal disimpan!');
-                }
-            }
-
-            if ($request->status === 'stop') {
-                // Leveling priority
-                foreach ($otherStats as $otherStat) {
-                    if (isset($statusMappings[$otherStat->status])) {
-                        $priority = $statusMappings[$otherStat->status]['priority'];
-                        // If the priority is 2 (which is the biggest priority) we can immediately break the loop
-                        if ($priority !== 2) {
-                            // Insert into line table
-                            try {
-                                DB::beginTransaction();
-
-                                // change line status
-                                Line::where('id', $request->line)->update([
-                                    'status_' . $request->type => $request->status,
-                                ]);
-
-                                DB::commit();
-                            } catch (\Throwable $th) {
-                                DB::rollBack();
-                                return redirect()
-                                    ->back()
-                                    ->with('error', 'Data gagal disimpan!');
-                            }
-                        }
-                    }
-                }
             }
 
             $henkaten = Henkaten::create([
@@ -265,30 +190,21 @@ class HenkatenController extends Controller
                 'is_done' => '0',
             ]);
 
+            $this->lineStatuses->sync($lockedLine, $request->type);
+            $lockedLine->save();
+
             // create approval
             Approval::create([
                 'henkaten_id' => $henkaten->id,
             ]);
 
-            $status = strtoupper($request->status);
-            $date = Carbon::parse($henkaten->date)->format('j F Y, g:i A');
-            $pic = auth()->user()->name;
-
-            // send WA notif
-            $token = '793D30579A77D4A0E12648872BFBB085';
-            $phone = $groupId;
-            $message = "```---- ``` *AIIA HENKATEN ALERT* ``` ----\n"
-                . "LINE          : ``` *$line->name* ```\n"
-                . "LINE STATUS   : ``` *$status* ```\n"
-                . "4M            : $request->type\n"
-                . "Category      : $request->category\n"
-                . "ABNORMALITY   : $request->abnormality\n"
-                . "TIME          : $date\n"
-                . "PIC           : $pic\n"
-                . "------------------------------```";
-            
-            // dispatch job
-            SendWhatsAppNotification::dispatch($message, $token, $phone);
+            if ($groupId) {
+                $henkaten->load(['line.origin', 'shift']);
+                SendWhatsAppNotification::dispatch(
+                    WhatsAppMessage::incident($henkaten, auth()->user()->name),
+                    $groupId
+                )->afterCommit();
+            }
 
             // push to websocket
             $this->pushData(true);
@@ -312,65 +228,19 @@ class HenkatenController extends Controller
 
     public function destroy(Request $request)
     {
-        // get current line and 4M based on henkaten id
-        $line = Henkaten::find($request->id);
-        $toDate = Carbon::parse($line->date)->format('Y-m-d');
-        $worstPriorityItem = 0;
-
-        $statusMappings = [
-            'henkaten' => ['priority' => 1, 'overall' => 'henkaten'],
-            'stop' => ['priority' => 2, 'overall' => 'stop'],
-        ];
-        
         try {
             DB::beginTransaction();
 
-            $henkaten = Henkaten::findOrFail($request->id);
+            $henkatenInfo = Henkaten::findOrFail($request->id);
+            $line = Line::whereKey($henkatenInfo->line_id)->lockForUpdate()->firstOrFail();
+            $henkaten = Henkaten::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $type = $henkaten->{'4M'};
+
             $henkaten->delete();
 
-            $otherStats = Henkaten::select('status')
-                // ->where('is_done', '0')
-                ->where('line_id', $line->line_id)
-                ->where('4M', $line->{"4M"})
-                ->where('date', 'LIKE', $toDate . '%')
-                ->where('shift_id', $line->shift_id)
-                ->get();
-                
-            if ($otherStats->isEmpty()) {
-                // update status
-                Line::where('id', $line->line_id)
-                        ->update([
-                            'status_' . $line->{"4M"} => 'running'
-                        ]);
-            }else{
-                foreach ($otherStats as $otherStat) {
-                    if (isset($statusMappings[$otherStat->status])) {
-                        $priority = $statusMappings[$otherStat->status]['priority'];
-                        // If the priority is 2 (which is the biggest priority) we can immediately break the loop
-                        if ($priority > $worstPriorityItem) {
-                            $worstPriorityItem = $priority;
-                            $status = $statusMappings[$otherStat->status]['overall'];
-                            
-                            // Insert into line table
-                            try {
-                                DB::beginTransaction();
-
-                                // change line status
-                                Line::where('id', $line->line_id)->update([
-                                    'status_' . $line->{"4M"} => $status,
-                                ]);
-
-                                DB::commit();
-                            } catch (\Throwable $th) {
-                                DB::rollBack();
-                                return redirect()
-                                    ->back()
-                                    ->with('error', 'Data gagal disimpan!');
-                            }
-                        }
-                    }
-                }
-            }
+            $this->lineStatuses->sync($line, $type);
+            $line->save();
+            $this->pushData(true);
             
             DB::commit();
 
@@ -425,28 +295,18 @@ class HenkatenController extends Controller
          * 3) Mapping Group WA
          * =========================
          */
-        $originToGroupIdMap = [
-            env('ORIGIN_MA')     => env('GROUP_ID_MA') . '@g.us',
-            env('ORIGIN_DC')     => env('GROUP_ID_DC') . '@g.us',
-            env('ORIGIN_ELC')    => env('GROUP_ID_ELC') . '@g.us',
-            env('ORIGIN_BODY')   => env('GROUP_ID_BODY') . '@g.us',
-            // env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
-        ];
-        $groupId = $originToGroupIdMap[$empOrigin] ?? null;
+        $groupId = config('services.whatsapp.groups', [])[$empOrigin] ?? null;
 
         /**
          * =========================
          * 4) First PIC
          * =========================
          */
-        $firstPicPivot = Pivot::with('firstPic')
-            ->where('active_date', \Carbon\Carbon::parse($henkatenInfo->date)->format('Y-m-d'))
-            ->where('origin_id', $empOrigin)
-            ->first();
-
-        $firstPic = ($firstPicPivot && $firstPicPivot->firstPic)
-            ? $firstPicPivot->firstPic->name
-            : 'unknown';
+        $firstPic = Pivot::briefingPerson(
+            $empOrigin,
+            'firstPic',
+            Carbon::parse($henkatenInfo->date)->format('Y-m-d')
+        )?->name ?? 'unknown';
 
         /**
          * =========================
@@ -486,6 +346,12 @@ class HenkatenController extends Controller
 
         $messages = [
             'part.required'            => 'Belum mengisi kolom Part!',
+            // OK/NG kini radio segmented, bukan select ber-option "0": yang tidak
+            // dipilih TIDAK terkirim sama sekali, jadi yang kena .required —
+            // tanpa baris ini pesannya jatuh ke bahasa Inggris bawaan Laravel
+            'beforeTreatment.required' => 'Belum memilih status Before Treatment!',
+            'afterTreatment.required'  => 'Belum memilih status After Treatment!',
+            'resultCheck.required'     => 'Belum memilih status Result Check!',
             'beforeTreatment.in'       => 'Belum memilih status Before Treatment!',
             'afterTreatment.in'        => 'Belum memilih status After Treatment!',
             'resultCheck.in'           => 'Belum memilih status Result Check!',
@@ -678,26 +544,16 @@ class HenkatenController extends Controller
              * =========================
              */
 
-            $statusMappings = [
-                'henkaten' => ['priority' => 1, 'overall' => 'henkaten'],
-                'stop'     => ['priority' => 2, 'overall' => 'stop'],
-            ];
-
-            // ambil data untuk message
-            $lineName         = $henkatenInfo->line->name;
-            $status           = $henkatenInfo->status;
-            $type             = $henkatenInfo->{'4M'};
-            $category         = $henkatenInfo->category;
-            $abnormality      = $henkatenInfo->abnormality;
-            $time             = \Carbon\Carbon::parse($henkatenInfo->date)->format('j F Y, g:i A');
-            $troubleshoot     = $request->input('troubleshoot');
-            $resultCheck      = $request->input('resultCheck');
-            $inspectionCheck  = $request->input('inspection');
-            $part             = $request->input('part');
-            $beforeTreatment  = $request->input('beforeTreatment');
-            $afterTreatment   = $request->input('afterTreatment');
-            $doneBy           = $request->input('doneBy');
-            $troubleshootTime = \Carbon\Carbon::now()->format('j F Y, g:i A');
+            DB::transaction(function () use ($henkatenInfo) {
+                $line = Line::whereKey($henkatenInfo->line_id)->lockForUpdate()->firstOrFail();
+                $this->lineStatuses->sync(
+                    $line,
+                    $henkatenInfo->{'4M'},
+                    $line->getAttribute('status_' . $henkatenInfo->{'4M'})
+                );
+                $line->save();
+            });
+            $this->pushData(true);
 
             // kalau status henkaten ini STOP, update line status berdasarkan item lain yg belum solved
             if ($request->input('status') === 'stop') {
@@ -712,63 +568,16 @@ class HenkatenController extends Controller
                     return redirect()->back()->with('success', 'Data berhasil disimpan!');
                 }
 
-                foreach ($otherStats as $otherStat) {
-                    if (isset($statusMappings[$otherStat->status])) {
-                        $priority = $statusMappings[$otherStat->status]['priority'];
-
-                        // jika masih ada STOP yg belum beres, set status line ke STOP (paling tinggi)
-                        if ($priority === 2) {
-                            Line::where('id', $request->input('line'))->update([
-                                'status_' . $request->input('4M') => $otherStat->status,
-                            ]);
-
-                            // notif WA (jika groupId ada)
-                            if ($groupId) {
-                                $token   = '793D30579A77D4A0E12648872BFBB085';
-                                $phone   = $groupId;
-
-                                $message = "```------ ``` *AIIA HENKATEN ALERT* ``` ------\n"
-                                    . "LINE          : ``` *$lineName* ```\n"
-                                    . "LINE STATUS   : ``` *$status* ```\n"
-                                    . "4M            : $type\n"
-                                    . "Category      : $category\n"
-                                    . "ABNORMALITY   : $abnormality\n"
-                                    . "TIME          : $time\n"
-                                    . "PIC           : $firstPic\n"
-                                    . "\n"
-                                    . "```*TROUBLESHOOT*```\n"
-                                    . "\n"
-                                    . "TROUBLESHOOT       : $troubleshoot\n"
-                                    . "TIME               : $troubleshootTime\n"
-                                    . "RESULT CHECK       : $resultCheck\n"
-                                    . "INSPECTION REPORT  : $inspectionCheck\n"
-                                    . "PART               : $part\n"
-                                    . "BEFORE TREATMENT   : $beforeTreatment\n"
-                                    . "AFTER TREATMENT    : $afterTreatment\n"
-                                    . "DONE BY            : $doneBy\n"
-                                    . "\n"
-                                    . "------ BY AISIN BISA ------```";
-
-                                $curl = curl_init();
-                                curl_setopt_array($curl, [
-                                    CURLOPT_URL            => 'https://app.ruangwa.id/api/send_message',
-                                    CURLOPT_RETURNTRANSFER => true,
-                                    CURLOPT_ENCODING       => '',
-                                    CURLOPT_MAXREDIRS      => 10,
-                                    CURLOPT_TIMEOUT        => 0,
-                                    CURLOPT_FOLLOWLOCATION => true,
-                                    CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_1_1,
-                                    CURLOPT_CUSTOMREQUEST  => 'POST',
-                                    CURLOPT_POSTFIELDS     => 'api_key=' . $token . '&phone=' . $phone . '&message=' . $message,
-                                ]);
-
-                                curl_exec($curl);
-                                curl_close($curl);
-                            }
-
-                            return redirect()->back()->with('success', 'Data berhasil disimpan!');
-                        }
+                if ($otherStats->contains('status', 'stop')) {
+                    if ($groupId) {
+                        $incident = $henkatenInfo->fresh(['line.origin', 'shift', 'troubleshoot']);
+                        SendWhatsAppNotification::dispatch(
+                            WhatsAppMessage::progress($incident, $firstPic, 'Troubleshoot dicatat', 'Leader'),
+                            $groupId
+                        );
                     }
+
+                    return redirect()->back()->with('success', 'Data berhasil disimpan!');
                 }
             }
 
@@ -792,80 +601,18 @@ class HenkatenController extends Controller
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
 
-        $originToGroupIdMap = [
-            env('ORIGIN_MA') => env('GROUP_ID_MA') . '@g.us',
-            env('ORIGIN_DC') => env('GROUP_ID_DC') . '@g.us',
-            env('ORIGIN_ELC') => env('GROUP_ID_ELC') . '@g.us',
-            env('ORIGIN_BODY') => env('GROUP_ID_BODY') . '@g.us',
-            // env('ORIGIN_HANDLE') => env('GROUP_ID_BODY') . '@g.us',
-        ];
-        
-        // Use the origin to get the group ID directly from the map, if available
-        $groupId = $originToGroupIdMap[$empOrigin] ?? null;
+        $groupId = config('services.whatsapp.groups', [])[$empOrigin] ?? null;
 
         // get henkaten info
         $henkatenInfo = Henkaten::with(['troubleshoot.employee', 'shift', 'line', 'henkatenManagement'])
             ->where('id', $request->henkaten_id)
             ->first();
 
-        // get first pic
-        $firstPic = Pivot::with('firstPic')
-            ->where('active_date', Carbon::parse($henkatenInfo->date)->format('Y-m-d'))
-            ->where('origin_id', $empOrigin)
-            ->first();
-            
-        $firstPic = $firstPic && $firstPic->firstPic ? $firstPic->firstPic->name : 'unknown';
-
-        $statusMappings = [
-            'henkaten' => ['priority' => 1, 'overall' => 'henkaten'],
-            'stop' => ['priority' => 2, 'overall' => 'stop'],
-        ];
-
-        $currentTimeFull = Carbon::now();
-        $shifts = Shift::all();
-        $shiftId = null;
-
-        // get current shift id
-        foreach ($shifts as $shift) {
-            if ($shift->time_start > $shift->time_end) {
-                // Shift spans midnight
-                if ($currentTimeFull->gte($shift->time_start) || $currentTimeFull->lte($shift->time_end)) {
-                    $shiftId = $shift->id;
-                    break;
-                }
-            } else {
-                // Regular shift
-                if ($currentTimeFull->between($shift->time_start, $shift->time_end)) {
-                    $shiftId = $shift->id;
-                    break;
-                }
-            }
-        }      
-
-        $currentDate = Carbon::now()->format('Y-m-d');
-        $currentTime = Carbon::now()->format('H:i:s');
-
-        // get all henkaten data
-        $lineName = $henkatenInfo->line->name;
-        $status = $henkatenInfo->status;
-        $type = $henkatenInfo->{'4M'};
-        $category = $henkatenInfo->category;
-        $abnormality = $henkatenInfo->abnormality;
-        $time = Carbon::parse($henkatenInfo->date)->format('j F Y, g:i A');
-        $troubleshoot = $henkatenInfo->troubleshoot->troubleshoot;
-        $troubleshootTime = Carbon::parse($henkatenInfo->troubleshoot->created_at)->format('j F Y, g:i A');
-        $resultCheck = $henkatenInfo->troubleshoot->result_check;
-        $inspectionCheck = $henkatenInfo->troubleshoot->inspection_report;
-        $part = $henkatenInfo->troubleshoot->part;
-        $beforeTreatment = $henkatenInfo->troubleshoot->before_treatment;
-        $afterTreatment = $henkatenInfo->troubleshoot->after_treatment;
-        $picSafety = $henkatenInfo->troubleshoot->pic_safety;
-        $picQuality = $henkatenInfo->troubleshoot->pic_quality;
-        $doneBy = $henkatenInfo->troubleshoot->done_by;
-        $pic = auth()->user()->name;
-
         try {
             DB::beginTransaction();
+
+            $lockedLine = Line::whereKey($henkatenInfo->line_id)->lockForUpdate()->firstOrFail();
+            $lockedHenkaten = Henkaten::whereKey($request->henkaten_id)->lockForUpdate()->firstOrFail();
 
             // make the approval sequential
             if (auth()->user()->role === 'LDR') {
@@ -875,40 +622,9 @@ class HenkatenController extends Controller
                 ]);
 
                 // change approver and is_done status
-                Henkaten::where('id', $request->henkaten_id)->update([
-                    'is_done' => '1',
-                ]);
+                $lockedHenkaten->is_done = '1';
+                $lockedHenkaten->save();
 
-                // send whatsapp notification
-                $token = '793D30579A77D4A0E12648872BFBB085';
-                $phone = $groupId;
-                $message = "```------ ``` *AIIA HENKATEN ALERT* ``` ------\n"
-                    . "LINE          : ``` *$lineName* ```\n"
-                    . "LINE STATUS   : ``` *$status* ```\n"
-                    . "4M            : $type\n"
-                    . "Category      : $category\n"
-                    . "ABNORMALITY   : $abnormality\n"
-                    . "TIME          : $time\n"
-                    . "PIC           : $pic\n"
-                    . "\n"
-                    . "```*TROUBLESHOOT*```\n"
-                    . "\n"
-                    . "TROUBLESHOOT       : $troubleshoot\n"
-                    . "TIME               : $troubleshootTime\n"
-                    . "RESULT CHECK       : $resultCheck\n"
-                    . "PIC SAFETY         : $picSafety\n"
-                    . "INSPECTION REPORT  : $inspectionCheck\n"
-                    . "PART               : $part\n"
-                    . "BEFORE TREATMENT   : $beforeTreatment\n"
-                    . "AFTER TREATMENT    : $afterTreatment\n"
-                    . "PIC QUALITY        : $picQuality\n"
-                    . "DONE BY            : $doneBy\n"
-                    . "\n"
-                    . "------ BY AISIN BISA ------```";
-                
-                 // dispatch job
-                SendWhatsAppNotification::dispatch($message, $token, $phone);
-                
             } elseif (auth()->user()->role === 'SPV') {
                 Approval::where('henkaten_id', $request->henkaten_id)->update([
                     'spv' => auth()->user()->name,
@@ -922,67 +638,25 @@ class HenkatenController extends Controller
                 ]);
             }
 
-            // search other henkaten where status henkaten
-            $otherStats = Henkaten::with('shift')
-                ->where('date', 'LIKE', $currentDate . '%')
-                ->where('is_done', '0')
-                ->where('line_id', $request->line)
-                ->where('4M', $request->{"4M"})
-                ->whereHas('shift', function ($query) use ($currentTime) {
-                    $query->where('time_start', '<=', $currentTime)->where('time_end', '>=', $currentTime);
-                })
-                ->get();
+            if (auth()->user()->role === 'LDR') {
+                $fallback = $lockedHenkaten->status === 'stop'
+                    ? 'henkaten'
+                    : $lockedLine->getAttribute('status_' . $lockedHenkaten->{'4M'});
 
-            if ($request->status === 'stop') {
-                if ($otherStats->isEmpty()) {
-                    try {
-                        DB::beginTransaction();
+                $this->lineStatuses->sync($lockedLine, $lockedHenkaten->{'4M'}, $fallback);
+                $lockedLine->save();
 
-                        // change line status if status before is 'stop'
-                        // change to henkaten, not running
-                        if ($request->status) {
-                            Line::where('id', $request->line)->update([
-                                'status_' . $request->{"4M"} => 'henkaten',
-                            ]);
-                        }
-
-                        DB::commit();
-                    } catch (\Throwable $th) {
-                        DB::rollBack();
-                        return redirect()
-                            ->back()
-                            ->with('error', 'Data gagal disimpan!');
-                    }
-                }
-            }
-            
-            // Leveling priority
-            $worstPriority = 0;
-            foreach ($otherStats as $otherStat) {
-                $status = $otherStat->status;
-                if (!isset($statusMappings[$status])) {
-                    continue;
-                }
-                $priority = $statusMappings[$status]['priority'];
-                // If the priority is 2 (which is the highest priority), update and break the loop
-                if ($priority > $worstPriority) {
-                    $worstPriority = $priority;
-                    try {
-                        DB::beginTransaction();
-
-                        $lineStatus = ($shiftId !== $henkatenInfo->shift_id) ? ($status !== 'STOP' ? 'running' : 'stop') : $status;
-
-                        Line::where('id', $request->line)->update([
-                            'status_' . $request->{"4M"} => $lineStatus,
-                        ]);
-
-                        DB::commit();
-                    } catch (\Throwable $th) {
-                        DB::rollBack();
-                        return redirect()
-                            ->back()
-                            ->with('error', 'Data gagal disimpan!');
-                    }
+                if ($groupId) {
+                    $lockedHenkaten->load(['line.origin', 'shift', 'troubleshoot']);
+                    SendWhatsAppNotification::dispatch(
+                        WhatsAppMessage::progress(
+                            $lockedHenkaten,
+                            auth()->user()->name,
+                            'Penanganan diverifikasi',
+                            'Supervisor'
+                        ),
+                        $groupId
+                    )->afterCommit();
                 }
             }
 
@@ -1020,16 +694,74 @@ class HenkatenController extends Controller
             $origins = Origin::where('id', $empOrigin)->first();
         }
 
-        $henkatenHistory = Henkaten::with(['line.origin', 'approval', 'henkatenManagement'])
-                        ->whereHas('line', function ($query) use ($empOrigin) {
-                            $query->where('origin_id', $empOrigin);
-                        })
-                        ->orderBy('date', 'desc')
-                        ->get();
+        $baseHistory = Henkaten::query()
+            ->whereHas('line', fn($query) => $query->where('origin_id', $empOrigin));
+
+        $historyTotal = (clone $baseHistory)->count();
+        $historyMonthTotal = (clone $baseHistory)
+            ->whereBetween('date', [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()])
+            ->count();
+        $historyUnfinishedTotal = (clone $baseHistory)->whereDoesntHave('troubleshoot')->count();
+        $historyDistribution = (clone $baseHistory)
+            ->select('4M', DB::raw('COUNT(*) as total'))
+            ->groupBy('4M')
+            ->pluck('total', '4M')
+            ->mapWithKeys(fn($total, $type) => [strtolower((string) $type) => $total])
+            ->sortDesc();
+        $recentHistory = (clone $baseHistory)
+            ->where('date', '>=', Carbon::today()->subDays(13))
+            ->get(['date', 'status']);
+
+        $historyQuery = (clone $baseHistory)
+            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee']);
+
+        if ($search = trim((string) request('q'))) {
+            $historyQuery->where(function ($query) use ($search) {
+                $query->where('abnormality', 'like', "%{$search}%")
+                    ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhereHas('line', fn($line) => $line->where('name', 'like', "%{$search}%"));
+            });
+        }
+
+        if ($lineId = request('line')) {
+            $historyQuery->where('line_id', $lineId);
+        }
+
+        $type = strtolower((string) request('type'));
+        if (in_array($type, ['man', 'method', 'material', 'machine'], true)) {
+            $historyQuery->where('4M', $type);
+        }
+
+        $date = (string) request('date');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $historyQuery->whereDate('date', $date);
+        }
+
+        if (request('status') === 'belum') {
+            $historyQuery->whereDoesntHave('troubleshoot');
+        } elseif (request('status') === 'approval') {
+            $historyQuery
+                ->whereHas('troubleshoot')
+                ->where(function ($query) {
+                    $query->whereDoesntHave('approval')
+                        ->orWhereHas('approval', fn($approval) => $approval->whereNull('ldr'));
+                });
+        }
+
+        $henkatenHistory = $historyQuery
+            ->orderByDesc('date')
+            ->paginate(10)
+            ->withQueryString();
                         
         return view('pages.website.history', [
             'henkatenHistory' => $henkatenHistory,
-            'lines' => Line::where('origin_id', $empOrigin)->get(),
+            'historyTotal' => $historyTotal,
+            'historyMonthTotal' => $historyMonthTotal,
+            'historyUnfinishedTotal' => $historyUnfinishedTotal,
+            'historyDistribution' => $historyDistribution,
+            'recentHistory' => $recentHistory,
+            'originId' => $empOrigin,
+            'lines' => Line::where('origin_id', $empOrigin)->orderBy('name')->get(),
         ]);
     }
 
@@ -1241,75 +973,6 @@ class HenkatenController extends Controller
             return [
                 'error' => $th->getMessage(),
             ];
-        }
-    }
-
-    public function autoUpdateStatus()
-    {
-        $currentStatus = 'henkaten';
-        $newStatus = 'running';
-
-        $columnsToUpdate = [
-            'status_man' => $newStatus,
-            'status_method' => $newStatus,
-            'status_material' => $newStatus,
-            'status_machine' => $newStatus,
-        ];
-
-        try {
-            DB::beginTransaction();
-
-            // 1. Update lines where origin_id is not ELC
-            $linesToUpdate1 = Line::whereNot('origin_id', env('ORIGIN_ELC'))
-                ->where(function ($query) use ($currentStatus) {
-                    $query->where('status_man', $currentStatus)
-                        ->orWhere('status_method', $currentStatus)
-                        ->orWhere('status_material', $currentStatus)
-                        ->orWhere('status_machine', $currentStatus);
-                })
-                ->pluck('id');
-
-            if ($linesToUpdate1->isEmpty() == false) {
-                Line::whereIn('id', $linesToUpdate1)->update($columnsToUpdate);
-                DB::commit();
-            }
-
-            // 2. Update lines where origin_id is ELC and is_done is 1
-            $linesNotToUpdate = Henkaten::whereHas('line', function ($query) use ($currentStatus) {
-                                        $query->whereIn('origin_id', [env('ORIGIN_ELC'), env('ORIGIN_BODY')])
-                                                ->where('is_done', '0');
-                                        })
-                                        ->pluck('line_id');
-
-            $oppositeLines = Henkaten::whereHas('line', function ($query) use ($currentStatus, $linesNotToUpdate) {
-                            $query->whereIn('origin_id', [env('ORIGIN_ELC'), env('ORIGIN_BODY')])
-                                    ->where('is_done', '1')
-                                    ->whereNotIn('line_id', $linesNotToUpdate);
-                            })
-                            ->pluck('line_id');
-                            
-            if ($oppositeLines->isEmpty() == false) {
-                Line::whereIn('id', $oppositeLines)->update($columnsToUpdate);
-                DB::commit();
-            }
-
-            // check if there is henkaten with end date not current date
-            // $rangeHenkaten = Henkaten::select('line_id','4M')->where('end_date', '<', Carbon::now()->format('Y-m-d'))->get();
-            // $updates = [];
-            // foreach ($rangeHenkaten as $henkaten) {
-            //     if (isset($henkaten->line_id, $henkaten->{"4M"})) {
-            //         $updates[$henkaten->line_id]['status_' . $henkaten->{"4M"}] = 'henkaten';
-            //     }
-            // }
-
-            // foreach ($updates as $lineId => $fields) {
-            //     Line::where('id', $lineId)->update($fields);
-            // }
-
-            DB::commit();
-        } catch (\Throwable $th) {
-            DB::rollBack();
-            dd('Caught an exception: ' . $th->getMessage());
         }
     }
 

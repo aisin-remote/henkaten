@@ -1,155 +1,88 @@
 @extends('layouts.root.main')
 
 @section('main')
-    <div class="container-fluid">
-        <div class="row">
-            <div class="col-lg-8">
-                <div class="card bg-light-success shadow overflow-auto" data-simplebar>
-                    <div class="card-body p-4 pb-1 pt-3">
-                        <div class="d-flex align-items-center">
-                            <div class="round rounded bg-success d-flex align-items-center justify-content-center">
-                                <i class="ti ti-circle fs-7 text-light" title="BTC"></i>
-                            </div>
-                            <h4 class="mb-0 ms-3 fw-bolder">Die Casting</h4>
-                            <div class="ms-auto text-success d-flex align-items-center">
-                                <i class="ti ti-trending-up text-success fs-6 me-1"></i>
-                                <span class="fs-2 fw-bold">+ 2 case</span>
-                            </div>
-                        </div>
-                        <div class="card shadow mt-3">
-                            <div class="card-body overflow-auto" style="max-height: 332px" data-simplebar>
+    @php
+        $types = ['man' => 'MAN', 'method' => 'METHOD', 'machine' => 'MACHINE', 'material' => 'MATERIAL'];
+        $topType = $distribution->sortDesc()->keys()->first();
+        $isCurrentMonth = $start->isSameMonth(now());
+        $elapsedDays = max(1, $isCurrentMonth ? now()->day : $start->daysInMonth);
+        $daily = collect(range(1, $start->daysInMonth))->map(function ($day) use ($dailyCounts, $start) {
+            $date = $start->copy()->day($day);
+            return ['label' => $day, 'count' => $dailyCounts[$date->toDateString()] ?? 0];
+        });
+        $dailyPeak = max(1, $daily->max('count'));
+    @endphp
 
+    <div class="toolbar">
+        <div class="me-auto"><h1>Report</h1><div class="sub">Rekap abnormality bulanan · {{ $origin->name ?? 'Origin' }}</div></div>
+        <div class="weekstep">
+            <a href="{{ route('dashboard.report', ['originId' => optional($origin)->id, 'month' => $start->copy()->subMonth()->format('Y-m')]) }}" aria-label="Bulan sebelumnya"><i class="ti ti-chevron-left"></i></a>
+            <span class="range">{{ $start->translatedFormat('F Y') }}</span>
+            <a href="{{ route('dashboard.report', ['originId' => optional($origin)->id, 'month' => $start->copy()->addMonth()->format('Y-m')]) }}" aria-label="Bulan berikutnya"><i class="ti ti-chevron-right"></i></a>
+        </div>
+        <a href="{{ route('henkaten.export', ['origin_id' => optional($origin)->id, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()]) }}" class="btn btn-light"><i class="ti ti-download"></i> Export</a>
+    </div>
+
+    <div class="kpis">
+        <div class="kpi"><div class="k">Kejadian</div><div class="v">{{ $totalRecords }}</div><div class="d">bulan ini</div></div>
+        <div class="kpi"><div class="k">Line terdampak</div><div class="v">{{ $affectedLines }}</div><div class="d">line berbeda</div></div>
+        <div class="kpi"><div class="k">Terbanyak</div><div class="v text-warning" style="font-size:24px">{{ $types[$topType] ?? '—' }}</div><div class="d">kategori 4M</div></div>
+        <div class="kpi"><div class="k">Rata-rata/hari</div><div class="v">{{ number_format($totalRecords / $elapsedDays, 1, ',', '.') }}</div><div class="d">sampai hari ini</div></div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-xl-7">
+            <div class="card h-100">
+                <div class="card-header"><h4 class="card-title">Kejadian per hari</h4></div>
+                <div class="card-body" style="overflow-x:auto">
+                    <div class="chart" style="min-width:680px">
+                        @foreach ($daily as $item)
+                            <div title="Tanggal {{ $item['label'] }}: {{ $item['count'] }} kejadian">
+                                <div class="col" style="height:100%"><i style="height:{{ $item['count'] ? max(6, $item['count'] / $dailyPeak * 100) : 0 }}%"></i></div>
+                                <small>{{ $item['label'] }}</small>
                             </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-8">
-                <div class="card bg-light-danger shadow overflow-auto" data-simplebar>
-                    <div class="card-body p-4">
-                        <div class="d-flex align-items-center">
-                            <div class="round rounded bg-danger d-flex align-items-center justify-content-center">
-                                <i class="ti ti-x text-white fs-7" title="ETH"></i>
-                            </div>
-                            <h4 class="mb-0 ms-3 fw-bolder">MA & ASSY</h4>
-                            <div class="ms-auto text-danger d-flex align-items-center">
-                                <i class="ti ti-trending-up text-danger fs-6 me-1"></i>
-                                <span class="fs-2 fw-bold">+ 1 case</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-8">
-                <div class="card bg-light-warning shadow overflow-auto" data-simplebar>
-                    <div class="card-body p-4">
-                        <div class="d-flex align-items-center">
-                            <div class="round rounded bg-warning d-flex align-items-center justify-content-center">
-                                <i class="ti ti-triangle text-white fs-7" title="XRP"></i>
-                            </div>
-                            <h4 class="mb-0 ms-3 fw-bolder">Electric</h4>
-                            <div class="ms-auto text-info d-flex align-items-center">
-                                <i class="ti ti-trending-down text-warning fs-6 me-1"></i>
-                                <span class="fs-2 fw-bold text-warning">0 case</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-8">
-                <div class="card shadow">
-                    <div class="card-body overflow-auto" style="max-height: 332px" data-simplebar>
-                        <h5 class="card-title fw-semibold">Latest Problem</h5>
-                        <p class="card-subtitle my-4">What's Next in the World of Search?</p>
-                        <div class="accordion accordion-flush" id="accordionFlushExample">
-                            <div class="accordion-item">
-                                <h2 class="accordion-header" id="flush-headingOne">
-                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                        data-bs-target="#flush-collapseOne" aria-expanded="false"
-                                        aria-controls="flush-collapseOne">
-                                        Accordion Item #1
-                                    </button>
-                                </h2>
-                                <div id="flush-collapseOne" class="accordion-collapse collapse"
-                                    aria-labelledby="flush-headingOne" data-bs-parent="#accordionFlushExample"
-                                    style="">
-                                    <div class="accordion-body">
-                                        Anim pariatur cliche reprehenderit, enim eiusmod
-                                        high life accusamus terry richardson ad squid. 3
-                                        wolf moon officia aute, non cupidatat skateboard
-                                        dolor brunch. Food truck quinoa nesciunt laborum
-                                        eiusmod. Brunch 3 wolf moon tempor, sunt aliqua put
-                                        a bird on it squid single-origin coffee nulla
-                                        assumenda shoreditch et. Nihil anim keffiyeh
-                                        helvetica, craft beer labore wes anderson cred
-                                        nesciunt sapiente ea proident. Ad vegan excepteur
-                                        butcher vice lomo. Leggings occaecat craft beer
-                                        farm-to-table, raw denim aesthetic synth nesciunt
-                                        you probably haven't heard of them accusamus labore
-                                        sustainable VHS.
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="accordion-item">
-                                <h2 class="accordion-header" id="flush-headingTwo">
-                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                        data-bs-target="#flush-collapseTwo" aria-expanded="false"
-                                        aria-controls="flush-collapseTwo">
-                                        Accordion Item #2
-                                    </button>
-                                </h2>
-                                <div id="flush-collapseTwo" class="accordion-collapse collapse"
-                                    aria-labelledby="flush-headingTwo" data-bs-parent="#accordionFlushExample">
-                                    <div class="accordion-body">
-                                        Anim pariatur cliche reprehenderit, enim eiusmod
-                                        high life accusamus terry richardson ad squid. 3
-                                        wolf moon officia aute, non cupidatat skateboard
-                                        dolor brunch. Food truck quinoa nesciunt laborum
-                                        eiusmod. Brunch 3 wolf moon tempor, sunt aliqua put
-                                        a bird on it squid single-origin coffee nulla
-                                        assumenda shoreditch et. Nihil anim keffiyeh
-                                        helvetica, craft beer labore wes anderson cred
-                                        nesciunt sapiente ea proident. Ad vegan excepteur
-                                        butcher vice lomo. Leggings occaecat craft beer
-                                        farm-to-table, raw denim aesthetic synth nesciunt
-                                        you probably haven't heard of them accusamus labore
-                                        sustainable VHS.
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="accordion-item">
-                                <h2 class="accordion-header" id="flush-headingThree">
-                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                        data-bs-target="#flush-collapseThree" aria-expanded="false"
-                                        aria-controls="flush-collapseThree">
-                                        Accordion Item #3
-                                    </button>
-                                </h2>
-                                <div id="flush-collapseThree" class="accordion-collapse collapse"
-                                    aria-labelledby="flush-headingThree" data-bs-parent="#accordionFlushExample">
-                                    <div class="accordion-body">
-                                        Anim pariatur cliche reprehenderit, enim eiusmod
-                                        high life accusamus terry richardson ad squid. 3
-                                        wolf moon officia aute, non cupidatat skateboard
-                                        dolor brunch. Food truck quinoa nesciunt laborum
-                                        eiusmod. Brunch 3 wolf moon tempor, sunt aliqua put
-                                        a bird on it squid single-origin coffee nulla
-                                        assumenda shoreditch et. Nihil anim keffiyeh
-                                        helvetica, craft beer labore wes anderson cred
-                                        nesciunt sapiente ea proident. Ad vegan excepteur
-                                        butcher vice lomo. Leggings occaecat craft beer
-                                        farm-to-table, raw denim aesthetic synth nesciunt
-                                        you probably haven't heard of them accusamus labore
-                                        sustainable VHS.
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        @endforeach
                     </div>
                 </div>
             </div>
         </div>
+
+        <div class="col-12 col-xl-5">
+            <div class="card h-100">
+                <div class="card-header"><h4 class="card-title">Komposisi 4M</h4></div>
+                <div class="card-body d-flex flex-column gap-3">
+                    @foreach ($types as $key => $label)
+                        @php $count = $distribution[$key] ?? 0; $percent = $totalRecords ? round($count / $totalRecords * 100) : 0; @endphp
+                        <div><div class="d-flex justify-content-between mb-1"><span>{{ $label }}</span><b>{{ $percent }}%</b></div><div class="bar"><span style="width:{{ $percent }}%;{{ $key === 'method' ? 'background:var(--c-warn)' : ($key === 'machine' ? 'background:var(--c-ng)' : ($key === 'material' ? 'background:var(--c-live)' : '')) }}"></span></div></div>
+                    @endforeach
+                    @if (!$totalRecords)
+                        <div class="empty py-3"><i class="ti ti-chart-donut-off"></i><p>Belum ada kejadian bulan ini.</p></div>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mt-3">
+        <div class="card-header"><div><h4 class="card-title">Rincian terbaru</h4><p class="card-subtitle">Maksimal 20 kejadian terakhir bulan ini</p></div></div>
+        <div class="table-responsive">
+            <table class="table">
+                <thead><tr><th>Tanggal</th><th>Line</th><th>Shift</th><th>4M</th><th>Abnormality</th><th>Status</th></tr></thead>
+                <tbody>
+                    @forelse ($records as $item)
+                        <tr>
+                            <td class="text-nowrap">{{ \Carbon\Carbon::parse($item->date)->translatedFormat('j M Y, H:i') }}</td>
+                            <td><span class="badge bg-light-primary">{{ optional($item->line)->name ?? '—' }}</span></td>
+                            <td>{{ optional($item->shift)->name ?? '—' }}</td>
+                            <td><span class="badge bg-light-info">{{ $types[strtolower((string) $item->{'4M'})] ?? strtoupper((string) $item->{'4M'}) }}</span></td>
+                            <td>{{ $item->abnormality ?: '—' }}</td>
+                            <td><span class="badge {{ (string) $item->is_done === '1' ? 'bg-light-success' : 'bg-light-warning' }}">{{ (string) $item->is_done === '1' ? 'Selesai' : 'Proses' }}</span></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6"><div class="empty"><i class="ti ti-report-off"></i><p>Belum ada data laporan bulan ini.</p></div></td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 @endsection
-<script src={{ asset('js/jquery-3.6.3.min.js') }} integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>

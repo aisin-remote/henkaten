@@ -34,10 +34,17 @@ class LoginController extends Controller
             // Reset the login attempts since authentication succeeded
             $this->clearLoginAttempts($request);
 
-            if(json_decode(auth()->user()->origin_id)){
-                if(count(json_decode(auth()->user()->origin_id)) >= 2){
-                    return redirect()->intended("/portal");
-                }
+            /*
+             * Keputusan ini HARUS memakai nilai mentah, bukan accessor:
+             * accessor sengaja menyelesaikan multi-origin memakai cookie, dan
+             * cookie sisa sesi sebelumnya akan membuat pengguna multi-origin
+             * langsung masuk dashboard tanpa sempat memilih plant.
+             */
+            $daftarOrigin = json_decode(auth()->user()->getRawOriginal('origin_id'), true);
+
+            if (is_array($daftarOrigin) && count($daftarOrigin) >= 2) {
+                // sesi baru: pilihan plant lama dibuang supaya Portal yang menentukan
+                return redirect()->intended('/portal')->withCookie(cookie()->forget('origin'));
             }
 
             // Otentikasi berhasil
@@ -58,6 +65,10 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login.index');
+        // Pilihan plant ikut dibuang dari sisi server. JS di layout juga
+        // menghapusnya, tapi itu tidak jalan kalau sesi berakhir tanpa klik
+        // tombol keluar (timeout, logout paksa) — dan cookie yang tertinggal
+        // membuat pengguna berikutnya mewarisi plant orang sebelumnya.
+        return redirect()->route('login.index')->withCookie(cookie()->forget('origin'));
     }
 }

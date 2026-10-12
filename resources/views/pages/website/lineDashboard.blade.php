@@ -1,262 +1,287 @@
 @extends('layouts.root.main')
-<style>
-    /* Style for the toggle switch */
-    .form-switch input[type="checkbox"] {
-        position: relative;
-        width: 50px;
-        height: 25px;
-        -webkit-appearance: none;
-        appearance: none;
-        background-color: #ddd;
-        outline: none;
-        cursor: pointer;
-        border-radius: 50px;
-        transition: background-color 0.3s ease;
-    }
-
-    /* Toggle circle (inside the switch) */
-    .form-switch input[type="checkbox"]::before {
-        content: "";
-        position: absolute;
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        top: 2.5px;
-        left: 2.5px;
-        background-color: #fff;
-        transition: left 0.3s ease;
-    }
-
-    /* Toggle switch active state (pastel green) */
-    .form-switch input[type="checkbox"]:checked {
-        background-color: #b0e57c;
-        /* Pastel green */
-    }
-
-    /* Move the circle when checked */
-    .form-switch input[type="checkbox"]:checked::before {
-        left: 27.5px;
-    }
-</style>
-
 
 @section('main')
-    <div class="row">
-        @foreach ($lines as $line)
-            <div class="col-md-12 col-lg-4 dc-card" id="{{ $line->id }}">
-                <div class="card overflow-hidden shadow card-hover" style="width:100%">
-                    <div class="card-body bg-info text-white text-center p-10">
-                        <div class="d-inline-block">
-                            <h3 class="text-light fw-bolder">{{ $line->name }}</h3>
-                        </div>
-                    </div>
-                    @php
-                        $statusMappings = [
-                            'running' => [
-                                'priority' => 1,
-                                'overall' => 'RUNNING',
-                                'shape' => 'circle',
-                                'color' => 'success',
-                            ],
-                            'henkaten' => [
-                                'priority' => 2,
-                                'overall' => 'HENKATEN',
-                                'shape' => 'triangle',
-                                'color' => 'warning',
-                            ],
-                            'stop' => ['priority' => 3, 'overall' => 'STOP', 'shape' => 'x', 'color' => 'danger'],
-                            'off' => ['priority' => 4, 'overall' => 'OFF', 'shape' => 'zzz', 'color' => 'dark'],
-                        ];
+    @php
+        $priority = ['off' => 0, 'running' => 1, 'henkaten' => 2, 'stop' => 3];
+        $statusMeta = [
+            'running' => ['label' => 'RUNNING', 'class' => 'is-running'],
+            'henkaten' => ['label' => 'HENKATEN', 'class' => 'is-henkaten'],
+            'stop' => ['label' => 'STOP', 'class' => 'is-stop'],
+            'off' => ['label' => 'OFF', 'class' => 'is-off'],
+        ];
 
-                        // summaery all line
-                        $worstPriority = 0;
-                        $overall_status = $shape_status = $color_status = '';
+        $resolveStatus = function ($line) use ($priority) {
+            return collect(['man', 'method', 'machine', 'material'])
+                ->map(fn ($type) => strtolower((string) $line->{'status_' . $type}))
+                ->filter(fn ($status) => array_key_exists($status, $priority))
+                ->sortByDesc(fn ($status) => $priority[$status])
+                ->first() ?? 'off';
+        };
 
-                        // summary of all line
-                        foreach (['man', 'machine', 'method', 'material'] as $property) {
-                            $status = $line->{"status_$property"};
+        $statuses = $lines->mapWithKeys(fn ($line) => [$line->id => $resolveStatus($line)]);
+        $statusType = fn ($line, $status) => collect(['man', 'method', 'machine', 'material'])
+            ->first(fn ($type) => strtolower((string) $line->{'status_' . $type}) === $status);
+        $counts = $statuses->countBy();
+        $sortedLines = $lines->sort(function ($left, $right) use ($statuses, $priority) {
+            $byStatus = $priority[$statuses[$right->id]] <=> $priority[$statuses[$left->id]];
+            return $byStatus ?: strnatcasecmp($left->name, $right->name);
+        })->values();
+        $priorityLine = $sortedLines->first(fn ($line) => $priority[$statuses[$line->id]] >= 2);
+        $priorityStatus = $priorityLine ? $statuses[$priorityLine->id] : 'running';
+        $priorityProblem = $priorityLine ? $activeProblems->get($priorityLine->id) : null;
+        $priorityType = $priorityLine ? $statusType($priorityLine, $priorityStatus) : null;
+        $currentShiftName = $currentShift?->name ?? 'Tidak ada shift';
+    @endphp
 
-                            if (isset($statusMappings[$status])) {
-                                $priority = $statusMappings[$status]['priority'];
-                                if ($priority > $worstPriority) {
-                                    $worstPriority = $priority;
-                                    $overall_status = $statusMappings[$status]['overall'];
-                                    $shape_status = $statusMappings[$status]['shape'];
-                                    $color_status = $statusMappings[$status]['color'];
-                                }
-                            }
-                        }
-
-                        $overallStatuses[] = $overall_status;
-
-                        // Check if the function exists before declaring it
-                        if (!function_exists('mapStatus')) {
-                            function mapStatus($status)
-                            {
-                                switch ($status) {
-                                    case 'running':
-                                        return 'NO HENKATEN';
-                                    case 'henkaten':
-                                        return 'HENKATEN';
-                                    case 'stop':
-                                        return 'STOP';
-                                    default:
-                                        return 'OFF';
-                                }
-                            }
-                        }
-
-                        if (!function_exists('mapStatusToShape')) {
-                            function mapStatusToShape($status)
-                            {
-                                switch ($status) {
-                                    case 'running':
-                                        return 'circle';
-                                    case 'henkaten':
-                                        return 'triangle';
-                                    case 'stop':
-                                        return 'x';
-                                    case 'off':
-                                        return 'zzz';
-                                    default:
-                                        return '';
-                                }
-                            }
-                        }
-
-                        if (!function_exists('mapStatusToColor')) {
-                            function mapStatusToColor($status)
-                            {
-                                switch ($status) {
-                                    case 'running':
-                                        return 'success';
-                                    case 'henkaten':
-                                        return 'warning';
-                                    case 'stop':
-                                        return 'danger';
-                                    default:
-                                        return 'dark';
-                                }
-                            }
-                        }
-
-                        // Assign status for each status property
-                        $status_man = mapStatus($line->status_man);
-                        $status_method = mapStatus($line->status_method);
-                        $status_material = mapStatus($line->status_material);
-                        $status_machine = mapStatus($line->status_machine);
-
-                        // Assign shapes for each status property
-                        $shape_man = mapStatusToShape($line->status_man);
-                        $shape_method = mapStatusToShape($line->status_method);
-                        $shape_material = mapStatusToShape($line->status_material);
-                        $shape_machine = mapStatusToShape($line->status_machine);
-
-                        // Assign color for each status property
-                        $color_man = mapStatusToColor($line->status_man);
-                        $color_method = mapStatusToColor($line->status_method);
-                        $color_material = mapStatusToColor($line->status_material);
-                        $color_machine = mapStatusToColor($line->status_machine);
-
-                        if ($lineGroups == 'ELECTRIC' && $overall_status == 'RUNNING') {
-                            $overall_status = 'NO HENKATEN';
-                        }
-                    @endphp
-                    <div class="card-body bg-{{ $color_status }} text-white text-center p-1 pt-2">
-                        <div class="d-inline-block">
-                            <h4 class="text-light fw-bold">{{ $overall_status }}</h4>
-                        </div>
-                    </div>
-                    <div class="card-footer bg-white">
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="row text-center">
-                                    <div class="col border-end">
-                                        <div class="mb-2">MEN</div>
-                                        <i class="ti ti-{{ $shape_man }} fs-7 mb-2"></i>
-                                    </div>
-                                    <div class="col border-end">
-                                        <div class="mb-2">MACHINE</div>
-                                        <i class="ti ti-{{ $shape_machine }} fs-7 mb-2"></i>
-                                    </div>
-                                    <div class="col border-end">
-                                        <div class="mb-2">METHOD</div>
-                                        <i class="ti ti-{{ $shape_method }} fs-7 mb-2"></i>
-                                    </div>
-                                    <div class="col">
-                                        <div class="mb-2">MATERIAL</div>
-                                        <i class="ti ti-{{ $shape_material }} fs-7 mb-2"></i>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    @if ($overall_status == 'RUNNING' || $overall_status == 'OFF' || $overall_status == 'NO HENKATEN')
-                        <div class="position-absolute top-0 end-0 m-2">
-                            <div class="d-flex align-items-center">
-                                @if ($overall_status === 'RUNNING' || $overall_status === 'NO HENKATEN')
-                                    <span class="text-white" style="margin-right: -25px">OFF</span>
-                                @endif
-                                <label class="form-switch me-2 mb-0">
-                                    <input type="checkbox" id="toggleSwitch{{ $line->id }}"
-                                        {{ $overall_status === 'RUNNING' || $overall_status === 'NO HENKATEN' ? 'checked' : '' }}>
-                                </label>
-                                @if ($overall_status === 'OFF')
-                                    <span class="text-white">ON</span>
-                                @endif
-                            </div>
-                        </div>
-                    @endif
-
-                </div>
+    <section class="line-tv" id="lineTv" data-rotate-seconds="15" data-refresh-seconds="60">
+        <header class="line-tv-head">
+            <div class="line-tv-title">
+                <span class="line-tv-kicker">LIVE FLOOR STATUS</span>
+                <h1>{{ strtoupper($lineGroups ?? 'LINE MONITOR') }}</h1>
+                <p>Status seluruh line diperbarui otomatis</p>
             </div>
-        @endforeach
-    </div>
+
+            <div class="line-tv-context" aria-label="Konteks monitor">
+                <span><i class="ti ti-building-factory-2"></i>{{ strtoupper($lineGroups ?? '—') }}</span>
+                <strong><i class="ti ti-clock-hour-4"></i>{{ $currentShiftName }}</strong>
+                <span><i class="ti ti-refresh"></i>Rotasi 15 detik</span>
+            </div>
+
+            <div class="line-tv-actions">
+                <div class="line-tv-clock">
+                    <strong class="tabular-nums" data-line-clock>{{ now()->format('H:i:s') }}</strong>
+                    <span>{{ now()->translatedFormat('l, j F Y') }}</span>
+                </div>
+                <button type="button" class="btn btn-light" data-fs>
+                    <i class="ti ti-maximize"></i> Layar penuh
+                </button>
+                <button type="button" class="btn btn-light line-tv-refresh" onclick="location.reload()">
+                    <i class="ti ti-refresh"></i><span>Segarkan</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="line-tv-overview">
+            <div>
+                <span class="line-tv-kicker">SEMUA LINE</span>
+                <strong>{{ $lines->count() }} line dipantau</strong>
+            </div>
+            <div class="line-tv-counts" aria-label="Ringkasan status line">
+                @foreach (['running', 'henkaten', 'stop', 'off'] as $status)
+                    <span class="{{ $statusMeta[$status]['class'] }}">
+                        @include('pages.website.partials.status-4m', ['status' => $status, 'size' => 10])
+                        <b>{{ $counts[$status] ?? 0 }}</b> {{ $statusMeta[$status]['label'] }}
+                    </span>
+                @endforeach
+            </div>
+        </div>
+
+        @if ($priorityLine)
+            <a class="line-tv-alert {{ $statusMeta[$priorityStatus]['class'] }}"
+                href="{{ route('dashboard.line', array_filter(['lineId' => $priorityLine->id, 'originId' => $origin?->id])) }}">
+                <span class="line-tv-alert-icon">
+                    @include('pages.website.partials.status-4m', ['status' => $priorityStatus, 'size' => 20])
+                </span>
+                <span class="line-tv-alert-copy">
+                    <small>PRIORITAS UTAMA</small>
+                    <strong>{{ $priorityLine->name }} · {{ $statusMeta[$priorityStatus]['label'] }}</strong>
+                </span>
+                <span class="line-tv-alert-note">
+                    @if ($priorityProblem)
+                        {{ strtoupper($priorityProblem->{'4M'} ?? '4M') }} · {{ $priorityProblem->abnormality ?: $priorityProblem->category }}
+                    @else
+                        {{ strtoupper($priorityType ?? '4M') }} · Status abnormal membutuhkan pengecekan
+                    @endif
+                </span>
+                @if ($priorityProblem?->date)
+                    <b class="line-tv-alert-time tabular-nums"
+                        data-elapsed-start="{{ \Carbon\Carbon::parse($priorityProblem->date)->toIso8601String() }}">00:00:00</b>
+                @endif
+                <i class="ti ti-chevron-right line-tv-alert-arrow"></i>
+            </a>
+        @elseif ($lines->isNotEmpty())
+            <div class="line-tv-alert is-running" role="status">
+                <span class="line-tv-alert-icon">
+                    @include('pages.website.partials.status-4m', ['status' => 'running', 'size' => 20])
+                </span>
+                <span class="line-tv-alert-copy">
+                    <small>STATUS AREA</small>
+                    <strong>Seluruh line berjalan normal</strong>
+                </span>
+                <span class="line-tv-alert-note">Tidak ada STOP atau HENKATEN aktif</span>
+            </div>
+        @endif
+
+        @if ($lines->isEmpty())
+            <div class="line-tv-empty">
+                <span class="ibadge"><i class="ti ti-topology-star-3"></i></span>
+                <strong>Belum ada line untuk origin ini</strong>
+                <p>Tambahkan line dan posisi dari menu Master Line.</p>
+                <a class="btn btn-primary" href="{{ url('/lines/' . ($origin?->id ?? '')) }}">
+                    <i class="ti ti-plus"></i> Atur master line
+                </a>
+            </div>
+        @else
+            <div class="line-tv-grid" data-line-grid>
+                @foreach ($sortedLines as $line)
+                    @php
+                        $status = $statuses[$line->id];
+                        $problem = $activeProblems->get($line->id);
+                        $lineStatusType = $statusType($line, $status);
+                        $activeAssignments = $line->employeeActive;
+                        $assignments = $activeAssignments
+                            ->unique(fn ($assignment) => $assignment->pos_id ?: $assignment->employee_id)
+                            ->values();
+                        $employees = $assignments->pluck('employee.name')->filter()->unique()->values();
+                        $lineShifts = $activeAssignments->pluck('shift')->filter()->unique('id');
+                        $filledPositions = $assignments->count();
+                        $requiredPositions = (int) ($line->total_emp ?: $line->position_count);
+                        $issueText = match ($status) {
+                            'running' => 'Operasi normal',
+                            'off' => 'Belum aktif pada shift ini',
+                            'stop' => $problem?->abnormality ?: 'Line berhenti dan membutuhkan penanganan',
+                            default => $problem?->abnormality ?: 'Status ' . strtoupper($lineStatusType ?? '4M') . ' sedang ditangani',
+                        };
+                    @endphp
+                    <a class="line-tv-card {{ $statusMeta[$status]['class'] }}"
+                        href="{{ route('dashboard.line', array_filter(['lineId' => $line->id, 'originId' => $origin?->id])) }}">
+                        <span class="line-tv-card-bar"></span>
+                        <span class="line-tv-card-head">
+                            <small>{{ strtoupper($lineGroups ?? 'LINE') }}</small>
+                            <b>
+                                @include('pages.website.partials.status-4m', ['status' => $status, 'size' => 10])
+                                {{ $statusMeta[$status]['label'] }}
+                            </b>
+                        </span>
+                        <span class="line-tv-card-title">
+                            <strong>{{ $line->name }}</strong>
+                            @if ($problem?->date && in_array($status, ['stop', 'henkaten']))
+                                <b class="tabular-nums"
+                                    data-elapsed-start="{{ \Carbon\Carbon::parse($problem->date)->toIso8601String() }}">00:00:00</b>
+                            @else
+                                <span class="line-tv-card-state">
+                                    <i class="ti {{ $status === 'running' ? 'ti-check' : 'ti-player-pause' }}"></i>
+                                </span>
+                            @endif
+                        </span>
+                        <span class="line-tv-card-issue">
+                            @if ($problem && in_array($status, ['stop', 'henkaten']))
+                                <small>{{ strtoupper($problem->{'4M'} ?? '4M') }}</small>
+                            @endif
+                            {{ \Illuminate\Support\Str::limit($issueText, 76) }}
+                        </span>
+                        <span class="line-tv-card-foot">
+                            <span><i class="ti ti-users"></i>{{ $filledPositions }}/{{ $requiredPositions }} pos</span>
+                            @if ($lineShifts->isNotEmpty())
+                                <span class="d-flex gap-1">
+                                    @foreach ($lineShifts as $lineShift)
+                                        <span class="badge bg-light-info">{{ $lineShift->displayLabel() }}</span>
+                                    @endforeach
+                                </span>
+                            @endif
+                            <span class="line-tv-operators">
+                                {{ $employees->isNotEmpty() ? $employees->take(2)->join(' · ') : 'Belum ada operator' }}
+                            </span>
+                        </span>
+                    </a>
+                @endforeach
+            </div>
+
+            <div class="line-tv-pagination" data-line-pagination hidden>
+                <button type="button" data-line-page="-1" aria-label="Halaman line sebelumnya">
+                    <i class="ti ti-chevron-left"></i>
+                </button>
+                <div data-line-dots aria-hidden="true"></div>
+                <span data-line-page-label>Halaman 1</span>
+                <button type="button" data-line-page="1" aria-label="Halaman line berikutnya">
+                    <i class="ti ti-chevron-right"></i>
+                </button>
+            </div>
+        @endif
+
+        <footer class="line-tv-foot">
+            <span><i class="ti ti-device-tv"></i> TV Mode · pembaruan otomatis setiap 60 detik</span>
+            <span>Update terakhir <b class="tabular-nums">{{ now()->format('H:i:s') }}</b></span>
+        </footer>
+    </section>
 @endsection
-<script src={{ asset('js/jquery-3.6.3.min.js') }} integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
-<script>
-    $(document).ready(function() {
-        var storedOriginId = localStorage.getItem('origin_id');
 
-        $('.dc-card').on('click', function() {
-            let idCard = $(this).attr('id');
-            if (storedOriginId) {
-                window.location.replace(`{{ url('/line/${idCard}/${storedOriginId}') }}`);
-            } else {
-                window.location.replace(`{{ url('/line/${idCard}') }}`);
+@push('scripts')
+    <script>
+        (function() {
+            var root = document.getElementById('lineTv');
+            if (!root) return;
+
+            var grid = root.querySelector('[data-line-grid]');
+            var pagination = root.querySelector('[data-line-pagination]');
+            var cards = grid ? Array.from(grid.children) : [];
+            var page = 0;
+            var totalPages = 1;
+            var paused = false;
+
+            function pageSize() {
+                if (!grid) return 6;
+                if (window.innerWidth <= 575) return 3;
+                if (window.innerWidth <= 1199) return 4;
+                return 6;
             }
-        });
 
-        $('.form-switch input').on('click', function(event) {
-            event.stopPropagation(); // Prevent the card click event
+            function renderPage() {
+                if (!cards.length) return;
+                var size = pageSize();
+                totalPages = Math.max(1, Math.ceil(cards.length / size));
+                page = Math.min(page, totalPages - 1);
 
-            let switchElement = $(this);
-            let cardId = switchElement.closest('.dc-card').attr('id'); // Get the card ID
-            let isChecked = switchElement.is(':checked'); // Check if the switch is on or off
+                cards.forEach(function(card, index) {
+                    card.hidden = index < page * size || index >= (page + 1) * size;
+                });
 
-            // Prepare data to send to the server
-            let switchStatus = isChecked ? 'running' : 'off'; // 'on' for ON, 'off' for OFF
+                pagination.hidden = totalPages === 1;
+                pagination.querySelector('[data-line-page-label]').textContent = 'Halaman ' + (page + 1) + '/' + totalPages;
+                pagination.querySelector('[data-line-dots]').innerHTML = Array.from({ length: totalPages }, function(_, index) {
+                    return '<i class="' + (index === page ? 'is-active' : '') + '"></i>';
+                }).join('');
+            }
 
-            // Send an AJAX request to update the status
-            $.ajax({
-                url: "{{ url('dashboard/updateStatus') }}" + "/" + cardId,
-                type: "GET",
-                data: {
-                    onOffSwitch: switchStatus,
-                },
-                success: function(response) {
-                    // Handle success response (optional)
-                    window.location.reload();
+            function movePage(direction) {
+                page = (page + direction + totalPages) % totalPages;
+                renderPage();
+            }
 
-                    console.log('Status updated successfully:', response);
-                },
-                error: function(xhr, status, error) {
-                    // Handle error response (optional)
-                    console.log('Error updating status:', error);
-                }
-            });
-        });
-    });
-</script>
+            function updateTime() {
+                var now = new Date();
+                var clock = root.querySelector('[data-line-clock]');
+                if (clock) clock.textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+
+                root.querySelectorAll('[data-elapsed-start]').forEach(function(node) {
+                    var elapsed = Math.max(0, Math.floor((now.getTime() - new Date(node.dataset.elapsedStart).getTime()) / 1000));
+                    var hours = String(Math.floor(elapsed / 3600)).padStart(2, '0');
+                    var minutes = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
+                    var seconds = String(elapsed % 60).padStart(2, '0');
+                    node.textContent = hours + ':' + minutes + ':' + seconds;
+                });
+            }
+
+            if (pagination) {
+                pagination.addEventListener('click', function(event) {
+                    var button = event.target.closest('[data-line-page]');
+                    if (button) movePage(Number(button.dataset.linePage));
+                });
+            }
+
+            root.addEventListener('focusin', function() { paused = true; });
+            root.addEventListener('focusout', function() { paused = false; });
+            window.addEventListener('resize', renderPage);
+
+            renderPage();
+            updateTime();
+            setInterval(updateTime, 1000);
+            setInterval(function() {
+                if (!paused && totalPages > 1) movePage(1);
+            }, Number(root.dataset.rotateSeconds) * 1000);
+            setInterval(function() {
+                if (!document.hidden) location.reload();
+            }, Number(root.dataset.refreshSeconds) * 1000);
+        })();
+    </script>
+@endpush

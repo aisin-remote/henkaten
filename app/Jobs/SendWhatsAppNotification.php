@@ -3,29 +3,31 @@
 namespace App\Jobs;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use RuntimeException;
+use Throwable;
 
 class SendWhatsAppNotification implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    protected $message;
-    protected $token;
-    protected $phone;
+    public $tries = 3;
 
-    /**
-     * Create a new job instance.
-     *
-     * @return void
-     */
-    public function __construct($message, $token, $phone)
+    public function __construct(
+        private string $message,
+        private string $phone
+    ) {
+        $this->afterCommit = true;
+    }
+
+    public function backoff(): array
     {
-        $this->message = $message;
-        $this->token = $token;
-        $this->phone = $phone;
+        return [60, 300];
     }
 
     /**
@@ -33,22 +35,42 @@ class SendWhatsAppNotification implements ShouldQueue
      *
      * @return void
      */
-    public function handle()
+    public function handle(): void
     {
-        $curl = curl_init();
-        curl_setopt_array($curl, [
-            CURLOPT_URL => 'https://app.fastwa.com/api/v1/4D9AF7CE224B91C9CE14FFDDB55D248D/send_text',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS => 'api_key=' . $this->token . '&phone=' . $this->phone . '&message=' . $this->message,
-        ]);
+        $url = (string) config('services.whatsapp.url');
+        $apiKey = (string) config('services.whatsapp.api_key');
 
-        curl_exec($curl);
-        curl_close($curl);
+        if ($url === '' || $apiKey === '' || $this->phone === '') {
+            throw new RuntimeException('Konfigurasi WhatsApp belum lengkap.');
+        }
+
+        $response = Http::asForm()
+            ->connectTimeout(5)
+            ->timeout(20)
+            ->post($url, [
+                'api_key' => $apiKey,
+                'phone' => $this->phone,
+                'message' => $this->message,
+            ])
+            ->throw();
+
+        $payload = $response->json();
+        $status = is_array($payload) ? data_get($payload, 'status') : null;
+
+        if (is_array($payload) && (
+            data_get($payload, 'success') === false
+            || $status === false
+            || in_array(strtolower((string) $status), ['error', 'failed', 'failure'], true)
+        )) {
+            throw new RuntimeException('Gateway WhatsApp menolak pesan.');
+        }
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        Log::error('Pengiriman WhatsApp gagal setelah seluruh percobaan.', [
+            'phone_suffix' => substr($this->phone, -6),
+            'error' => $exception->getMessage(),
+        ]);
     }
 }

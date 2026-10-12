@@ -1,384 +1,399 @@
 @extends('layouts.root.main')
 
 @section('main')
-    <div class="col-12 col-lg-12">
-        @if (session()->has('success'))
-            <div class="alert alert-success alert-dismissible bg-success text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
-                <strong>Success - </strong> {{ session('success') }}
-            </div>
-        @endif
+    @if (session()->has('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+            {{ session('success') }}
+        </div>
+    @endif
 
-        @if (session()->has('error'))
-            <div class="alert alert-danger alert-dismissible bg-danger text-white border-0 fade show" role="alert">
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
-                <strong>Error - </strong> {{ session('error') }}
-            </div>
-        @endif
-        <div class="card shadow" id="addSkillCard" style="display: none">
-            <div class="border-bottom title-part-padding">
-                <h3 class="card-title mb-0">Add New Henkaten Table Management</h3>
-            </div>
-            <div class="card-body">
-                <form action="{{ route('henkatenManagement.store') }}" method="POST" class="mt-4">
-                    @csrf
-                    @method('POST')
-                    <input type="hidden" name="origin_id" value="{{ $origin }}">
-                    <div class="email-repeater mb-3">
-                        <div data-repeater-list="repeater-group">
-                            <div data-repeater-item="" class="row mb-3">
-                                <div class="col-lg-4 col-sm-12">
-                                    <label class="mb-1">Table Management No.</label>
-                                    <input type="text" class="form-control" placeholder="Table No" name="table_no"
-                                        required>
-                                </div>
-                                <div class="col-lg-4 col-sm-12">
-                                    <label class="mb-1">4M</label>
-                                    <select class="select form-select" style="width: 100%; height: 36px" tabindex="-1"
-                                        aria-hidden="true" id="4M" name="4M" required>
-                                        <option value="0">Select 4M</option>
-                                        <option value="method">METHOD</option>
-                                        <option value="man">MAN</option>
-                                        <option value="machine">MACHINE</option>
-                                        <option value="material">MATERIAL</option>
-                                    </select>
-                                </div>
-                                <div class="col-lg-3 col-sm-12">
-                                    <label class="mb-1">Henkaten Item Name</label>
-                                    <input type="text" class="form-control" placeholder="Henkaten Item"
-                                        name="henkaten_item" required>
-                                </div>
-                                <div class="col-lg-1 col-sm-12">
-                                    <div class="mb-2" style="color: white">ccc</div>
-                                    <button data-repeater-delete="" class="btn btn-danger waves-effect waves-light"
-                                        type="button">
-                                        <i class="ti ti-circle-x fs-5"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                        <button type="button" data-repeater-create="" class="btn btn-info waves-effect waves-light mb-3">
-                            <div class="d-flex align-items-center">
-                                Add Content
-                                <i class="ti ti-circle-plus ms-1 fs-5"></i>
-                            </div>
-                        </button>
-                    </div>
-                    <div class="mb-3">
-                        <button
-                            class="btn rounded-pill px-4 btn-success text-light font-weight-medium waves-effect waves-light"
-                            type="submit">
-                            <i class="ti ti-send fs-5"></i>
-                            Submit
-                        </button>
-                    </div>
-                </form>
+    @if (session()->has('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+            {{ session('error') }}
+        </div>
+    @endif
+
+    @php
+        $total = $henkatenManagements->count();
+        $perTabel = $henkatenManagements->groupBy('table_no');
+        $per4M = $henkatenManagements->groupBy('4M');
+    @endphp
+
+    <div class="toolbar">
+        <div class="me-auto">
+            <h1>Henkaten Management</h1>
+            <div class="sub">Daftar item henkaten per tabel</div>
+        </div>
+
+        <div class="search">
+            <i class="ti ti-search"></i>
+            <input type="search" class="form-control form-control-sm" id="cariItem" placeholder="Cari item..."
+                aria-label="Cari item henkaten">
+        </div>
+
+        <a class="btn btn-light" href="{{ asset('template/henkaten_management_template.xlsx') }}" download>
+            <i class="ti ti-download"></i> Template
+        </a>
+
+        <button type="button" class="btn btn-light" data-bs-toggle="modal" data-bs-target="#modalImport">
+            <i class="ti ti-file-import"></i> Import
+        </button>
+
+        <button type="button" class="btn btn-primary" data-drawer>
+            <i class="ti ti-plus"></i> Tambah item
+        </button>
+    </div>
+
+    <div class="kpis">
+        <div class="kpi">
+            <div class="k">Total item</div>
+            <div class="v">{{ $total }}</div>
+            <div class="d">terdaftar di origin ini</div>
+        </div>
+        <div class="kpi">
+            <div class="k">Tabel</div>
+            <div class="v">{{ $perTabel->count() }}</div>
+            <div class="d">nomor tabel dipakai</div>
+        </div>
+        <div class="kpi">
+            <div class="k">Kategori 4M</div>
+            <div class="v">{{ $per4M->count() }}<span
+                    style="font-size:16px;font-weight:700;color:var(--c-ink-muted)">/4</span></div>
+            <div class="d">
+                @php $kosong = collect(['man', 'method', 'machine', 'material'])->diff($per4M->keys()); @endphp
+                {{ $kosong->isEmpty() ? 'semua terisi' : $kosong->implode(', ') . ' belum ada' }}
             </div>
         </div>
+        <div class="kpi">
+            <div class="k">Terbanyak</div>
+            <div class="v" style="font-size:24px">
+                {{ $per4M->isEmpty() ? '—' : strtoupper($per4M->sortByDesc(fn($g) => count($g))->keys()->first()) }}
+            </div>
+            <div class="d">kategori paling sering</div>
+        </div>
     </div>
-    <div class="row">
-        <div class="card shadow p-3">
-            <div class="card-header" style="background-color: white !important">
-                <div class="row">
-                    <div class="col-8">
-                        <h4 class="fw-4">
-                            Registered Henkaten Item
-                        </h4>
-                    </div>
-                    <div class="col-4 d-flex justify-content-end">
-                        <a class="btn btn-light-info text-info px-4 py-2 me-3"
-                            href="{{ asset('template/henkaten_management_template.xlsx') }}" download>
-                            <span class="rounded-3 pe-2">
-                                <i class="ti ti-download"></i>
-                            </span>
-                            <span class="d-none d-sm-inline-block">Download Template</span>
-                        </a>
-                        <button class="btn btn-warning px-4 py-2 me-3" data-bs-toggle="modal"
-                            data-bs-target="#bs-example-modal-sm">
-                            <span class="rounded-3 pe-2" id="icon">
-                                <i class="ti ti-plane"></i>
-                            </span>
-                            <span class="d-none d-sm-inline-block">Import Henkaten Item</span>
-                        </button>
-                        <button class="btn btn-primary px-4 py-2 me-3" id="addSkill">
-                            <span class="rounded-3 pe-2" id="icon">
-                                <i class="ti ti-plus"></i>
-                            </span>
-                            <span class="d-none d-sm-inline-block">Add Henkaten Item</span>
-                        </button>
-                        <form action="{{ route('henkatenManagement.remove') }}" method="POST"
-                            onsubmit="return confirm('Are you sure you want to delete all data?')">
-                            @csrf
-                            @method('DELETE')
-                            <input type="hidden" name="origin_id" value="{{ $origin }}">
-                            <button class="btn btn-danger px-4 py-2">
-                                <span class="rounded-3 pe-2" id="icon">
-                                    <i class="ti ti-trash"></i>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table" id="tabelItem">
+                <thead>
+                    <tr>
+                        <th>Tabel</th>
+                        <th>4M</th>
+                        <th>Item henkaten</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($henkatenManagements as $master)
+                        @php
+                            $warna4M = [
+                                'man' => 'bg-light-info',
+                                'method' => 'bg-light-warning',
+                                'machine' => 'bg-light-danger',
+                                'material' => 'bg-light-success',
+                            ][$master->{'4M'}] ?? 'bg-light-secondary';
+                        @endphp
+                        <tr>
+                            <td>
+                                <span class="actualTable" data-table-id="{{ $master->table_no }}">
+                                    <b>{{ $master->table_no }}</b>
                                 </span>
-                                <span class="d-none d-sm-inline-block">Remove All</span>
+                                <input type="text" class="form-control form-control-sm editTable" style="display:none"
+                                    aria-label="Nomor tabel">
+                            </td>
+                            <td>
+                                <span class="actual4M" data-type-id="{{ $master->{'4M'} }}">
+                                    <span class="badge {{ $warna4M }}">{{ strtoupper($master->{'4M'}) }}</span>
+                                </span>
+                                <select class="form-select form-select-sm edit4M" style="display:none"
+                                    aria-label="Kategori 4M">
+                                    @foreach (['man', 'method', 'machine', 'material'] as $opsi)
+                                        <option value="{{ $opsi }}" @selected($master->{'4M'} === $opsi)>
+                                            {{ strtoupper($opsi) }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td>
+                                <span class="actualItem"
+                                    data-item-id="{{ $master->henkaten_item }}">{{ $master->henkaten_item }}</span>
+                                <input type="text" class="form-control form-control-sm editItem" style="display:none"
+                                    aria-label="Item henkaten">
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <span class="row-act">
+                                    <button class="btn btn-sm btn-light-secondary edit" aria-label="Ubah">
+                                        <i class="ti ti-pencil"></i>
+                                    </button>
+                                </span>
+                                <button class="btn btn-sm btn-success save" style="display:none" aria-label="Simpan">
+                                    <i class="ti ti-check"></i>
+                                </button>
+                                <button class="btn btn-sm btn-light cancel" style="display:none" aria-label="Batal">
+                                    <i class="ti ti-x"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="4">
+                                <div class="empty">
+                                    <i class="ti ti-clipboard-off"></i>
+                                    <p>Belum ada item henkaten untuk origin ini.</p>
+                                    <button type="button" class="btn btn-primary" data-drawer>
+                                        <i class="ti ti-plus"></i> Tambah item pertama
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if ($total)
+            <div class="card-header" style="border-bottom:0;border-top:1px solid var(--c-line)">
+                <small class="text-muted"><span id="jumlahTampil">{{ $total }}</span> item</small>
+                <form action="{{ route('henkatenManagement.remove') }}" method="POST"
+                    onsubmit="return confirm('Hapus SELURUH item henkaten untuk origin ini? Tindakan ini tidak bisa dibatalkan.')">
+                    @csrf
+                    @method('DELETE')
+                    <input type="hidden" name="origin_id" value="{{ $origin }}">
+                    <button class="btn btn-sm btn-light-danger">
+                        <i class="ti ti-trash"></i> Hapus semua
+                    </button>
+                </form>
+            </div>
+        @endif
+    </div>
+
+    {{-- panel tambah: menggantikan kartu form raksasa di atas tabel --}}
+    <div class="drawer" data-form>
+        <form action="{{ route('henkatenManagement.store') }}" method="POST" class="d-flex flex-column h-100">
+            @csrf
+            <input type="hidden" name="origin_id" value="{{ $origin }}">
+
+            <div class="drawer-head">
+                <div>
+                    <h5 class="mb-0">Tambah item henkaten</h5>
+                    <small class="text-muted">Bisa menambah beberapa baris sekaligus</small>
+                </div>
+                <button type="button" class="btn btn-light btn-sm" data-close aria-label="Tutup">
+                    <i class="ti ti-x"></i>
+                </button>
+            </div>
+
+            <div class="drawer-body">
+                <div class="email-repeater">
+                    <div data-repeater-list="repeater-group">
+                        <div data-repeater-item>
+                            <div class="mb-3">
+                                <label class="form-label">Nomor tabel</label>
+                                <input type="text" class="form-control" name="table_no" placeholder="Mis. 1" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Kategori 4M</label>
+                                <select class="form-select" name="4M" required>
+                                    <option value="">Pilih 4M</option>
+                                    <option value="man">MAN</option>
+                                    <option value="method">METHOD</option>
+                                    <option value="machine">MACHINE</option>
+                                    <option value="material">MATERIAL</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Item henkaten</label>
+                                <input type="text" class="form-control" name="henkaten_item"
+                                    placeholder="Mis. Operator baru" required>
+                            </div>
+                            <button type="button" data-repeater-delete class="btn btn-sm btn-light-danger mb-4">
+                                <i class="ti ti-trash"></i> Hapus baris
                             </button>
-                        </form>
+                        </div>
                     </div>
+                    <button type="button" data-repeater-create class="btn btn-light">
+                        <i class="ti ti-plus"></i> Tambah baris
+                    </button>
                 </div>
             </div>
-            <div class="card-body p-3">
-                <table class="table text-nowrap align-middle mb-0" id="masterSkill" style="width:100%">
-                    <thead>
-                        <tr>
-                            <th>Table No.</th>
-                            <th>4M</th>
-                            <th>Henkaten Item</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($henkatenManagements as $master)
-                            <tr>
-                                <td>
-                                    <span class="actualTable"
-                                        data-table-id="{{ $master->table_no }}">{{ $master->table_no }}</span>
-                                    <input type="text" class="form-control editTable" style="display: none">
-                                </td>
-                                <td>
-                                    <span class="actual4M"
-                                        data-type-id="{{ $master->{"4M"} }}">{{ $master->{"4M"} }}</span>
-                                    <input type="text" class="form-control edit4M" style="display: none">
-                                </td>
-                                <td>
-                                    <span class="actualItem"
-                                        data-item-id="{{ $master->henkaten_item }}">{{ $master->henkaten_item }}</span>
-                                    <input type="text" class="form-control editItem" style="display: none">
-                                </td>
-                                <td>
-                                    <button class="btn btn-warning edit">
-                                        <span class="rounded-3" id="icon">
-                                            <i class="ti ti-edit"></i>
-                                        </span>
-                                    </button>
-                                    <button class="btn btn-icon btn-success save mb-1" style="display: none">
-                                        <i class="fas fa-check"></i>
-                                    </button>
-                                    <button class="btn btn-icon btn-danger cancel mb-1" style="display: none">
-                                        <i class="fas fa-times"></i>
-                                    </button>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+
+            <div class="drawer-foot">
+                <button type="submit" class="btn btn-primary flex-fill">
+                    <i class="ti ti-check"></i> Simpan
+                </button>
+                <button type="button" class="btn btn-light" data-close>Batal</button>
             </div>
-        </div>
+        </form>
     </div>
 
-    {{-- modal import --}}
-    <div class="modal fade" id="bs-example-modal-sm" tabindex="-1" aria-labelledby="mySmallModalLabel"
-        style="display: none;" aria-hidden="true">
-        <div class="modal-dialog modal-md">
-            <div class="modal-content">
-                <form action="{{ route('henkaten.import') }}" method="POST" enctype="multipart/form-data"
-                    class="me-2 importForm">
-                    @method('POST')
-                    @csrf
-                    <div class="modal-header d-flex align-items-center">
-                        <h4 class="modal-title" id="myModalLabel">
-                            Import Henkaten Item
-                        </h4>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <div class="modal-body">
-                        <input type="hidden" name="origin" id="origin" value="{{ $origin }}">
-                        <input class="form-control" type="file" id="formFile" name="file" accept=".xlsx,.csv" required>
-                        <small class="text-muted d-block mt-2">
-                            Format kolom: <strong>Table No</strong>, <strong>Type</strong>,
-                            <strong>Henkaten Item</strong>. Gunakan tombol Download Template.
-                        </small>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="submit" class="btn btn-primary font-medium waves-effect">Import</button>
-                        <button type="button" class="btn btn-light-danger text-danger font-medium waves-effect"
-                            data-bs-dismiss="modal">
-                            Close
-                        </button>
-                    </div>
-                </form>
+    {{-- panel import --}}
+    <div class="drawer" data-import>
+        <form action="{{ route('henkaten.import') }}" method="POST" enctype="multipart/form-data"
+            class="d-flex flex-column h-100">
+            @csrf
+            <input type="hidden" name="origin" value="{{ $origin }}">
+
+            <div class="drawer-head">
+                <div>
+                    <h5 class="mb-0">Import item henkaten</h5>
+                    <small class="text-muted">Berkas .xlsx atau .csv</small>
+                </div>
+                <button type="button" class="btn btn-light btn-sm" data-close aria-label="Tutup">
+                    <i class="ti ti-x"></i>
+                </button>
             </div>
-            <!-- /.modal-content -->
-        </div>
-        <!-- /.modal-dialog -->
+
+            <div class="drawer-body">
+                <div class="mb-3">
+                    <label class="form-label">Berkas</label>
+                    <input class="form-control" type="file" name="file" accept=".xlsx,.csv" required>
+                </div>
+                <p class="text-muted" style="font-size:13.5px">
+                    Kolom yang dibaca: <b>Table No</b>, <b>Type</b>, <b>Henkaten Item</b>.
+                    Baris dengan tabel &amp; item yang sama akan diperbarui, bukan diduplikasi.
+                </p>
+                <a class="btn btn-light" href="{{ asset('template/henkaten_management_template.xlsx') }}" download>
+                    <i class="ti ti-download"></i> Unduh template
+                </a>
+            </div>
+
+            <div class="drawer-foot">
+                <button type="submit" class="btn btn-primary flex-fill">
+                    <i class="ti ti-file-import"></i> Import
+                </button>
+                <button type="button" class="btn btn-light" data-close>Batal</button>
+            </div>
+        </form>
     </div>
+
+    <div class="drawer-bd" id="bdHalaman"></div>
+
+    {{-- modal import lama dipertahankan id-nya supaya tautan luar tidak mati --}}
+    <div class="modal fade" id="modalImport" tabindex="-1" aria-hidden="true"></div>
 @endsection
-<script src={{ asset('js/jquery-3.6.3.min.js') }} integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
-<script src="{{ asset('js/iziToast.min.js') }}"></script>
-<script>
-    $(document).ready(function() {
-        // initialize datatable
-        $('#masterSkill').DataTable({
-            scrollX: true,
-        });
 
-        $('#addSkill').on('click', function() {
-            $("#addSkillCard").toggle();
+@push('scripts')
+    <script>
+        (function() {
+            const bd = document.getElementById('bdHalaman');
 
-            $("#icon").html($("#addSkillCard").is(":visible") ? '<i class="ti ti-minus"></i>' :
-                '<i class="ti ti-plus"></i>');
-        })
+            function tutupPanel() {
+                document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open'));
+                bd.classList.remove('open');
+            }
 
-    });
+            function bukaPanel(sel) {
+                const d = document.querySelector(sel);
+                if (!d) return;
+                d.classList.add('open');
+                bd.classList.add('open');
+            }
 
-    function notif(type, message) {
-        if (type === 'error') {
-            iziToast.error({
-                title: 'Error!',
-                message: message,
-                position: 'bottomRight'
+            document.addEventListener('click', e => {
+                if (e.target.closest('[data-drawer]')) bukaPanel('[data-form]');
+                // tombol Import memakai modal bawaan Bootstrap di markup lama;
+                // di sini diarahkan ke panel geser yang sama bentuknya
+                if (e.target.closest('[data-bs-target="#modalImport"]')) {
+                    e.preventDefault();
+                    bukaPanel('[data-import]');
+                }
+                if (e.target.closest('[data-close]')) tutupPanel();
             });
-        } else if (type === 'success') {
-            iziToast.success({
-                title: 'Success!',
-                message: message,
-                position: 'bottomRight'
+            bd.onclick = tutupPanel;
+            document.addEventListener('keydown', e => {
+                if (e.key === 'Escape') tutupPanel();
             });
-        }
-    }
 
-    $(document).ready(function() {
-        $('.delete-skill').on('click', function(e) {
-            e.preventDefault();
+            // Pencarian di sisi klien: datanya satu origin saja, jadi tidak perlu
+            // DataTables hanya untuk menyaring beberapa puluh baris.
+            const cari = document.getElementById('cariItem');
+            const badan = document.querySelector('#tabelItem tbody');
+            const jumlah = document.getElementById('jumlahTampil');
 
-            var name = $(this).data('min-id');
-
-            if (confirm('Are you sure you want to delete this skill?')) {
-                $.ajax({
-                    url: `{{ url('/skill/${name}') }}`,
-                    type: 'DELETE',
-                    headers: {
-                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                    },
-                    success: function(response) {
-                        console.log(response);
-                        // Handle success, e.g., redirect or update UI
-                        window.location.reload();
-                    },
-                    error: function(error) {
-                        console.error('Error deleting skill:', error);
-                        window.location.reload();
-                    }
+            if (cari && badan) {
+                cari.addEventListener('input', () => {
+                    const q = cari.value.trim().toLowerCase();
+                    let tampil = 0;
+                    badan.querySelectorAll('tr').forEach(tr => {
+                        if (!tr.querySelector('.actualItem')) return; // baris kosong
+                        const cocok = tr.innerText.toLowerCase().includes(q);
+                        tr.hidden = !cocok;
+                        if (cocok) tampil++;
+                    });
+                    if (jumlah) jumlah.textContent = tampil;
                 });
             }
-        });
+        })();
 
-        $(document).on('click', '#masterSkill .edit', function() {
-            var $row = $(this).closest('tr');
-
-            // hide span
-            $(this).closest('tr').find('.actualTable').hide();
-            $(this).closest('tr').find('.actual4M').hide();
-            $(this).closest('tr').find('.actualItem').hide();
-
-            var currentTableValue = $row.find('.actualTable').data('table-id');
-            var current4MValue = $row.find('.actual4M').data('type-id');
-            var currentItemValue = $row.find('.actualItem').data('item-id');
-
-            $row.find('.editTable').val(currentTableValue);
-            $row.find('.edit4M').val(current4MValue);
-            $row.find('.editItem').val(currentItemValue);
-
-            // show input
-            $(this).closest('tr').find('.editTable').show();
-            $(this).closest('tr').find('.edit4M').show();
-            $(this).closest('tr').find('.editItem').show();
-
-            // show save button
-            $(this).closest('tr').find('.save').css({
-                display: 'inline'
-            });
-
-            // show cancel button
-            $(this).closest('tr').find('.cancel').css({
-                display: 'inline'
-            });
-
-            // hide edit button
-            $(this).closest('tr').find('.edit').hide();
-        });
-
-        $(document).on('click', '#masterSkill .cancel', function() {
-            let $row = $(this).closest('tr');
-
-            // show span
-            $row.find('.actualTable').show();
-            $row.find('.actual4M').show();
-            $row.find('.actualItem').show();
-
-            // hide input
-            $row.find('.editTable').hide();
-            $row.find('.edit4M').hide();
-            $row.find('.editItem').hide();
-
-            // hide save button
-            $row.find('.save').hide();
-
-            // hide cancel button
-            $row.find('.cancel').hide();
-
-            // show edit button
-            $row.find('.edit').show();
-        });
-
-        $(document).on('click', '#masterSkill .save', function() {
-            let $row = $(this).closest('tr');
-
-            let table = $row.find('.actualTable').html();
-            let type = $row.find('.actual4M').html();
-            let item = $row.find('.actualItem').html();
-            let newTable = $row.find('.editTable').val();
-            let newType = $row.find('.edit4M').val();
-            let newItem = $row.find('.editItem').val();
-
-            let requestOptions = {
-                method: 'GET', // Adjust the method if needed
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr(
-                        'content') // Add CSRF token for security
-                }
-            };
-
-            fetch(
-                    `/henkatenManagement/edit/{{ $origin }}/${table}/${type}/${item}/${newTable}/${newType}/${newItem}`,
-                    requestOptions)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        notif('success', data.message);
-
-                        // update span content
-                        $row.find('.actualTable').html(data.table).show();
-                        $row.find('.actual4M').html(data.type).show();
-                        $row.find('.actualItem').html(data.item).show();
-
-                        // hide input
-                        $row.find('.editTable').hide();
-                        $row.find('.edit4M').hide();
-                        $row.find('.editItem').hide();
-
-                        // hide save button
-                        $row.find('.save').hide();
-
-                        // hide cancel button
-                        $row.find('.cancel').hide();
-
-                        // show edit button
-                        $row.find('.edit').show();
-
-                    } else if (data.status === 'error') {
-                        notif('error', data.message);
-                    }
-                })
-                .catch(error => {
-                    notif('error', error.message);
+        function notif(type, message) {
+            if (type === 'error') {
+                iziToast.error({
+                    title: 'Gagal',
+                    message: message,
+                    position: 'bottomRight'
                 });
+            } else {
+                iziToast.success({
+                    title: 'Berhasil',
+                    message: message,
+                    position: 'bottomRight'
+                });
+            }
+        }
+
+        $(function() {
+            $(document).on('click', '#tabelItem .edit', function() {
+                const $row = $(this).closest('tr');
+                $row.find('.actualTable, .actual4M, .actualItem').hide();
+                $row.find('.editTable').val($row.find('.actualTable').data('table-id')).show();
+                $row.find('.edit4M').val($row.find('.actual4M').data('type-id')).show();
+                $row.find('.editItem').val($row.find('.actualItem').data('item-id')).show();
+                $row.find('.save, .cancel').show();
+                $row.find('.row-act').hide();
+            });
+
+            $(document).on('click', '#tabelItem .cancel', function() {
+                const $row = $(this).closest('tr');
+                $row.find('.actualTable, .actual4M, .actualItem').show();
+                $row.find('.editTable, .edit4M, .editItem, .save, .cancel').hide();
+                $row.find('.row-act').show();
+            });
+
+            $(document).on('click', '#tabelItem .save', function() {
+                const $row = $(this).closest('tr');
+                const table = $row.find('.actualTable').data('table-id');
+                const type = $row.find('.actual4M').data('type-id');
+                const item = $row.find('.actualItem').data('item-id');
+                const newTable = $row.find('.editTable').val();
+                const newType = $row.find('.edit4M').val();
+                const newItem = $row.find('.editItem').val();
+
+                fetch(
+                        `/henkatenManagement/edit/{{ $origin }}/${table}/${type}/${item}/${newTable}/${newType}/${newItem}`, {
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                            }
+                        })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.status !== 'success') return notif('error', data.message);
+
+                        notif('success', data.message);
+                        $row.find('.actualTable').attr('data-table-id', data.table).html('<b>' + data.table +
+                            '</b>').show();
+                        $row.find('.actual4M').attr('data-type-id', data.type)
+                            .html('<span class="badge bg-light-secondary">' + String(data.type).toUpperCase() +
+                                '</span>').show();
+                        $row.find('.actualItem').attr('data-item-id', data.item).html(data.item).show();
+                        $row.find('.editTable, .edit4M, .editItem, .save, .cancel').hide();
+                        $row.find('.row-act').show();
+                    })
+                    .catch(e => notif('error', e.message));
+            });
         });
-    });
-</script>
+    </script>
+@endpush

@@ -1,72 +1,72 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
-    <!--  Title -->
-    <title>Digital Henkaten</title>
-    <!--  Required Meta Tag -->
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="handheldfriendly" content="true" />
-    <meta name="MobileOptimized" content="width" />
-    <meta name="description" content="Mordenize" />
-    <meta name="author" content="" />
-    <meta name="keywords" content="Mordenize" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <!--  Favicon -->
-    <link rel="shortcut icon" type="image/png" href={{ asset('images/favicon.ico') }} />
-    <link rel="stylesheet" href={{ asset('dist/libs/select2/dist/css/select2.min.css') }}>
-    <!-- Core Css -->
-    <link id="themeColors" rel="stylesheet" href={{ asset('dist/css/style.min.css') }} />
-
+    <title>{{ $title ?? 'Digital Henkaten' }}</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{-- SVG dulu (satu berkas untuk semua ukuran, ikut tema bilah tab);
+         .ico tetap ada untuk browser lama yang belum paham SVG. --}}
+    <link rel="icon" type="image/svg+xml" href="{{ asset('images/favicon.svg') }}">
+    <link rel="alternate icon" type="image/x-icon" href="{{ asset('images/favicon.ico') }}">
+    <script>
+        (function() {
+            var t = localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' :
+                'light');
+            document.documentElement.setAttribute('data-theme', t)
+        })();
+    </script>
+    <link rel="stylesheet" href="{{ asset('css/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/tabler-icons.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    {{-- select2 dipakai halaman daftar (pilih Department lebih dari satu).
+         Layout ini sebelumnya tidak memuatnya sama sekali, jadi select-nya
+         jatuh ke multi-select bawaan browser yang butuh Ctrl/Command. --}}
+    <link rel="stylesheet" href="{{ asset('dist/libs/select2/dist/css/select2.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
 </head>
 
 <body>
-    <!-- Preloader -->
-    <div class="preloader">
-        <img src={{ asset('images/favicon.ico') }} alt="loader" class="lds-ripple img-fluid" />
-    </div>
-    <!-- Preloader -->
-
-    <!--  Body Wrapper -->
-    <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-sidebartype="full"
-        data-sidebar-position="fixed" data-header-position="fixed">
-        <div class="position-relative overflow-hidden radial-gradient min-vh-100">
-            <div class="position-relative z-index-5">
-                <div class="row">
-                    <div class="col-xl-7 col-xxl-8">
-                        <a href="index.html" class="text-nowrap logo-img d-block px-4 py-9 w-100">
-                            <img src="{{ asset('assets/images/henkaten-logo.svg') }}" class="dark-logo" width="180"
-                                alt="" />
-                        </a>
-                        <div class="d-none d-xl-flex align-items-center justify-content-center"
-                            style="height: calc(100vh - 80px);">
-                            <img src={{ asset('images/login-security.svg') }} alt="" class="img-fluid"
-                                width="500">
-                        </div>
-                    </div>
-                    <div class="col-xl-5 col-xxl-4">
-                        @yield('main')
-                    </div>
-                </div>
+    <main class="auth-shell">
+        <section class="auth-brand">
+            <div class="app-brand p-0"><span class="app-brand-mark"><i
+                        class="ti ti-activity"></i></span><span>HENKATEN</span></div>
+            <div class="auth-brand-copy"><span class="badge bg-light-info mb-3">HENKATEN DIGITAL</span>
+                <h1>Monitoring Semua Perubahan di Line</h1>
+                <p>Pantau 4M, planning, attendance, skill, dan penanganan abnormality dalam satu alur kerja.</p>
             </div>
-
-        </div>
-    </div>
-
-    <!--  Import Js Files -->
-    <script src={{ asset('dist/libs/jquery/dist/jquery.min.js') }}></script>
-    <script src={{ asset('dist/libs/simplebar/dist/simplebar.min.js') }}></script>
-    <script src={{ asset('dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js') }}></script>
-    <!--  core files -->
-    <script src={{ asset('dist/js/app.min.js') }}></script>
-    <script src={{ asset('dist/js/app-style-switcher.js') }}></script>
-    <script src={{ asset('dist/js/sidebarmenu.js') }}></script>
-    <script src={{ asset('dist/libs/select2/dist/js/select2.full.min.js') }}></script>
-    <script src={{ asset('dist/js/forms/select2.init.js') }}></script>
-
-    <script src={{ asset('dist/js/custom.js') }}></script>
+            <div class="legend">
+                @foreach (['running' => 'RUNNING', 'henkaten' => 'HENKATEN', 'stop' => 'STOP', 'off' => 'OFF'] as $status => $label)
+                    <span><i
+                            class="sh {{ ['running' => 'sh-circle', 'henkaten' => 'sh-triangle', 'stop' => 'sh-x', 'off' => 'sh-zzz'][$status] }}"></i>{{ $label }}</span>
+                @endforeach
+            </div>
+        </section>
+        <section class="auth-form">
+            <div class="auth-card">@yield('main')</div>
+        </section>
+    </main>
+    <script src="{{ asset('js/jquery-3.6.3.min.js') }}"></script>
+    <script src="{{ asset('dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ asset('dist/libs/select2/dist/js/select2.full.min.js') }}"></script>
+    <script>
+        // Diinisialisasi di sini, bukan lewat select2.init.js milik template
+        // lama — berkas itu juga menyentuh elemen yang tidak ada di halaman ini.
+        $(function() {
+            // per elemen, supaya data-placeholder masing-masing terbaca.
+            // $(this) di dalam objek opsi menunjuk ke konteks luar, bukan elemennya.
+            $('.select2').each(function() {
+                $(this).select2({
+                    width: '100%',
+                    placeholder: $(this).data('placeholder') || 'Pilih...'
+                });
+            });
+        });
+    </script>
+    @stack('scripts')
 </body>
-
 
 </html>

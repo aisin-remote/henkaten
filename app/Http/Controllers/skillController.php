@@ -34,7 +34,8 @@ class skillController extends Controller
             ->get();
 
         return view('pages.website.registSkill', [
-            'masterSkill' => $masterSkills
+            'masterSkill' => $masterSkills,
+            'originId' => $empOrigin,
         ]);
     }
 
@@ -114,7 +115,7 @@ class skillController extends Controller
                     Skill::create([
                         'origin_id' => $empOrigin,
                         'name' => $skill['name'],
-                        'level' => $i + 1
+                        'level' => $i
                     ]);
                 }
             }
@@ -351,7 +352,7 @@ class skillController extends Controller
             // dd($employee);
             $employee->delete();
 
-            return redirect('/employee')->with('success', 'Skill deleted successfully!');
+            return redirect()->back()->with('success', 'Skill deleted successfully!');
         } else {
             // Handle unsupported methods
             return response()->json(['error' => 'Method not allowed'], 405);

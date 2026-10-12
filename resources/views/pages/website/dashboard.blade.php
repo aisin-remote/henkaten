@@ -2,1337 +2,267 @@
 
 @section('main')
     @php
-        $modalTitle = $pivot && $pivot->theme ? 'Change Theme' : 'Add Theme';
+        $priority = ['off' => 0, 'running' => 1, 'henkaten' => 2, 'stop' => 3];
+        $lineStatus = function ($line) use ($priority) {
+            return collect(['man', 'machine', 'method', 'material'])
+                ->map(fn($item) => strtolower($line->{'status_'.$item} ?? 'off'))
+                ->sortByDesc(fn($status) => $priority[$status] ?? -1)
+                ->first() ?? 'off';
+        };
+        $lineStatuses = $lines->mapWithKeys(fn($line) => [$line->id => $lineStatus($line)]);
+        $overall = $lineStatuses->sortByDesc(fn($status) => $priority[$status] ?? -1)->first() ?? 'off';
+        $worstLine = $lines->first(fn($line) => $lineStatuses->get($line->id) === $overall);
+        $statusLabels = ['running' => 'RUNNING', 'henkaten' => 'HENKATEN', 'stop' => 'STOP', 'off' => 'OFF'];
+        $overallLabel = $statusLabels[$overall];
+        $shape = ['running' => 'sh-circle', 'henkaten' => 'sh-triangle', 'stop' => 'sh-x', 'off' => 'sh-zzz'];
+        $statusClass = ['running' => 'is-run', 'henkaten' => 'is-hen', 'stop' => 'is-stop', 'off' => 'is-off'];
+        $m4Statuses = collect(['man', 'machine', 'method', 'material'])->mapWithKeys(function ($item) use ($lines, $priority) {
+            $status = $lines
+                ->map(fn($line) => strtolower($line->{'status_'.$item} ?? 'off'))
+                ->sortByDesc(fn($value) => $priority[$value] ?? -1)
+                ->first() ?? 'off';
+
+            return [$item => $status];
+        });
+        $totalPositions = $lines->sum(fn($line) => $line->position->count());
+        $yellItems = collect([$yell->item_no_1 ?? null, $yell->item_no_2 ?? null, $yell->item_no_3 ?? null])->filter();
     @endphp
 
-    <!-- theme modal -->
-    <div class="modal fade" id="modalTheme" tabindex="-1" aria-labelledby="themeModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content shadow-sm border-0 rounded-3">
-                <div class="modal-header bg-primary text-white border-0 rounded-top-1">
-                    <h5 class="modal-title mb-0 fw-bolder" style="color: white !important" id="themeModalLabel">Yel-yel Hari
-                        Ini
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
-                        aria-label="Close"></button>
-                </div>
-                <div class="modal-body px-4 py-4 bg-light rounded-bottom-1">
-                    <ul class="list-group list-group-flush">
-                        <li class="list-group-item fw-semibold fs-6 bg-white mb-2 shadow-sm">
-                            {{ $yell->item_no_1 }}
-                        </li>
-                        <li class="list-group-item fw-semibold fs-6 bg-white mb-2 shadow-sm">
-                            {{ $yell->item_no_2 }}
-                        </li>
-                        <li class="list-group-item fw-semibold fs-6 bg-white shadow-sm">
-                            {{ $yell->item_no_3 }}
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
+    <div class="toolbar">
+        <div class="me-auto"><h1>Dashboard</h1><div class="sub">{{ now()->translatedFormat('l, j F Y') }} · {{ $origin->name ?? $lineGroups }}</div></div>
+        <button class="btn btn-light" type="button" data-fs><i class="ti ti-maximize"></i> Layar penuh</button>
+        <button class="btn btn-light" type="button" onclick="location.reload()"><i class="ti ti-refresh"></i> Segarkan</button>
     </div>
 
-    {{-- end of modal --}}
-
-    @php
-        $modalTitle = $pivot && $pivot->supervisor ? 'Change Supervisor' : 'Add Supervisor';
-    @endphp
-
-    {{-- supervisor modal --}}
-    <div class="modal fade" id="supervisorModal" tabindex="-1" aria-labelledby="themeModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">{{ $modalTitle }}</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form class="submitForm">
-                    <div class="modal-body">
-                        @if ($pivot && $pivot->supervisor)
-                            <div class="mb-3">
-                                <label class="mb-2">Current Supervisor</label>
-                                <input type="text" class="form-control" placeholder="" disabled
-                                    value="{{ $pivot->supervisor->name }}">
-                            </div>
-                        @endif
-                        <label class="mb-2">New Supervisor</label>
-                        <select class="select2 form-control select2-hidden-accessible" style="width: 100%; height: 36px"
-                            data-select2-id="select2-data-1-lmv6" tabindex="-1" aria-hidden="true" id="supervisorSelect"
-                            required>
-                            <option data-select2-id="select2-data-3-t8ia" value="0">Select</option>
-                            @foreach ($supervisors as $supervisor)
-                                <option data-select2-id="select2-data-3-t8ia" value="{{ $supervisor->id }}">
-                                    {{ $supervisor->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="button" class="btn btn-primary submitButton" id="supervisorForm">Save
-                            changes</button>
-                    </div>
-                </form>
+    <div class="topcard topcard-dashboard">
+        <div class="topcard-readiness">
+            <div class="topcard-row">
+                <div><div class="d-label">Pos terisi</div><b>{{ $activeEmployees->count() }}<span class="unit">/{{ $totalPositions }}</span></b></div>
+                <div><div class="d-label">JP</div><b>{{ $activePics->count() }}<span class="unit">/{{ $lines->count() }}</span></b></div>
+                <div><div class="d-label">MH</div><b>{{ $activeMhs->count() }}<span class="unit">/{{ $lines->count() }}</span></b></div>
+                @if ($activeMhs->count() < $lines->count())
+                    <div class="topcard-warning"><div class="text-muted">{{ $lines->count() - $activeMhs->count() }} line belum ada MH</div><a href="{{ route('employeePlanning.index', request()->route('originId')) }}" class="fw-bold text-decoration-underline">Atur sekarang</a></div>
+                @endif
             </div>
-        </div>
-    </div>
-
-    @php
-        $modalTitle = $pivot && $pivot->firstPic ? 'Change PIC' : 'Add Leader';
-    @endphp
-
-    {{-- 1 PIC modal --}}
-    <div class="modal fade" id="firstPicModal" tabindex="-1" aria-labelledby="themeModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">{{ $modalTitle }}</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form class="submitForm">
-                    <div class="modal-body">
-                        @if ($pivot && $pivot->firstPic)
-                            <div class="mb-3">
-                                <label class="mb-2">Current PIC</label>
-                                <input type="text" class="form-control" placeholder="" disabled
-                                    value="{{ $pivot->firstPic->name }}">
-                            </div>
-                        @endif
-
-                        <label class="mb-2">New Leader</label>
-                        <select class="select2 form-control select2-hidden-accessible" style="width: 100%; height: 36px"
-                            data-select2-id="select2-data-1-lmv6" tabindex="-1" aria-hidden="true" id="firstPicSelect"
-                            required>
-                            <option data-select2-id="select2-data-3-t8ia" value="0">Select</option>
-                            @foreach ($employees as $employee)
-                                <option data-select2-id="select2-data-3-t8ia" value="{{ $employee->id }}">
-                                    {{ $employee->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="button" class="btn btn-primary submitButton" id="firstPicForm">Save
-                            changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    {{-- end of modal --}}
-    @php
-        $modalTitle = $pivot && $pivot->secondPic ? 'Change PIC' : 'Add Leader';
-    @endphp
-
-    {{-- 2 PIC modal --}}
-    <div class="modal fade" id="secondPicModal" tabindex="-1" aria-labelledby="themeModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">{{ $modalTitle }}</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form class="submitForm">
-                    <div class="modal-body">
-                        @if ($pivot && $pivot->secondPic)
-                            <div class="mb-3">
-                                <label class="mb-2">Current PIC</label>
-                                <input type="text" class="form-control" placeholder="" disabled
-                                    value="{{ $pivot->secondPic->name }}">
-                            </div>
-                        @endif
-
-                        <label class="mb-2">New Leader</label>
-                        <select class="select2 form-control select2-hidden-accessible" style="width: 100%; height: 36px"
-                            data-select2-id="select2-data-1-lmv6" tabindex="-1" aria-hidden="true" id="secondPicSelect"
-                            required>
-                            <option data-select2-id="select2-data-3-t8ia" value="0">Select</option>
-                            @foreach ($employees as $employee)
-                                <option data-select2-id="select2-data-3-t8ia" value="{{ $employee->id }}">
-                                    {{ $employee->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="button" class="btn btn-primary submitButton" id="secondPicForm">Save
-                            changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-    {{-- end of modal --}}
-
-    @php
-        $modalTitle = $pivot && $pivot->theme ? 'Change Theme' : 'Add Theme';
-    @endphp
-
-    @php
-        $modalTitle = $pivot && $pivot->firstPic ? 'Change PIC' : 'Add Leader';
-    @endphp
-
-    {{-- 1 PIC modal --}}
-    <div class="modal fade" id="firstPicModal" tabindex="-1" aria-labelledby="themeModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">{{ $modalTitle }}</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form class="submitForm">
-                    <div class="modal-body">
-                        @if ($pivot && $pivot->firstPic)
-                            <div class="mb-3">
-                                <label class="mb-2">Current PIC</label>
-                                <input type="text" class="form-control" placeholder="" disabled
-                                    value="{{ $pivot->firstPic->name }}">
-                            </div>
-                        @endif
-
-                        <label class="mb-2">New Leader</label>
-                        <select class="select2 form-control select2-hidden-accessible" style="width: 100%; height: 36px"
-                            data-select2-id="select2-data-1-lmv6" tabindex="-1" aria-hidden="true" id="firstPicSelect"
-                            required>
-                            <option data-select2-id="select2-data-3-t8ia" value="0">Select</option>
-                            @foreach ($employees as $employee)
-                                <option data-select2-id="select2-data-3-t8ia" value="{{ $employee->id }}">
-                                    {{ $employee->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="button" class="btn btn-primary submitButton" id="firstPicForm">Save
-                            changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    {{-- end of modal --}}
-    @php
-        $modalTitle = $pivot && $pivot->secondPic ? 'Change PIC' : 'Add Leader';
-    @endphp
-
-    {{-- 2 PIC modal --}}
-    <div class="modal fade" id="secondPicModal" tabindex="-1" aria-labelledby="themeModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">{{ $modalTitle }}</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form class="submitForm">
-                    <div class="modal-body">
-                        @if ($pivot && $pivot->secondPic)
-                            <div class="mb-3">
-                                <label class="mb-2">Current PIC</label>
-                                <input type="text" class="form-control" placeholder="" disabled
-                                    value="{{ $pivot->secondPic->name }}">
-                            </div>
-                        @endif
-
-                        <label class="mb-2">New Leader</label>
-                        <select class="select2 form-control select2-hidden-accessible" style="width: 100%; height: 36px"
-                            data-select2-id="select2-data-1-lmv6" tabindex="-1" aria-hidden="true" id="secondPicSelect"
-                            required>
-                            <option data-select2-id="select2-data-3-t8ia" value="0">Select</option>
-                            @foreach ($employees as $employee)
-                                <option data-select2-id="select2-data-3-t8ia" value="{{ $employee->id }}">
-                                    {{ $employee->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="button" class="btn btn-primary submitButton" id="secondPicForm">Save
-                            changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-    {{-- end of modal --}}
-
-    <div class="row" style="margin-top: -30px">
-        <div class="col-lg-4 col-md-12 col-12">
-            <div class="card shadow-md card-hover">
-                <div class="card-body p-3 d-flex align-items-center gap-3" id="themeContainer">
-                    <div>
-                        <button type="button" class="btn btn-primary py-2 px-5 ms-auto" data-bs-toggle="modal"
-                            data-bs-target="#modalTheme">
-                            <h4 class="fw-bolder pt-1" style="color: white">
-                                {{ $yell->item_no_1 ?? 'Belum ada tema untuk hari ini' }}
-                            </h4>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-
-        <div class="col-lg-2 col-sm-12">
-            <div class="card shadow-md card-hover" id="firstPic">
-                <div class="card-body p-4 d-flex">
-                    <!-- Kolom inline -->
-                    <div class="w-50 text-center">
-                        <div class="mb-1 text-muted">Inline</div>
-                        <h2 class="fw-bolder">{{ $activeEmployees->count() }} <small class="text-muted"
-                                style="font-size: 12px !important">MP</small>
-                        </h2>
-                    </div>
-
-                    <!-- Garis vertikal -->
-                    <div class="border-start mx-3"></div>
-
-                    <!-- Kolom Outline -->
-                    <div class="w-50 text-center">
-                        <div class="mb-1 text-muted">Outline</div>
-                        <h2 class="fw-bolder">{{ $activeMhs->merge($activePics)->unique('employee_id')->count() }} <small
-                                class="text-muted" style="font-size: 12px !important">MP</small> </h2>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-
-        @php
-            $supervisor = $pivot ? $pivot->supervisor : null;
-        @endphp
-
-        <div class="col-lg-2 col-sm-12" id="supervisorContainer">
-            <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="#supervisorModal"
-                id="supervisor">
-                @if ($supervisor)
-                    <div class="card-body p-3 d-flex align-items-center gap-3">
-                        <img src="{{ $supervisor->photo ? asset('uploads/doc/' . $supervisor->photo) : asset('path_to_default_image') }}"
-                            alt="" class="rounded-circle" width="60" height="60" loading="lazy">
-                        <div>
-                            <h6 class="fw-semibold mb-0">{{ $supervisor->name }}</h6>
-                            <span class="fs-2 d-flex align-items-center py-1"><i
-                                    class="ti ti-map-pin text-dark fs-3 me-1"></i>{{ $supervisor->npk }}</span>
-                        </div>
-                    </div>
+            <div class="topcard-sep"></div>
+            <div class="topcard-brief align-items-start">
+                <span class="d-label">Yel-yel</span>
+                @if ($yellItems->isNotEmpty())
+                    <ol class="tight-list">
+                        @foreach ($yellItems as $item)
+                            <li><b>{{ $loop->iteration }}</b><span>{{ $item }}</span></li>
+                        @endforeach
+                    </ol>
                 @else
-                    <form action="#" class="dropzone dz-clickable p-3 rounded-1">
-                        <p class="text-center pt-3">Add Supervisor</p>
-                    </form>
+                    <span>Belum ada yel-yel untuk hari ini</span>
                 @endif
             </div>
         </div>
 
-        @php
-            $firstPic = $pivot ? $pivot->firstPic : null;
-        @endphp
-
-        <div class="col-lg-2 col-sm-12" id="firstPicContainer">
-            <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="#firstPicModal"
-                id="firstPic">
-                @if ($firstPic)
-                    <div class="card-body p-3 d-flex align-items-center gap-3">
-                        <img src="{{ $firstPic->photo ? asset('uploads/doc/' . $firstPic->photo) : asset('path_to_default_image') }}"
-                            alt="" class="rounded-circle" width="60" height="60" loading="lazy">
-                        <div>
-                            <h6 class="fw-semibold mb-0">{{ $firstPic->name }}</h6>
-                            <span class="fs-2 d-flex align-items-center py-1"><i
-                                    class="ti ti-map-pin text-dark fs-3 me-1"></i>{{ $firstPic->npk }}</span>
-                        </div>
-                    </div>
-                @else
-                    <form action="#" class="dropzone dz-clickable p-3 rounded-1">
-                        <p class="text-center pt-3">Add Leader</p>
-                    </form>
-                @endif
+        <section class="topcard-shift" aria-labelledby="briefing-shift-title">
+            <div class="topcard-shift-head"><h2 id="briefing-shift-title">Briefing shift</h2><span>Klik kartu untuk mengubah</span></div>
+            <div class="topcard-shift-grid">
+                @foreach ([['Supervisor', $pivot?->supervisor, '#supervisorModal'], ['Leader 1', $pivot?->firstPic, '#firstPicModal'], ['Leader 2', $pivot?->secondPic, '#secondPicModal']] as [$label, $person, $target])
+                    <button type="button" class="topcard-shift-person" data-bs-toggle="modal" data-bs-target="{{ $target }}">
+                        <span class="d-label">{{ $label }}</span><strong>{{ $person->name ?? 'Belum ditentukan' }}</strong><small>{{ $person->npk ?? 'Klik untuk memilih' }}</small>
+                    </button>
+                @endforeach
             </div>
-        </div>
-
-        @php
-            $secondPic = $pivot ? $pivot->secondPic : null;
-        @endphp
-
-        <div class="col-lg-2 col-sm-12" id="secondPicContainer">
-            <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="" id="secondPic">
-                @if ($secondPic)
-                    <div class="card-body p-3 d-flex align-items-center gap-3">
-                        <img src="{{ $secondPic->photo ? asset('uploads/doc/' . $secondPic->photo) : asset('path_to_default_image') }}"
-                            alt="" class="rounded-circle" width="60" height="60" loading="lazy">
-                        <div>
-                            <h6 class="fw-semibold mb-0">{{ $secondPic->name }}</h6>
-                            <span class="fs-2 d-flex align-items-center py-1"><i
-                                    class="ti ti-map-pin text-dark fs-3 me-1"></i>{{ $secondPic->npk }}</span>
-                        </div>
-                    </div>
-                @else
-                    <form action="#" class="dropzone dz-clickable p-3 rounded-1">
-                        <p class="text-center pt-3">Add Leader</p>
-                    </form>
-                @endif
-            </div>
-        </div>
-
-        @php
-            $statusMappings = [
-                'running' => ['priority' => 1, 'overall' => 'RUNNING', 'shape' => 'circle', 'color' => 'success'],
-                'henkaten' => ['priority' => 2, 'overall' => 'HENKATEN', 'shape' => 'triangle', 'color' => 'warning'],
-                'stop' => ['priority' => 3, 'overall' => 'STOP', 'shape' => 'x', 'color' => 'danger'],
-            ];
-
-            $items = ['man', 'method', 'machine', 'material'];
-            $summaryResultsItem = [];
-
-            // function to get summary each item
-            if (!function_exists('getOverallItem')) {
-                function getOverallItem($lines, $item, $statusMappings)
-                {
-                    $worstPriorityItem = 0;
-                    $overallStatusItem = '';
-
-                    foreach ($lines as $line) {
-                        $statusItem = $line->{"status_$item"};
-                        if (isset($statusMappings[$statusItem])) {
-                            $priorityItem = $statusMappings[$statusItem]['priority'];
-                            if ($priorityItem > $worstPriorityItem) {
-                                $worstPriorityItem = $priorityItem;
-                                $overallStatusItem = $statusMappings[$statusItem]['overall'];
-                            }
-                        }
-                    }
-                    return $overallStatusItem;
-                }
-            }
-            foreach ($items as $item) {
-                $summaryResultsItem[$item] = getOverallItem($lines, $item, $statusMappings);
-            }
-        @endphp
+        </section>
     </div>
-    <div class="row">
-        <div class="col-sm-12 col-md-12 col-lg-8">
-            <div class="card bg-info">
-                <div class="card-body">
-                    <div class="text-white">
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="card p-4 py-4">
-                                    <div class="card-body p-3 d-flex align-items-center gap-3">
-                                        <div class="row">
-                                            <div class="col-lg-9">
-                                                <h1 class="fw-bolder text-center pt-3"
-                                                    style="font-size: 1em; display:block; font-weight:900 !important; font-size:80px !important">
-                                                    OVERALL
-                                                    <br>
-                                                    {{ $origin->name }}
-                                                </h1>
-                                            </div>
-                                            <div class="col-lg-3 text-center" id="overallShape">
-                                                <img src="{{ asset('assets/images/running.svg') }}" class="dark-logo"
-                                                    width="240" alt="" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row">
-                            @foreach ($items as $item)
-                                @php
-                                    $overallStatus = $summaryResultsItem[$item];
-                                    if (!function_exists('overallMapStatusToShape')) {
-                                        function overallMapStatusToShape($status)
-                                        {
-                                            switch ($status) {
-                                                case 'RUNNING':
-                                                    return 'circle';
-                                                case 'HENKATEN':
-                                                    return 'triangle';
-                                                case 'STOP':
-                                                    return 'x';
-                                                default:
-                                                    return '';
-                                            }
-                                        }
-                                    }
 
-                                    if (!function_exists('overallMapStatusToColor')) {
-                                        function overallMapStatusToColor($status)
-                                        {
-                                            switch ($status) {
-                                                case 'RUNNING':
-                                                    return 'success';
-                                                case 'HENKATEN':
-                                                    return 'warning';
-                                                case 'STOP':
-                                                    return 'danger';
-                                                default:
-                                                    return 'dark';
-                                            }
-                                        }
-                                    }
+    <div class="panel">
+        <div class="hero">
+            <span class="sh {{ $shape[$overall] }}"></span>
+            <div class="me-auto"><div class="hero-word">{{ $overallLabel }}</div><div class="hero-where">{{ $worstLine?->name ?? 'Belum ada line' }} · diperbarui {{ now()->format('H:i') }}</div></div>
+            <div class="d-counts">
+                @foreach (['running', 'henkaten', 'stop', 'off'] as $status)
+                    <span><i class="sh {{ $shape[$status] }}" style="--s:12px"></i><b>{{ $lineStatuses->filter(fn($value) => $value === $status)->count() }}</b>{{ $status }}</span>
+                @endforeach
+            </div>
+        </div>
 
-                                    $shape = overallMapStatusToShape($overallStatus);
-                                    $color = overallMapStatusToColor($overallStatus);
-                                @endphp
-                                <div class="col-md-3 col-sm-12">
-                                    <div class="card overflow-hidden card-hover">
-                                        <div class="card-body bg-white text-center text-muted p-10">
-                                            <div class="p-30">
-                                                <i class="ti ti-{{ $shape }} fs-7 mb-2"></i>
-                                            </div>
-                                        </div>
-                                        <div class="card-footer text-white bg-{{ $color }} p-30">
-                                            <div class=" no-block align-items-center">
-                                                <div class="text-center">
-                                                    <h3 class="font-weight-medium text-white fs-6">
-                                                        {{ strtoupper($item) }}
-                                                    </h3>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+        <section class="dashboard-m4" aria-labelledby="dashboard-m4-title">
+            <div class="dashboard-m4-head">
+                <h2 id="dashboard-m4-title">Status 4M </h2>
+            </div>
+            <div class="dashboard-m4-grid">
+                @foreach (['man' => 'Man', 'machine' => 'Machine', 'method' => 'Method', 'material' => 'Material'] as $item => $label)
+                    @php $itemStatus = $m4Statuses->get($item, 'off'); @endphp
+                    <div class="dashboard-m4-item {{ $statusClass[$itemStatus] ?? 'is-off' }}">
+                        <span class="dashboard-m4-label">{{ $label }}</span>
+                        <strong><i class="sh {{ $shape[$itemStatus] ?? 'sh-zzz' }}"></i>{{ $statusLabels[$itemStatus] ?? strtoupper($itemStatus) }}</strong>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+
+        <div class="panel-sep"></div>
+        <div class="section-head"><h2>Kejadian aktif</h2><span class="note">Henkaten dan stop yang perlu perhatian</span></div>
+        @forelse ($histories as $history)
+            @php
+                $historyStatus = strtolower($history->status ?? 'henkaten');
+                $isStop = $historyStatus === 'stop';
+                $duration = \Carbon\Carbon::parse($history->date ?? $history->created_at)->diffForHumans(short: true);
+            @endphp
+            <div class="d-issue">
+                <span class="sh {{ $isStop ? 'sh-x' : 'sh-triangle' }}" style="--s:30px"></span>
+                <div class="me-auto"><div class="d-issue-title">{{ strtoupper($historyStatus) }} · {{ $history->line->name ?? '-' }}</div><div class="d-issue-sub">{{ $history->{'4M'} ?? '-' }} · {{ $history->abnormality ?? ($history->is_done ? 'Sudah ditangani' : 'Belum ditangani') }}</div></div>
+                <div class="d-issue-dur">{{ $duration }}</div>
+                <a class="btn btn-light btn-sm" href="{{ route('dashboard.line', ['lineId' => $history->line_id, 'originId' => request()->route('originId')]) }}">Lihat</a>
+            </div>
+        @empty
+            <div class="empty py-4"><i class="ti ti-circle-check"></i><p>Tidak ada kejadian aktif.</p></div>
+        @endforelse
+
+        <div class="panel-sep"></div>
+        <div class="section-head">
+            <h2>Semua line</h2><span class="note">Status 4M dan kesiapan operator</span>
+            <div class="car-nav ms-auto"><button type="button" data-car="-1" aria-label="Sebelumnya"><i class="ti ti-chevron-left"></i></button><button type="button" data-car="1" aria-label="Berikutnya"><i class="ti ti-chevron-right"></i></button></div>
+        </div>
+        <div class="carousel" style="margin-inline:-24px">
+            @forelse ($lines as $line)
+                @php
+                    $status = $lineStatuses->get($line->id, 'off');
+                    $pic = $activePics->firstWhere('line_id', $line->id);
+                    $mh = $activeMhs->firstWhere('line_id', $line->id);
+                    $lineAssignments = $activeEmployees->where('line_id', $line->id);
+                    $lineShifts = $lineAssignments->pluck('shift')->filter()->unique('id');
+                @endphp
+                <article class="lcard dc-card" id="{{ $line->id }}" tabindex="0">
+                    <div class="d-flex align-items-center justify-content-between gap-2"><div class="lcard-name">{{ $line->name }}</div><span class="badge {{ $status === 'running' ? 'bg-light-success' : ($status === 'henkaten' ? 'bg-light-warning' : ($status === 'stop' ? 'bg-light-danger' : 'bg-light-secondary')) }}">{{ strtoupper($status) }}</span></div>
+                    @if ($lineShifts->isNotEmpty())
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            @foreach ($lineShifts as $lineShift)
+                                <span class="badge bg-light-info">{{ $lineShift->displayLabel() }}</span>
                             @endforeach
                         </div>
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="card p-4 py-4">
-                                    <div class="card-body p-3 align-items-center" style="max-height: 18em; width: 100%;">
-                                        @if (!$histories->isEmpty())
-                                            <div class="accordion" id="accordionExample">
-                                                @foreach ($histories as $history)
-                                                    <div class="accordion-item">
-                                                        <h2 class="accordion-header" id="headingOne">
-                                                            <button class="accordion-button collapsed" type="button"
-                                                                data-bs-toggle="collapse"
-                                                                data-bs-target="#history-{{ $loop->index }}"
-                                                                aria-expanded="false" aria-controls="collapseOne">
-                                                                <span
-                                                                    class="mb-1 badge bg-dark me-2">{{ $history->line->name }}</span>
-                                                                @if ($history->status == 'henkaten')
-                                                                    <span
-                                                                        class="mb-1 badge bg-info me-2">{{ $history->{"4M"} }}
-                                                                    </span>
-                                                                    <span
-                                                                        class="mb-1 badge bg-warning">{{ $history->status }}
-                                                                    </span>
-                                                                    <p class="ps-2 pt-2">
-                                                                        at
-                                                                        {{ Carbon\Carbon::parse($history->date)->format('j F Y, g:i A') }}
-                                                                    </p>
-                                                                @else
-                                                                    <span
-                                                                        class="mb-1 badge bg-info me-2">{{ $history->{"4M"} }}
-                                                                    </span>
-                                                                    <span
-                                                                        class="mb-1 badge bg-danger">{{ $history->status }}
-                                                                    </span>
-                                                                    <p class="ps-2 pt-2">
-                                                                        at
-                                                                        {{ Carbon\Carbon::parse($history->date)->format('j F Y, g:i A') }}
-                                                                    </p>
-                                                                @endif
-                                                            </button>
-                                                        </h2>
-                                                        <div id="history-{{ $loop->index }}"
-                                                            class="accordion-collapse collapse"
-                                                            aria-labelledby="headingOne"
-                                                            data-bs-parent="#accordionExample" style="">
-                                                            <div class="accordion-body">
-                                                                <strong>{{ $history->abnormality }} :
-                                                                    {{ $history->category }}</strong>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                @endforeach
-                                            </div>
-                                        @else
-                                            <h1 class="fw-bolder text-center"
-                                                style="font-size: 5em; display:block; font-weight:900 !important">
-                                                NO HENKATEN
-                                            </h1>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
+                    @endif
+                    <div class="lcard-marks">
+                        @foreach (['man', 'machine', 'method', 'material'] as $item)
+                            @php $itemStatus = strtolower($line->{'status_'.$item} ?? 'off'); @endphp
+                            <span title="{{ ucfirst($item) }}: {{ $itemStatus }}"><i class="sh {{ $shape[$itemStatus] ?? 'sh-zzz' }}"></i></span>
+                        @endforeach
+                    </div>
+                    <div class="d-flex justify-content-between gap-2 text-muted" style="font-size:12px"><span>{{ $lineAssignments->count() }} operator</span><span>JP {{ optional($pic?->employee)->name ? explode(' ', $pic->employee->name)[0] : '—' }}</span><span>MH {{ optional($mh?->employee)->name ? explode(' ', $mh->employee->name)[0] : '—' }}</span></div>
+                </article>
+            @empty
+                <div class="empty w-100"><i class="ti ti-layout-grid-remove"></i><p>Belum ada line pada origin ini.</p></div>
+            @endforelse
+        </div>
+
+    </div>
+
+    {{-- Bahan meeting pagi. Jendelanya mulai kemarin 00:00 supaya mencakup tiga
+         shift kemarin DAN shift malam yang baru berakhir pagi ini — itu yang
+         dibahas saat rapat pagi. --}}
+    @php
+        $totalMeeting = $bahanMeeting->flatten()->count();
+        $belumMeeting = $bahanMeeting->flatten()->reject(fn($h) => $h->sudah_ditangani && $h->approval_lengkap)->count();
+        $labelM4 = ['man' => 'Man', 'machine' => 'Machine', 'method' => 'Method', 'material' => 'Material'];
+    @endphp
+
+    <section class="topcard meeting-card" aria-labelledby="meeting-title">
+        <div class="section-head">
+            <h2 id="meeting-title">Bahan meeting pagi</h2>
+            <span class="note">Abnormality sejak {{ \Carbon\Carbon::yesterday()->translatedFormat('l, j F') }}</span>
+            @if ($totalMeeting)
+                <div class="meeting-angka ms-auto">
+                    <span><b>{{ $totalMeeting }}</b> kejadian</span>
+                    <span class="{{ $belumMeeting ? 'is-sisa' : '' }}"><b>{{ $belumMeeting }}</b> belum selesai</span>
+                </div>
+            @endif
+        </div>
+
+        @forelse ($bahanMeeting as $kunci => $kejadian)
+            @php
+                $shift = $kejadian->first()->shift;
+                $mulai = \Carbon\Carbon::parse(explode(':', $kunci)[0]);
+                $hari = $mulai->isToday() ? 'hari ini' : ($mulai->isYesterday() ? 'kemarin' : $mulai->translatedFormat('j F'));
+            @endphp
+            <div class="meeting-shift">
+                <h3>{{ $shift?->displayLabel() ?? 'Tanpa shift' }} <span>{{ $hari }}</span></h3>
+                <span class="meeting-shift-jumlah">{{ $kejadian->count() }}</span>
+            </div>
+
+            @foreach ($kejadian as $item)
+                @php
+                    $selesai = $item->sudah_ditangani && $item->approval_lengkap;
+                    $itemStatus = strtolower($item->status ?? 'henkaten');
+                @endphp
+                <div class="d-issue meeting-baris">
+                    <span class="sh {{ $itemStatus === 'stop' ? 'sh-x' : 'sh-triangle' }}" style="--s:24px"></span>
+                    <div class="me-auto">
+                        <div class="d-issue-title">{{ $item->line->name ?? '-' }}
+                            <span class="badge {{ $itemStatus === 'stop' ? 'bg-light-danger' : 'bg-light-warning' }}">{{ strtoupper($itemStatus) }}</span>
+                        </div>
+                        <div class="d-issue-sub">
+                            {{ $labelM4[$item->{'4M'}] ?? $item->{'4M'} }} ·
+                            {{ $item->abnormality ?: 'Tanpa keterangan' }}
                         </div>
                     </div>
+                    <span class="badge {{ $selesai ? 'bg-light-success' : ($item->sudah_ditangani ? 'bg-light-warning' : 'bg-light-danger') }}">
+                        {{ $selesai ? 'Selesai' : ($item->sudah_ditangani ? 'Menunggu approval' : 'Belum ditangani') }}
+                    </span>
+                    <span class="meeting-jam">{{ \Carbon\Carbon::parse($item->date)->format('H:i') }}</span>
+                    <a class="btn btn-light btn-sm"
+                        href="{{ route('dashboard.line', ['lineId' => $item->line_id, 'originId' => request()->route('originId')]) }}">Lihat</a>
                 </div>
+            @endforeach
+        @empty
+            <div class="empty py-4"><i class="ti ti-coffee"></i>
+                <p>Tidak ada abnormality sejak kemarin. Tidak ada bahan yang perlu dibahas.</p>
             </div>
-        </div>
-        <div class="col-md-12 col-lg-4">
-            <div class="row vertical-carousel">
-                <div class="carousel-inner">
-                    @foreach ($lines as $line)
-                        <div class="col-md-12 col-lg-4 carousel-item dc-card" id="{{ $line->id }}">
-                            <div class="card overflow-hidden shadow card-hover" style="width:100%">
-                                <div class="card-body bg-info text-white text-center p-10">
-                                    <div class="d-inline-block">
-                                        <h3 class="text-light fw-bolder">{{ $line->name }}</h3>
-                                    </div>
-                                </div>
-                                @php
-                                    $statusMappings = [
-                                        'off' => [
-                                            'priority' => 1,
-                                            'overall' => 'OFF',
-                                            'shape' => 'zzz',
-                                            'color' => 'dark',
-                                        ],
-                                        'running' => [
-                                            'priority' => 2,
-                                            'overall' => 'RUNNING',
-                                            'shape' => 'circle',
-                                            'color' => 'success',
-                                        ],
-                                        'henkaten' => [
-                                            'priority' => 3,
-                                            'overall' => 'HENKATEN',
-                                            'shape' => 'triangle',
-                                            'color' => 'warning',
-                                        ],
-                                        'stop' => [
-                                            'priority' => 4,
-                                            'overall' => 'STOP',
-                                            'shape' => 'x',
-                                            'color' => 'danger',
-                                        ],
-                                    ];
+        @endforelse
+    </section>
 
-                                    // summaery all line
-                                    $worstPriority = 0;
-                                    $overall_status = $shape_status = $color_status = '';
-
-                                    // summary of all line
-                                    foreach (['man', 'machine', 'method', 'material'] as $property) {
-                                        $status = $line->{"status_$property"};
-
-                                        if (isset($statusMappings[$status])) {
-                                            $priority = $statusMappings[$status]['priority'];
-                                            if ($priority > $worstPriority) {
-                                                $worstPriority = $priority;
-                                                $overall_status = $statusMappings[$status]['overall'];
-                                                $shape_status = $statusMappings[$status]['shape'];
-                                                $color_status = $statusMappings[$status]['color'];
-                                            }
-                                        }
-                                    }
-
-                                    $overallStatuses[] = $overall_status;
-
-                                    // Check if the function exists before declaring it
-                                    if (!function_exists('mapStatus')) {
-                                        function mapStatus($status)
-                                        {
-                                            switch ($status) {
-                                                case 'running':
-                                                    return 'NO HENKATEN';
-                                                case 'henkaten':
-                                                    return 'HENKATEN';
-                                                case 'stop':
-                                                    return 'STOP';
-                                                default:
-                                                    return 'OFF';
-                                            }
-                                        }
-                                    }
-
-                                    if (!function_exists('mapStatusToShape')) {
-                                        function mapStatusToShape($status)
-                                        {
-                                            switch ($status) {
-                                                case 'running':
-                                                    return 'circle';
-                                                case 'henkaten':
-                                                    return 'triangle';
-                                                case 'stop':
-                                                    return 'x';
-                                                default:
-                                                    return 'zzz';
-                                            }
-                                        }
-                                    }
-
-                                    if (!function_exists('mapStatusToColor')) {
-                                        function mapStatusToColor($status)
-                                        {
-                                            switch ($status) {
-                                                case 'running':
-                                                    return 'success';
-                                                case 'henkaten':
-                                                    return 'warning';
-                                                case 'stop':
-                                                    return 'danger';
-                                                case 'off':
-                                                    return 'dark';
-                                            }
-                                        }
-                                    }
-
-                                    // Assign status for each status property
-                                    $status_man = mapStatus($line->status_man);
-                                    $status_method = mapStatus($line->status_method);
-                                    $status_material = mapStatus($line->status_material);
-                                    $status_machine = mapStatus($line->status_machine);
-
-                                    // Assign shapes for each status property
-                                    $shape_man = mapStatusToShape($line->status_man);
-                                    $shape_method = mapStatusToShape($line->status_method);
-                                    $shape_material = mapStatusToShape($line->status_material);
-                                    $shape_machine = mapStatusToShape($line->status_machine);
-
-                                    // Assign color for each status property
-                                    $color_man = mapStatusToColor($line->status_man);
-                                    $color_method = mapStatusToColor($line->status_method);
-                                    $color_material = mapStatusToColor($line->status_material);
-                                    $color_machine = mapStatusToColor($line->status_machine);
-
-                                    if ($lineGroups == 'ELECTRIC' && $overall_status == 'RUNNING') {
-                                        $overall_status = 'NO HENKATEN';
-                                    }
-
-                                @endphp
-                                <div class="card-body bg-{{ $color_status }} text-white text-center p-1 pt-2">
-                                    <div class="d-inline-block">
-                                        <h4 class="text-light fw-bold">{{ $overall_status }}</h4>
-                                    </div>
-                                </div>
-                                <div class="card-footer bg-white">
-                                    <div class="row">
-                                        <div class="col-12">
-                                            <div class="row text-center">
-                                                <div class="col border-end">
-                                                    <div class="mb-2">MEN</div>
-                                                    <i class="ti ti-{{ $shape_man }} fs-7 mb-2"></i>
-                                                </div>
-                                                <div class="col border-end">
-                                                    <div class="mb-2">MACHINE</div>
-                                                    <i class="ti ti-{{ $shape_machine }} fs-7 mb-2"></i>
-                                                </div>
-                                                <div class="col border-end">
-                                                    <div class="mb-2">METHOD</div>
-                                                    <i class="ti ti-{{ $shape_method }} fs-7 mb-2"></i>
-                                                </div>
-                                                <div class="col">
-                                                    <div class="mb-2">MATERIAL</div>
-                                                    <i class="ti ti-{{ $shape_material }} fs-7 mb-2"></i>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="position-relative text-center my-4 mx-4">
-                                    <span
-                                        class="border-top w-100 position-absolute top-50 start-50 translate-middle"></span>
-                                </div>
-                                <div class="row g-3 mx-3 mb-3">
-                                    <!-- Person In Charge Panel -->
-                                    <div class="col-md-6">
-                                        <div class="row">
-                                            <div class="col-md-6">
-                                                <div class="p-3 bg-light-warning rounded text-center">
-                                                    <i class="bi bi-person-fill fs-3 text-warning"></i>
-                                                    <h6 class="text-uppercase text-muted mt-2 mb-1">JP</h6>
-                                                    @php
-                                                        $pic = $activePics->where('line.id', $line->id)->first();
-                                                        $fullName = $pic->employee->name ?? '';
-                                                        $displayName = explode(' ', trim($fullName))[0] ?? '';
-
-                                                        $display = 'MH';
-                                                        if ($line->name == 'DELIVERY' || $line->name == 'RECEIVING') {
-                                                            $display = 'Admin';
-                                                        }
-                                                    @endphp
-
-                                                    @if ($pic && $pic->employee->name)
-                                                        <div class="fw-bold text-dark fs-5">{{ $displayName }}</div>
-                                                    @else
-                                                        <div class="text-danger fs-5">N/A</div>
-                                                    @endif
-                                                </div>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <div class="p-3 bg-light-danger rounded text-center">
-                                                    <i class="bi bi-person-fill fs-3 text-warning"></i>
-                                                    <h6 class="text-uppercase text-muted mt-2 mb-1">{{ $display }}
-                                                    </h6>
-                                                    @php
-                                                        $mh = $activeMhs->where('line.id', $line->id)->first();
-                                                        $fullName = $mh->employee->name ?? '';
-                                                        $displayName = explode(' ', trim($fullName))[0] ?? '';
-                                                    @endphp
-
-                                                    @if ($mh && $mh->employee->name)
-                                                        <div class="fw-bold text-dark fs-5">{{ $displayName }}</div>
-                                                    @else
-                                                        <div class="text-danger fs-5">N/A</div>
-                                                    @endif
-
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Total Employees Panel -->
-                                    <div class="col-md-6">
-                                        <div class="p-3 bg-light-success rounded text-center">
-                                            <i class="bi bi-people-fill fs-3 text-success"></i>
-                                            <h6 class="text-uppercase text-muted mt-2 mb-1">Total Employees</h6>
-                                            {{-- <span
-                                                class="badge bg-success">{{ $activeEmployees->where('line.id', $line->id)->count() }}</span> --}}
-                                            <div class="fw-bolder text-dark fs-5">
-                                                {{ $activeEmployees->where('line.id', $line->id)->count() }}</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-
-                    @php
-                        // Determine the overall status for all lines
-                        $worstOverallPriority = 0;
-                        $overall_status_all_lines = ''; // Different variable name for overall status for all lines
-
-                        foreach ($overallStatuses as $status) {
-                            $priority = array_search($status, array_column($statusMappings, 'overall'));
-                            if ($priority >= $worstOverallPriority) {
-                                $worstOverallPriority = $priority;
-                                $overall_status_all_lines = $status;
-                            }
-                        }
-
-                    @endphp
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- hidden for  --}}
-    <input type="hidden" value="{{ $overall_status_all_lines }}" id="overall_line_status"></input>
-
-    <!-- pic modal 1-->
-    <div class="modal fade" id="firstPicModal" tabindex="-1" aria-labelledby="themeModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">Add Leader</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form>
-                    <div class="modal-body">
-                        <label class="mb-2">New Leader</label>
-                        <select class="select2 form-control select2-hidden-accessible" style="width: 100%; height: 36px"
-                            data-select2-id="select2-data-1-lmv6" tabindex="-1" aria-hidden="true" id="firstPicSelect"
-                            required>
-                            <option data-select2-id="select2-data-3-t8ia" value="0">Select</option>
-                            @foreach ($employees as $employee)
-                                <option data-select2-id="select2-data-3-t8ia" value="{{ $employee->id }}">
-                                    {{ $employee->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="button" class="btn btn-primary" id="firstPicForm">Save changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-    {{-- end of modal --}}
-
-    <!-- pic modal 2 -->
-    <div class="modal fade" id="secondPicModal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">Add Leader</h1>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form>
-                    <div class="modal-body">
-                        <label class="mb-2">New Leader</label>
-                        <select class="select2 form-control select2-hidden-accessible" style="width: 100%; height: 36px"
-                            data-select2-id="select2-data-1-lmv6" tabindex="-1" aria-hidden="true"
-                            id="secondPicSelect">
-                            <option data-select2-id="select2-data-3-t8ia">Select</option>
-                            @foreach ($employees as $employee)
-                                <option data-select2-id="select2-data-3-t8ia" value="{{ $employee->id }}">
-                                    {{ $employee->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="button" class="btn btn-primary" id="form2">Save changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-    {{-- end of modal --}}
+    @foreach ([['supervisorModal', 'Pilih Supervisor', 'supervisorSelect', $supervisors, 'supervisorForm'], ['firstPicModal', 'Pilih Leader 1', 'firstPicSelect', $employees, 'firstPicForm'], ['secondPicModal', 'Pilih Leader 2', 'secondPicSelect', $employees, 'secondPicForm']] as [$modalId, $title, $selectId, $options, $buttonId])
+        <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">{{ $title }}</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><label class="form-label" for="{{ $selectId }}">Karyawan</label><select class="form-select" id="{{ $selectId }}"><option value="">Pilih karyawan</option>@foreach ($options as $option)<option value="{{ $option->id }}">{{ $option->name }}</option>@endforeach</select><div class="alert d-none mt-3 mb-0" role="alert" data-modal-feedback></div></div><div class="modal-footer"><button class="btn btn-light" type="button" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" type="button" id="{{ $buttonId }}"><i class="ti ti-check"></i> Simpan</button></div></div></div></div>
+    @endforeach
 @endsection
-<script src={{ asset('js/jquery-3.6.3.min.js') }} integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
-<script src={{ asset('js/pusher.min.js') }}></script>
-<script src={{ asset('js/mqttws31.js') }} type="text/javascript"></script>
-<script src={{ asset('js/mqtt.min.js') }}></script>
-<script>
-    document.addEventListener('DOMContentLoaded', (event) => {
-        const carousel = document.querySelector('.vertical-carousel');
-        const items = carousel.querySelectorAll('.col-md-12');
-        let currentIndex = 0;
 
-        function nextItem() {
-            currentIndex = (currentIndex + 1) % items.length;
-            updateCarousel();
-        }
-
-        function prevItem() {
-            currentIndex = (currentIndex - 1 + items.length) % items.length;
-            updateCarousel();
-        }
-
-        function updateCarousel() {
-            const translateY = -currentIndex * 100;
-            items.forEach((item, index) => {
-                item.style.transform = `translateY(${translateY}%)`;
-            });
-        }
-
-        // Trigger next item on click (you can add buttons for this)
-        carousel.addEventListener('click', nextItem);
-
-        // Optional: Auto - rotate the carousel
-        setInterval(nextItem, 3000); // Uncomment this line to auto-rotate every 3 seconds
-    });
-
-    let pivot = @json($pivot);
-    $(document).ready(function() {
-        var storedOriginId = localStorage.getItem('origin_id');
-
-        $('.dc-card').on('click', function() {
-            let idCard = $(this).attr('id');
-            if (storedOriginId) {
-                window.location.replace(`{{ url('/line/${idCard}/${storedOriginId}') }}`);
-            } else {
-                window.location.replace(`{{ url('/line/${idCard}') }}`);
+@push('scripts')
+    <script src="{{ asset('js/pusher.min.js') }}"></script>
+    <script>
+        $(function() {
+            const origin = localStorage.getItem('origin_id') || @json($origin->id ?? null);
+            function notify(status, message, modal) {
+                iziToast[status === 'success' ? 'success' : 'error']({ title: status === 'success' ? 'Berhasil' : 'Gagal', message, position: 'bottomRight' });
+                if (!modal) return;
+                const feedback = document.querySelector(modal + ' [data-modal-feedback]');
+                if (!feedback) return;
+                feedback.className = 'alert alert-' + (status === 'success' ? 'success' : 'danger') + ' mt-3 mb-0';
+                feedback.textContent = message;
             }
-        });
-
-        // reload page based on websocket signal
-        var pusher = new Pusher('8ee9e8a15df964407aec', {
-            cluster: 'ap1',
-            forceTLS: true
-        });
-
-        // websocket
-        pusher.subscribe('henkaten').bind('DashboardUpdated', function(data) {
-            // reload the page
-            window.location.reload();
-        });
-
-        var themeSelect = document.getElementById('themeSelect');
-        var customThemeInput = document.getElementById('customThemeInput');
-        $('#themeSelect').on('change', function() {
-            var theme = $(this).val();
-            if (theme !== 'null') {
-                customThemeInput.disabled = true;
-            } else {
-                customThemeInput.disabled = false;
-            }
-        });
-        $('#customThemeInput').on('input', function() {
-            var customTheme = $(this).val();
-            if (customTheme !== null && customTheme.length > 0) {
-                themeSelect.disabled = true;
-            } else {
-                themeSelect.disabled = false;
-            }
-        });
-
-        $('.submitForm').submit(function() {
-            // Disable the submit button to prevent multiple form submissions
-            $('.submitButton').prop('disabled', true);
-
-            setTimeout(function() {
-                $('.submitButton').prop('disabled', false);
-            }, 5000);
-        });
-    });
-
-    function initApp() {
-        let first_pic = pivot ? pivot.first_pic : null;
-        if (first_pic) {
-            localStorage.setItem('firstPic', 'set');
-        }
-
-        if (!localStorage.getItem('firstPic')) {
-            $('#firstPicContainer').html('');
-            $('#firstPicContainer').html(`
-                    <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="#firstPicModal" id="firstPic">
-                        <form action="#" class="dropzone dz-clickable p-3 rounded-1">
-                            <p class="text-center pt-3">Add Leader</p>
-                        </form>
-                    </div>
-                `);
-        }
-    }
-
-    // toast
-    function notif(status, message) {
-        if (status == 'success') {
-            toastr.success(message, "Success!", {
-                progressBar: true,
-            });
-        } else {
-            toastr.error(message, "Error!", {
-                progressBar: true,
-            });
-        }
-    }
-
-    // function updateTime() {
-    //     const now = new Date();
-    //     const hours = now.getHours().toString().padStart(2, '0');
-    //     const minutes = now.getMinutes().toString().padStart(2, '0');
-    //     const seconds = now.getSeconds().toString().padStart(2, '0');
-    //     const formattedTime = `${hours}:${minutes}:${seconds}`;
-    //     const timeElement = document.getElementById('time');
-    //     timeElement.textContent = formattedTime;
-    // }
-
-    $(document).ready(function() {
-        initApp();
-
-        // overall line status dashboard
-        let overallStatus = $('#overall_line_status').val();
-
-        function getShape(status) {
-            switch (overallStatus) {
-                case 'RUNNING':
-                    return `<img src="{{ asset('assets/images/running.svg') }}" class="dark-logo"
-                                                    width="240" alt="" />`;
-                case 'HENKATEN':
-                    return `<img src="{{ asset('assets/images/henkaten.svg') }}" class="dark-logo"
-                                                    width="240" alt="" />`;
-                case 'STOP':
-                    return `<img src="{{ asset('assets/images/stop.svg') }}" class="dark-logo"
-                                                    width="240" alt="" />`;
-            }
-        }
-
-        $('#overallShape').html(getShape(overallStatus));
-
-        // // Update the time every second
-        // setInterval(updateTime, 1000);
-
-        // // Initial call to display the time immediately
-        // updateTime();
-
-        $('#themeSelect').select2({
-            dropdownParent: $('#modalTheme')
-        });
-
-        $('#supervisorSelect').select2({
-            dropdownParent: $('#supervisorModal')
-        });
-
-        $('#firstPicSelect').select2({
-            dropdownParent: $('#firstPicModal')
-        });
-
-        $('#secondPicSelect').select2({
-            dropdownParent: $('#secondPicModal')
-        });
-
-        // submit supervisor 1
-        $('#supervisorForm').on('click', function() {
-            let pic = $('#supervisorSelect').val();
-            $.ajax({
-                type: 'get',
-                url: `{{ url('dashboard/selectSupervisor/${pic}') }}`,
-                _token: "{{ csrf_token() }}",
-                dataType: 'json',
-                data: {
-                    origin: localStorage.getItem('origin_id'),
-                },
-                success: function(data) {
-                    if (data.status == 'success') {
-                        // set local storage
-                        localStorage.setItem('supervisor', 'set');
-
-                        $('#supervisorModal').modal('hide');
-
-                        setTimeout(() => {
-                            notif('success', data.message);
-                        }, 500);
-
-                        let color = data.role == 'Leader' ? 'danger' : 'warning';
-                        let photo = data.photo;
-
-                        $('#superviosrContainer').html('');
-                        $('#superviosrContainer').html(`
-                        <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="#supervisorModal" id="suprvisor">
-                            <div class="card-body p-3 d-flex align-items-center gap-3">
-                                <img src="{{ asset('uploads/doc/${photo}') }}"
-                                    alt="" class="rounded-circle" width="60" height="60" loading="lazy">
-                                <div>
-                                    <h6 class="fw-semibold mb-0">${data.name}</h6>
-                                    <span class="fs-2 d-flex align-items-center py-1"><i
-                                            class="ti ti-map-pin text-dark fs-3 me-1"></i>${data.npk}</span>
-                                </div>
-                            </div>
-                        </div>
-                        `);
+            function select(url, id, modal, button) {
+                if (!id) return notify('error', 'Pilih karyawan terlebih dahulu.', modal);
+                const $button = $(button);
+                const buttonHtml = $button.html();
+                $button.prop('disabled', true).html('<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Menyimpan...');
+                $(modal + ' [data-modal-feedback]').addClass('d-none');
+                $.get(url + '/' + encodeURIComponent(id), { origin }).done(function(data) {
+                    if (data.status === 'success') {
+                        bootstrap.Modal.getOrCreateInstance(document.querySelector(modal)).hide();
+                        notify('success', data.message);
+                        setTimeout(() => location.reload(), 500);
                     } else {
-                        notif('error', data.message);
+                        notify('error', data.message || 'Data tidak dapat disimpan.', modal);
                     }
-                },
-                error: function(xhr) {
-                    if (xhr.status == 0) {
-                        notif("error", 'Connection Error');
-                        return;
-                    }
-                    notif("error", 'Internal Server Error');
-                }
-            });
-        });
-
-        // submit form 1
-        $('#firstPicForm').on('click', function() {
-            let pic = $('#firstPicSelect').val();
-            $.ajax({
-                type: 'get',
-                url: `{{ url('dashboard/selectFirstPic/${pic}') }}`,
-                _token: "{{ csrf_token() }}",
-                dataType: 'json',
-                data: {
-                    origin: localStorage.getItem('origin_id'),
-                },
-                success: function(data) {
-                    if (data.status == 'success') {
-                        // set local storage
-                        localStorage.setItem('firstPic', 'set');
-
-                        $('#firstPicModal').modal('hide');
-
-                        setTimeout(() => {
-                            notif('success', data.message);
-                        }, 500);
-
-                        let color = data.role == 'Leader' ? 'danger' : 'warning';
-                        let photo = data.photo;
-
-                        $('#firstPicContainer').html('');
-                        $('#firstPicContainer').html(`
-                        <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="#firstPicModal" id="firstPic">
-                            <div class="card-body p-3 d-flex align-items-center gap-3">
-                                <img src="{{ asset('uploads/doc/${photo}') }}"
-                                    alt="" class="rounded-circle" width="60" height="60" loading="lazy">
-                                <div>
-                                    <h6 class="fw-semibold mb-0">${data.name}</h6>
-                                    <span class="fs-2 d-flex align-items-center py-1"><i
-                                            class="ti ti-map-pin text-dark fs-3 me-1"></i>${data.npk}</span>
-                                </div>
-                            </div>
-                        </div>
-                        `);
-                    } else {
-                        notif('error', data.message);
-                    }
-                },
-                error: function(xhr) {
-                    if (xhr.status == 0) {
-                        notif("error", 'Connection Error');
-                        return;
-                    }
-                    notif("error", 'Internal Server Error');
-                }
-            });
-        });
-
-        // submit form 2
-        $('#secondPicForm').on('click', function() {
-            let pic = $('#secondPicSelect').val();
-            $.ajax({
-                type: 'get',
-                url: `{{ url('dashboard/selectSecondPic/${pic}') }}`,
-                _token: "{{ csrf_token() }}",
-                dataType: 'json',
-                data: {
-                    origin: localStorage.getItem('origin_id'),
-                },
-                success: function(data) {
-                    if (data.status == 'success') {
-                        // set local storage
-                        localStorage.setItem('secondPic', 'set');
-
-                        $('#secondPicModal').modal('hide');
-
-                        setTimeout(() => {
-                            notif('success', data.message);
-                        }, 500);
-
-                        let color = data.role == 'Leader' ? 'danger' : 'warning';
-                        let photo = data.photo;
-
-                        $('#secondPicContainer').html('');
-                        $('#secondPicContainer').html(`
-                        <div class="card shadow-md card-hover" data-bs-toggle="modal" data-bs-target="#secondPicModal" id="secondPic">
-                            <div class="card-body p-3 d-flex align-items-center gap-3">
-                                <img src="{{ asset('uploads/doc/${photo}') }}"
-                                    alt="" class="rounded-circle" width="60" height="60" loading="lazy">
-                                <div>
-                                    <h6 class="fw-semibold mb-0">${data.name}</h6>
-                                    <span class="fs-2 d-flex align-items-center py-1"><i
-                                            class="ti ti-map-pin text-dark fs-3 me-1"></i>${data.npk}</span>
-                                </div>
-                            </div>
-                        </div>
-                        `);
-                    } else {
-                        notif('error', data.message);
-                    }
-                },
-                error: function(xhr) {
-                    if (xhr.status == 0) {
-                        notif("error", 'Connection Error');
-                        return;
-                    }
-                    notif("error", 'Internal Server Error');
-                }
-            });
-        });
-
-        // submit theme form
-        $('#themeForm').on('click', function() {
-            let theme = $('#themeSelect').val();
-            if (theme == "null") {
-                theme = $('#customThemeInput').val() + '-custom'
+                }).fail(function(xhr) {
+                    notify('error', xhr.responseJSON?.message || 'Tidak dapat menghubungi server.', modal);
+                }).always(function() {
+                    $button.prop('disabled', false).html(buttonHtml);
+                });
             }
-            $.ajax({
-                type: 'get',
-                url: `{{ url('dashboard/selectTheme/${theme}') }}`,
-                _token: "{{ csrf_token() }}",
-                dataType: 'json',
-                data: {
-                    theme: theme,
-                    origin: localStorage.getItem('origin_id'),
-                },
-                success: function(data) {
-                    console.log(data);
-                    if (data.status == 'success') {
-
-                        $('#modalTheme').modal('hide');
-
-                        setTimeout(() => {
-                            notif('success', data.message);
-                        }, 500);
-
-                        $('#themeContainer').html('');
-                        $('#themeContainer').html(`
-                            <div>
-                                <h5 class="fw-semibold mb-0">Tema Safety</h5>
-                                <span
-                                    class="fs-2 d-flex align-items-center py-1 d-inline">{{ Carbon\Carbon::now()->format('l, j F Y') }}
-                                    <span id="time" class="fs-2 px-2"></span></span>
-                            </div>
-
-                            <button id="themeModal" type="button" class="btn btn-secondary py-2 px-5 ms-auto"
-                                data-bs-toggle="modal" data-bs-target="#modalTheme">
-                                <h4 class=" fw-bolder text-light pt-1">
-                                    ${data.theme_name}
-                                </h4>
-                            </button>
-                        `);
-                        $('#formModalTheme').html('');
-                        $('#formModalTheme').html(`
-                            <div id="formModalTheme">
-                            <div class="mb-3">
-                                <label class="mb-2">Current Theme</label>
-                                <input type="text" class="form-control" placeholder="" disabled
-                                    value="${data.theme_name}">
-                            </div>
-                        `);
-                    } else {
-                        notif('error', data.message);
-                    }
-                },
-                error: function(xhr) {
-                    if (xhr.status == 0) {
-                        notif("error", 'Connection Error');
-                        return;
-                    }
-                    notif("error", 'Internal Server Error');
-                }
-            });
+            $('#supervisorForm').on('click', function() { select("{{ url('dashboard/selectSupervisor') }}", $('#supervisorSelect').val(), '#supervisorModal', this); });
+            $('#firstPicForm').on('click', function() { select("{{ url('dashboard/selectFirstPic') }}", $('#firstPicSelect').val(), '#firstPicModal', this); });
+            $('#secondPicForm').on('click', function() { select("{{ url('dashboard/selectSecondPic') }}", $('#secondPicSelect').val(), '#secondPicModal', this); });
+            if (window.Pusher) {
+                const pusher = new Pusher('8ee9e8a15df964407aec', { cluster: 'ap1', forceTLS: true });
+                pusher.subscribe('henkaten').bind('DashboardUpdated', () => {
+                    if (!document.querySelector('.modal.show')) location.reload();
+                });
+            }
         });
-
-        $('#secondPic').on('click', function() {
-            if (!localStorage.getItem('firstPic')) {
-                notif('error', 'Tambah PIC pertama dahulu!');
-                return;
-            }
-
-            $('#secondPic').attr('data-bs-target', '#secondPicModal');
-        });
-
-        Paho.MQTT.DEBUG = true;
-
-        let client;
-
-        function connectMQTT() {
-            // Create an MQTT client instance
-            clientId = "client_" + Math.random().toString(16).substr(2, 8);
-            client = new Paho.MQTT.Client("wss://172.18.3.70:8083/mqtt", clientId);
-
-            // Set callback handlers
-            client.onConnectionLost = onConnectionLost;
-            client.onMessageArrived = onMessageArrived;
-
-            // Connect the client, providing an onConnect callback
-            client.connect({
-                onSuccess: onConnect,
-                onFailure: onFailure,
-            });
-        }
-
-        function onConnect() {
-            console.log('Connected');
-            client.subscribe("update");
-        }
-
-        function onFailure(error) {
-            console.error('Failed to connect to MQTT broker:', error.errorMessage);
-            console.log(error);
-            // Implement your own logic for handling connection failure, e.g., retry after a certain interval
-            setTimeout(connectMQTT, 5000);
-        }
-
-        function onConnectionLost(responseObject) {
-            if (responseObject.errorCode !== 0) {
-                console.log("Connection Lost: " + responseObject.errorMessage);
-                // Implement your own logic for handling connection loss, e.g., retry after a certain interval
-                setTimeout(connectMQTT, 5000);
-            }
-        }
-
-        function onMessageArrived(data) {
-            // update chart
-            if (data == '1') {
-                window.location.reload();
-            }
-        }
-
-        // connectMQTT();
-    });
-</script>
+    </script>
+@endpush

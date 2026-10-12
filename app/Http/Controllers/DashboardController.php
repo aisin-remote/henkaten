@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use Carbon\Carbon;
-use Pusher\Pusher;
 use App\Models\Line;
 use App\Models\Yell;
 use App\Models\Pivot;
@@ -27,12 +26,21 @@ use PhpMqtt\Client\MqttClient;
 use App\Models\HenkatenMachine;
 use App\Models\HenkatenMaterial;
 use App\Models\HenkatenManagement;
+use App\Models\SystemSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use App\Services\DashboardNotifier;
+use App\Services\LineStatusService;
 use PhpMqtt\Client\ConnectionSettings;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private DashboardNotifier $dashboardNotifier,
+        private LineStatusService $lineStatuses
+    ) {
+    }
+
     public function mqttConnect($topic, $message)
     {
         $server   = '172.18.3.70';
@@ -77,29 +85,23 @@ class DashboardController extends Controller
     }
     
     public function pushData($is_updated){
-        // connection to pusher
-        $options = array(
-            'cluster' => 'ap1',
-            'encrypted' => true
-        );
-
-        $pusher = new Pusher(
-            '8ee9e8a15df964407aec',
-            '36cee438943f3d49da89',
-            '1741472',
-            $options
-        );
-
-        // sending data
-        $result = $pusher->trigger('henkaten' , 'DashboardUpdated', $is_updated);
-
-        return $result;
+        $this->dashboardNotifier->afterCommit((bool) $is_updated);
     }
 
     public function portal()
     {
         $originIds = json_decode(auth()->user()->origin_id); // Decode the JSON field
-        $origins = Origin::with('line.henkaten')->whereIn('id', $originIds)->get(); // Retrieve the origins based on IDs
+        $origins = Origin::select('id', 'name')
+            ->with(['line' => fn ($query) => $query->select(
+                'id',
+                'origin_id',
+                'status_man',
+                'status_method',
+                'status_machine',
+                'status_material'
+            )])
+            ->whereIn('id', $originIds)
+            ->get();
 
         return view('pages.website.portal',[
             'origins' => $origins,
@@ -126,69 +128,24 @@ class DashboardController extends Controller
             return $this->portal();
         }
         
-        $today = Carbon::now()->day; // hanya ambil tanggal (tanpa bulan/tahun)
-
-        // Ambil record yang tanggal-nya sama dengan hari ini
-        $yell = Yell::whereDay('date', $today)->first(); // kalau lebih dari satu, bisa pakai get()
-        
-        // get current pivot
-        $currentTime = Carbon::now()->format('H:i:s');
+        $yell = Yell::whereDate('date', Carbon::today())->first();
         
         // get current pivot
         $currentDateTime = Carbon::now();
         $current_date = $currentDateTime->toDateString();
-        $current_time = $currentDateTime->toTimeString();
-        
-        // Determine if the time is before 06:00:00
-        $isBeforeMorningCutoff = $currentDateTime->lessThan(Carbon::parse('06:00:00'));
-
-        // Query Logic
-        $pivotQuery = Pivot::with('theme', 'firstPic', 'secondPic')
-                            ->where('origin_id', $empOrigin);
-
-        if ($isBeforeMorningCutoff) {
-            // If before 06:00 AM, consider the previous day as the active date
-            $previousDate = Carbon::parse($current_date)->subDay()->toDateString(); // '2024-08-05'
-            $pivotQuery->where('active_date', $previousDate);
-        } else {
-            // Otherwise, consider the current date as the active date
-            $pivotQuery->where('active_date', $current_date);
-        }
-                            
-        $pivot = $pivotQuery->first();
-
-        $shifts = [
-            'Non Shift' => ['start' => '07:15:00', 'end' => '16:20:00'],
-            'Shift 1' => ['start' => '06:00:00', 'end' => '14:15:00'],
-            'Shift 1 Long' => ['start' => '06:00:00', 'end' => '18:00:00'],
-            'Shift 2' => ['start' => '14:16:00', 'end' => '22:15:00'],
-            'Shift 3' => ['start' => '22:16:00', 'end' => '06:00:00'], // Spanning midnight
-            'Shift 3 Long' => ['start' => '18:00:00', 'end' => '06:00:00'],
+        // Briefing adalah konfigurasi efektif, bukan isian harian. Setiap jabatan
+        // memakai pilihan terakhirnya sampai user mengganti pilihan tersebut.
+        $pivot = (object) [
+            'supervisor' => Pivot::briefingPerson($empOrigin, 'supervisor', $current_date),
+            'firstPic' => Pivot::briefingPerson($empOrigin, 'firstPic', $current_date),
+            'secondPic' => Pivot::briefingPerson($empOrigin, 'secondPic', $current_date),
         ];
-        
-        // Initialize current shifts
-        $currentShifts = [];
 
-        // Determine the current shifts
-        foreach ($shifts as $shiftName => $shiftTimes) {
-            $startTime = $shiftTimes['start'];
-            $endTime = $shiftTimes['end'];
-            
-            if ($startTime > $endTime) { // Shift spans midnight
-                if (($currentTime >= $startTime && $currentTime <= '23:59:59') || ($currentTime >= '00:00:00' && $currentTime <= $endTime)) {
-                    $currentShifts[] = $shiftName;
-                }
-            } else { // Regular shift within the same day
-                if ($currentTime >= $startTime && $currentTime <= $endTime) {
-                    $currentShifts[] = $shiftName;
-                }
-            }
-        }
+        $currentShifts = Shift::activeAt($currentDateTime)->pluck('name')->all();
 
         // get active employee
         $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos','line'])
-                    ->where('active_from', '<=', Carbon::now())
-                    ->where('expired_at', '>=', Carbon::now())
+                    ->plannedAt($currentDateTime)
                     ->whereHas('shift', function ($query) use ($currentShifts) {
                         $query->whereIn('name', $currentShifts);
                     })
@@ -199,8 +156,7 @@ class DashboardController extends Controller
                     
         // get active PIC
         $activePic= PicActive::with(['shift', 'employee' ,'line'])
-                    ->where('active_from', '<=', Carbon::now())
-                    ->where('expired_at', '>=', Carbon::now())
+                    ->plannedAt($currentDateTime)
                     ->whereHas('shift', function ($query) use ($currentShifts) {
                         $query->whereIn('name', $currentShifts);
                     })
@@ -211,8 +167,7 @@ class DashboardController extends Controller
                     
         // get active MH
         $activeMh= MhActive::with(['shift', 'employee' ,'line'])
-                    ->where('active_from', '<=', Carbon::now())
-                    ->where('expired_at', '>=', Carbon::now())
+                    ->plannedAt($currentDateTime)
                     ->whereHas('shift', function ($query) use ($currentShifts) {
                         $query->whereIn('name', $currentShifts);
                     })
@@ -223,38 +178,11 @@ class DashboardController extends Controller
 
         // get henkaten where status still active
         $activeProblems = Henkaten::with(['shift', 'line.origin'])
-            ->where(function ($query) use ($empOrigin, $currentTime, $current_date) {
-                $query->whereHas('line', function ($q) use ($empOrigin) {
-                    $q->where('origin_id', $empOrigin);
-                })
-                ->whereHas('shift', function ($q) use ($currentTime) {
-                    $q->where(function ($subQuery) use ($currentTime) {
-                        $subQuery->where('time_start', '<=', $currentTime)
-                                ->where('time_end', '>=', $currentTime);
-                    });
-                })
-                ->where('date', 'LIKE', $current_date . '%')
-                ->where('status', 'henkaten');
+            ->where('is_done', '0')
+            ->whereHas('line', function ($query) use ($empOrigin) {
+                $query->where('origin_id', $empOrigin);
             })
-            ->orWhere(function ($query) use ($empOrigin) {
-                $query->whereHas('line', function ($q) {
-                    $q->where('origin_id', env('ORIGIN_ELC'));
-                })
-                ->where('is_done', '0')
-                ->where(function ($subQuery) use ($empOrigin) {
-                    $subQuery->whereHas('line', function ($q) use ($empOrigin) {
-                        $q->where('origin_id', $empOrigin);
-                    });
-                });
-            })
-            ->orWhere(function ($query) use ($empOrigin, $current_date) {
-                $query->where('status', 'stop')
-                    ->where('is_done', '0')
-                    ->whereDate('date', $current_date) // opsional: hanya hari ini
-                    ->whereHas('line', function ($q) use ($empOrigin) {
-                        $q->where('origin_id', $empOrigin);
-                    });
-            })
+            ->latest()
             ->take(2)
             ->get();
 
@@ -271,7 +199,7 @@ class DashboardController extends Controller
             ->get();
 
         // Gabungkan dan pastikan tidak duplikat
-        $activeProblems = $latestStopDone->merge($activeProblems)->unique('id')->take(2);
+        $activeProblems = $activeProblems->merge($latestStopDone)->unique('id')->take(2);
 
         // in this page we will get all line status
         return view('pages.website.dashboard', [
@@ -280,7 +208,6 @@ class DashboardController extends Controller
             'activeEmployees' => $activeEmployees,
             'activePics' => $activePic,
             'activeMhs' => $activeMh,
-            'themes' => Theme::all(),
             'yell' => $yell,
             'employees' => Employee::select('id', 'name')
                 ->where('origin_id', $empOrigin)
@@ -290,8 +217,9 @@ class DashboardController extends Controller
                 ->where('origin_id', $empOrigin)
                 ->where('role', 'SPV')
                 ->get(),
-            'lines' => Line::where('origin_id', $empOrigin)->get(),
+            'lines' => Line::with('position')->where('origin_id', $empOrigin)->get(),
             'histories' => $activeProblems,
+            'bahanMeeting' => Henkaten::bahanMeeting($empOrigin),
             'lineGroups' => Origin::where('id', $empOrigin)->pluck('name')->first()
         ]);
     }
@@ -312,10 +240,55 @@ class DashboardController extends Controller
             $origins = Origin::where('id', $empOrigin)->first();
         }
 
-        // in this page we will get all line status
+        $now = Carbon::now();
+        $activeShiftIds = Shift::activeAt($now)->pluck('id');
+
+        $lines = Line::select([
+                'id',
+                'origin_id',
+                'name',
+                'total_emp',
+                'status_man',
+                'status_method',
+                'status_machine',
+                'status_material',
+                'updated_at',
+            ])
+            ->where('origin_id', $empOrigin)
+            ->withCount('position')
+            ->with(['employeeActive' => function ($query) use ($now, $activeShiftIds) {
+                $query->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
+                    ->plannedAt($now)
+                    ->whereIn('shift_id', $activeShiftIds)
+                    ->latest('created_at')
+                    ->with(['employee:id,name', 'shift:id,name']);
+            }])
+            ->get();
+
+        $activeProblems = Henkaten::select([
+                'id',
+                'line_id',
+                '4M',
+                'status',
+                'category',
+                'abnormality',
+                'date',
+            ])
+            ->whereIn('line_id', $lines->pluck('id'))
+            ->where('is_done', '0')
+            ->latest('date')
+            ->get()
+            ->groupBy('line_id')
+            ->map(fn ($problems) => $problems
+                ->sortByDesc(fn ($problem) => ['stop' => 2, 'henkaten' => 1][$problem->status] ?? 0)
+                ->first());
+
         return view('pages.website.lineDashboard', [
-            'lines' => Line::where('origin_id', $empOrigin)->get(),
-            'lineGroups' => Origin::where('id', $empOrigin)->pluck('name')->first()
+            'origin' => $origins,
+            'lines' => $lines,
+            'activeProblems' => $activeProblems,
+            'currentShift' => Shift::currentProductionAt($now),
+            'lineGroups' => $origins?->name,
         ]);
     }
 
@@ -338,9 +311,8 @@ class DashboardController extends Controller
         // get user role
         $role = auth()->user()->role;
 
-        $currentDate = Carbon::now()->format('Y-m-d');
-        $currentTime = Carbon::now()->format('H:i:s');
-
+        $now = Carbon::now();
+        $currentDate = $now->toDateString();
         // get all history
         $histories = Approval::with(['henkaten.troubleshoot.employee', 'henkaten.henkatenManagement'])
                         ->where(function ($query) {
@@ -363,39 +335,11 @@ class DashboardController extends Controller
                         ->latest()
                         ->get();
 
-        // get man power at spesific line and range of time
-        $shifts = [
-            'Non Shift' => ['start' => '07:15:00', 'end' => '16:20:00'],
-            'Shift 1' => ['start' => '06:00:00', 'end' => '14:15:00'],
-            'Shift 1 Long' => ['start' => '06:00:00', 'end' => '18:00:00'],
-            'Shift 2' => ['start' => '14:16:00', 'end' => '22:15:00'],
-            'Shift 3' => ['start' => '22:16:00', 'end' => '06:00:00'], // Spanning midnight
-            'Shift 3 Long' => ['start' => '18:00:00', 'end' => '06:00:00'],
-        ];
-        
-        // Initialize current shift
-        $currentShifts = [];
-        
-        // Determine the current shifts
-        foreach ($shifts as $shiftName => $shiftTimes) {
-            $startTime = $shiftTimes['start'];
-            $endTime = $shiftTimes['end'];
-            
-            if ($startTime > $endTime) { // Shift spans midnight
-                if (($currentTime >= $startTime && $currentTime <= '23:59:59') || ($currentTime >= '00:00:00' && $currentTime <= $endTime)) {
-                    $currentShifts[] = $shiftName;
-                }
-            } else { // Regular shift within the same day
-                if ($currentTime >= $startTime && $currentTime <= $endTime) {
-                    $currentShifts[] = $shiftName;
-                }
-            }
-        }
+        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
 
         // get active employee
         $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos'])
-            ->where('active_from', '<=', Carbon::now())
-            ->where('expired_at', '>=', Carbon::now())
+            ->plannedAt($now)
             ->where('line_id', $lineId->id)
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
@@ -408,8 +352,7 @@ class DashboardController extends Controller
 
         // get active pic
         $activePic = PicActive::with(['shift', 'employee'])
-            ->where('active_from', '<=', Carbon::now())
-            ->where('expired_at', '>=', Carbon::now())
+            ->plannedAt($now)
             ->where('line_id', $lineId->id)
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
@@ -418,8 +361,7 @@ class DashboardController extends Controller
             
         // get active mh
         $activeMh = MhActive::with(['shift', 'employee'])
-            ->where('active_from', '<=', Carbon::now())
-            ->where('expired_at', '>=', Carbon::now())
+            ->plannedAt($now)
             ->where('line_id', $lineId->id)
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
@@ -428,7 +370,7 @@ class DashboardController extends Controller
 
         // get man henkaten
         $manHenkaten = Troubleshoot::with(['henkaten.shift', 'manAfter', 'manBefore', 'picAfter', 'picBefore'])
-            ->whereHas('henkaten', function ($query) use ($lineId, $currentDate, $currentTime, $currentShifts) {
+            ->whereHas('henkaten', function ($query) use ($lineId, $currentDate, $currentShifts) {
                 $query
                     ->where('date', 'LIKE', $currentDate . '%')
                     ->where('line_id', $lineId->id)
@@ -438,13 +380,32 @@ class DashboardController extends Controller
             })
             ->get();
 
-        $attendance = Attendance::whereDate('created_at', $currentDate)->get();
+        $attendance = Attendance::whereDate('created_at', $currentDate)
+            ->whereIn('employee_active_id', $activeEmployees->pluck('id'))
+            ->get();
+
+        $showUnscannedEmployeesOnMap = SystemSetting::boolean(
+            $empOrigin,
+            SystemSetting::SHOW_UNSCANNED_EMPLOYEES_ON_MAP,
+            $empOrigin === env('ORIGIN_BODY')
+        );
+
+        $line = $lineId;
+
+        // dua kolom saja: dipakai untuk tombol tetangga dan kotak lompat line
+        $daftarLine = Line::where('origin_id', $empOrigin)
+            ->get(['id', 'name'])
+            ->sort(fn ($a, $b) => strnatcasecmp($a->name, $b->name))
+            ->values();
+
+        [$lineSebelum, $lineSesudah] = Line::tetangga($daftarLine, $line->id);
 
         return view('pages.website.line', [
             'origin' => $origins,
             'attendance' => $attendance,
-            'line' => Line::findOrFail($lineId->id),
-            'lineMap' => Line::where('id', $lineId->id)->first(),
+            'showUnscannedEmployeesOnMap' => $showUnscannedEmployeesOnMap,
+            'line' => $line,
+            'lineMap' => $line,
             'employees' => Employee::where('origin_id', $empOrigin)->get(),
             // 'employees' => Employee::doesntHave('employeeActive')
             //     ->where('origin_id', $empOrigin)
@@ -454,56 +415,111 @@ class DashboardController extends Controller
             'activeMh' => $activeMh,
             'histories' => $histories,
             'manHenkaten' => $manHenkaten,
-            'attendance' => $attendance,
-            'henkatenManagements' => HenkatenManagement::all(),
+            'henkatenManagements' => HenkatenManagement::where('origin_id', $empOrigin)->get(),
+            'daftarLine' => $daftarLine,
+            'lineSebelum' => $lineSebelum,
+            'lineSesudah' => $lineSesudah,
+            'abnormalityBerulang' => Henkaten::berulangDiLine($line->id),
+            'saranIsian' => Troubleshoot::saranIsian($line->id),
         ]);
     }
 
-    public function report()
+    public function report(Request $request, $originId = null)
     {
-        return view('pages.website.report');
+        $allowedOrigins = json_decode(auth()->user()->origin_id, true);
+        $empOrigin = $originId;
+
+        if (!$empOrigin) {
+            $empOrigin = is_array($allowedOrigins)
+                ? ($allowedOrigins[0] ?? null)
+                : auth()->user()->origin_id;
+        }
+
+        $origin = Origin::find($empOrigin);
+        try {
+            $month = Carbon::createFromFormat('!Y-m', $request->query('month', Carbon::now()->format('Y-m')));
+        } catch (\Throwable) {
+            $month = Carbon::now();
+        }
+        $start = $month->copy()->startOfMonth();
+        $end = $month->copy()->endOfMonth();
+        $baseRecords = Henkaten::query()
+            ->whereHas('line', fn($query) => $query->where('origin_id', $empOrigin))
+            ->whereBetween('date', [$start, $end]);
+
+        $totalRecords = (clone $baseRecords)->count();
+        $affectedLines = (clone $baseRecords)->distinct()->count('line_id');
+        $distribution = (clone $baseRecords)
+            ->select('4M')
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('4M')
+            ->pluck('total', '4M');
+        $dailyCounts = (clone $baseRecords)
+            ->selectRaw('DATE(date) as day, COUNT(*) as total')
+            ->groupByRaw('DATE(date)')
+            ->pluck('total', 'day');
+        $records = (clone $baseRecords)
+            ->with(['line:id,name', 'shift:id,name'])
+            ->orderByDesc('date')
+            ->limit(20)
+            ->get();
+
+        return view('pages.website.report', compact(
+            'records',
+            'origin',
+            'start',
+            'end',
+            'totalRecords',
+            'affectedLines',
+            'distribution',
+            'dailyCounts'
+        ));
     }
 
     public function updateLineStatus(Line $lineId, Request $request)
     {
         $onOffSwitch = $request->onOffSwitch;
 
-        $line = Line::findOrFail($lineId->id);
+        if (!in_array($onOffSwitch, ['off', 'running'], true)) {
+            return [
+                'status' => 'error',
+                'message' => 'Status tujuan harus OFF atau running!'
+            ];
+        }
 
-        // get current status of each status
-        $status_man = $line->status_man;
-        $status_method = $line->status_method;
-        $status_machine = $line->status_machine;
-        $status_material = $line->status_material;
+        try {
+            DB::beginTransaction();
 
-        $all_stat = [
-            'status_man' => $status_man,
-            'status_method' => $status_method,
-            'status_machine' => $status_machine,
-            'status_material' => $status_material,
-        ];
+            $line = Line::whereKey($lineId->id)->lockForUpdate()->firstOrFail();
+            $statuses = $line->only([
+                'status_man',
+                'status_method',
+                'status_machine',
+                'status_material',
+            ]);
 
-        $stat_to_update = [];
-        
-        foreach($all_stat as $key => $value){
-            if($value == 'off'|| $value == 'running'){
-                array_push($stat_to_update, $key);
-            }else{
+            if (collect($statuses)->contains(fn ($status) => !in_array($status, ['off', 'running'], true))) {
+                DB::rollBack();
+
                 return [
                     'status' => 'error',
                     'message' => 'Status Line harus OFF atau running!'
                 ];
             }
-        }
 
-        try {   
-            DB::beginTransaction();
+            $resolvedStatuses = $this->lineStatuses->syncAll($line, $onOffSwitch);
 
-            for($i = 0; $i < count($stat_to_update); $i++) {
-                $line->update([
-                    $stat_to_update[$i] => $onOffSwitch,
-                ]);
+            if (collect($resolvedStatuses)->contains(fn ($status) => $status !== $onOffSwitch)) {
+                DB::rollBack();
+
+                return [
+                    'status' => 'error',
+                    'message' => 'Masih ada HENKATEN atau STOP yang belum diselesaikan!'
+                ];
             }
+
+            $line->save();
+            $this->pushData(true);
 
             DB::commit();
             return ['status' => 'success'];
@@ -686,7 +702,7 @@ class DashboardController extends Controller
                         ->where('origin_id', $empOrigin)
                         ->first();
 
-        $employee = Employee::where('id', $pic)->first();
+        $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
         if (!$employee) {
             return response()->json(
                 [
@@ -777,17 +793,10 @@ class DashboardController extends Controller
             ]);
         }
 
-        $existingPics = Pivot::where(function ($query) use ($pic) {
-            $query->where('first_pic_id', $pic)->orWhere('second_pic_id', $pic);
-        })
-            ->whereDate('active_date', '=', now()->toDateString()) // Menggunakan toDateString() untuk mendapatkan tanggal saja
-            ->where('origin_id', $empOrigin)
-            ->first();
-
-        if ($existingPics) {
+        if (Pivot::briefingPerson($empOrigin, 'secondPic', now()->toDateString())?->id === $pic) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Karyawan ini sudah menjadi PIC 1 atau PIC 2.',
+                'message' => 'Karyawan ini sudah menjadi Leader 1 atau Leader 2.',
             ]);
         }
 
@@ -797,7 +806,7 @@ class DashboardController extends Controller
                         ->where('origin_id', $empOrigin)
                         ->first();
 
-        $employee = Employee::where('id', $pic)->first();
+        $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
         if (!$employee) {
             return response()->json(
                 [
@@ -861,7 +870,7 @@ class DashboardController extends Controller
         return response()->json(
             [
                 'status' => 'success',
-                'message' => 'PIC berhasil ditambahkan!',
+                'message' => 'Leader 1 berhasil ditambahkan!',
                 'name' => $employee->name,
                 'photo' => $employee->photo,
                 'role' => $employee->role,
@@ -892,17 +901,10 @@ class DashboardController extends Controller
             ]);
         }
 
-        $existingPics = Pivot::where(function ($query) use ($pic) {
-            $query->where('first_pic_id', $pic)->orWhere('second_pic_id', $pic);
-        })
-            ->whereDate('active_date', '=', now()->toDateString()) // Menggunakan toDateString() untuk mendapatkan tanggal saja
-            ->where('origin_id', $empOrigin)
-            ->first();
-
-        if ($existingPics) {
+        if (Pivot::briefingPerson($empOrigin, 'firstPic', now()->toDateString())?->id === $pic) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Karyawan ini sudah menjadi PIC 1 atau PIC 2.',
+                'message' => 'Karyawan ini sudah menjadi Leader 1 atau Leader 2.',
             ]);
         }
 
@@ -912,7 +914,7 @@ class DashboardController extends Controller
                         ->where('origin_id', $empOrigin)
                         ->first();
 
-        $employee = Employee::where('id', $pic)->first();
+        $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
         if (!$employee) {
             return response()->json(
                 [
@@ -976,7 +978,7 @@ class DashboardController extends Controller
         return response()->json(
             [
                 'status' => 'success',
-                'message' => 'PIC berhasil ditambahkan!',
+                'message' => 'Leader 2 berhasil ditambahkan!',
                 'name' => $employee->name,
                 'photo' => $employee->photo,
                 'role' => $employee->role,

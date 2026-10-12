@@ -1,167 +1,80 @@
 @extends('layouts.root.main')
 
 @section('main')
-    <div class="row">
-        <div class="card">
-            <div class="card-header" style="background-color: white;">
-                <div class="row">
-                    <div class="col-10">
-                        <h4 class="fw-4">
-                            Employee Planning List
-                            <h6 class="text-muted">
-                                {{ Carbon\Carbon::now()->format('l, j F Y') }}
-                            </h6>
-                        </h4>
-                    </div>
-                </div>
-            </div>
-            <div class="card-body p-3">
-                <table class="table text-nowrap align-middle mb-0" id="henkatenHistory" style="width:100%">
-                    <thead>
-                        <tr>
-                            <th>Shift</th>
-                            <th>Name</th>
-                            <th>role</th>
-                            <th>Active Date</th>
-                            <th>Line</th>
-                            <th>Henkaten History</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($employees as $emp)
-                            @php
-                                if ($emp->employee->role == 'JP') {
-                                    $color = 'danger';
-                                } else {
-                                    $color = 'warning';
-                                }
-                            @endphp
-                            <tr>
-                                <td>{{ $emp->shift->name }}</td>
-                                <td class="ps-0 text-truncate">
-                                    <img src="{{ asset('uploads/doc/' . $emp->employee->photo) }}"
-                                        class="rounded img-fluid me-2" width="40" alt="{{ $emp->employee->name }}">
-                                    <span class="ps-2 fw-semibold">{{ $emp->employee->name }}</span>
-                                </td>
-                                <td>
-                                    <span class="badge rounded-pill bg-{{ $color }} p-2 px-3">
-                                        {{ $emp->employee->role }}
-                                    </span>
-                                </td>
-                                <td>{{ Carbon\Carbon::parse($emp->active_from)->format('j F Y') }} -
-                                    {{ Carbon\Carbon::parse($emp->expired_at)->format('j F Y') }}
-                                </td>
-                                <td>{{ $emp->line->name }}</td>
-                                <td>
-                                    <div class="progress" style="height: 20px">
-                                        <div class="progress-bar bg-danger" role="progressbar" style="width: 25%"
-                                            aria-valuenow="15" aria-valuemin="0" aria-valuemax="100"></div>
-                                        <div class="progress-bar bg-cyan" role="progressbar" style="width: 25%"
-                                            aria-valuenow="30" aria-valuemin="0" aria-valuemax="100"></div>
-                                        <div class="progress-bar bg-info" role="progressbar" style="width: 25%"
-                                            aria-valuenow="20" aria-valuemin="0" aria-valuemax="100"></div>
-                                        <div class="progress-bar bg-success" role="progressbar" style="width: 25%"
-                                            aria-valuenow="20" aria-valuemin="0" aria-valuemax="100"></div>
-                                    </div>
-                                </td>
-                                <td>
-                                    <button class="btn btn-primary view-employee" data-bs-toggle="modal"
-                                        data-bs-target="#employeeModal{{ $emp->id }}">Detail</button>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
+    @php
+        $byLine = $employees->groupBy('line_id');
+        $totalPositions = $lines->sum(fn($line) => $line->position->count());
+        $filledPositions = $employees->whereNotNull('pos_id')->count();
+        $fullLines = $lines->filter(fn($line) => $byLine->get($line->id, collect())->whereNotNull('pos_id')->count() >= $line->position->count())->count();
+    @endphp
+
+    <div class="toolbar">
+        <div class="me-auto"><h1>Active Employee</h1><div class="sub">Operator yang sedang bertugas · {{ $shift->name ?? 'Shift aktif' }}</div></div>
+        <div class="search"><i class="ti ti-search"></i><input class="form-control form-control-sm" type="search" id="employeeSearch" placeholder="Cari operator..."></div>
+        <a href="{{ route('employeePlanning.index', request()->route('originId')) }}" class="btn btn-primary"><i class="ti ti-calendar-plus"></i> Atur planning</a>
     </div>
 
-    @foreach ($employees as $emp)
-        <div class="modal fade" id="employeeModal{{ $emp->id }}" tabindex="-1" role="dialog"
-            aria-labelledby="employeeModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-md" role="document">
-                <div class="modal-content p-3">
-                    <div class="modal-body">
-                        <div class="row justify-content-center">
-                            <div class="col-lg-12 col-md-12">
-                                <div class="text-center">
-                                    <img src="{{ asset('uploads/doc/' . $emp->employee->photo) }}"
-                                        class="rounded-1 img-fluid" width="150">
-                                    <div class="mt-n2">
-                                        <span class="badge bg-primary">{{ $emp->employee->role }}</span>
-                                        <h3 class="card-title mt-3">{{ $emp->employee->name }}</h3>
-                                        <h6 class="card-subtitle">{{ $emp->line->name }} ({{ $emp->shift->name }})</h6>
-                                        <h6 class="card-subtitle">
-                                            {{ Carbon\Carbon::parse($emp->active_from)->format('j F Y') }} -
-                                            {{ Carbon\Carbon::parse($emp->expired_at)->format('j F Y') }}
-                                        </h6>
-                                    </div>
-                                    <div class="row mt-3 justify-content-center">
-                                        <div class="col-6">
-                                            <div class="py-2 px-3 bg-light rounded d-flex align-items-center">
-                                                <div class="ms-2 text-start">
-                                                    <h6 class="fw-normal text-muted mb-2">Skill</h6>
-                                                    @foreach ($skills as $skill)
-                                                        @php
-                                                            $employeeSkillIds = $empSkills
-                                                                ->where('employee_id', $emp->employee_id)
-                                                                ->pluck('skill_id')
-                                                                ->all();
-                                                            $employeeSkills = $allSkills->whereIn(
-                                                                'id',
-                                                                $employeeSkillIds,
-                                                            );
-                                                        @endphp
-                                                    @endforeach
-                                                    @foreach ($employeeSkills as $skill)
-                                                        <h4 class="mb-0 fs-5">{{ $skill->name }}</h4>
-                                                    @endforeach
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-6">
-                                            <div class="py-2 px-3 bg-light rounded d-flex align-items-center">
-                                                <div class="ms-2 text-start">
-                                                    <h6 class="fw-normal text-muted mb-2">Level</h6>
-                                                    @foreach ($employeeSkills as $skill)
-                                                        <div class="progress mb-2" style="height: 15px; width: 10vw">
-                                                            <div class="progress-bar" role="progressbar"
-                                                                style="width: {{ $skill->level * 20 }}%;"
-                                                                aria-valuenow="{{ $skill->level }}" aria-valuemin="0"
-                                                                aria-valuemax="5">
-                                                                {{ $skill->level }}
-                                                            </div>
-                                                        </div>
-                                                    @endforeach
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+    <div class="kpis">
+        <div class="kpi"><div class="k">Operator bertugas</div><div class="v">{{ $employees->count() }}</div><div class="d">{{ $shift->name ?? 'shift aktif' }}</div></div>
+        <div class="kpi"><div class="k">Pos terisi</div><div class="v {{ $filledPositions < $totalPositions ? 'text-warning' : 'text-success' }}">{{ $filledPositions }} / {{ $totalPositions }}</div><div class="d">{{ max(0, $totalPositions - $filledPositions) }} pos kosong</div></div>
+        <div class="kpi"><div class="k">Line penuh</div><div class="v text-success">{{ $fullLines }}</div><div class="d">dari {{ $lines->count() }} line</div></div>
+        <div class="kpi"><div class="k">Belum ditempatkan</div><div class="v {{ $employees->whereNull('pos_id')->count() ? 'text-danger' : '' }}">{{ $employees->whereNull('pos_id')->count() }}</div><div class="d">perlu dicek</div></div>
+    </div>
+
+    <div class="row g-3" id="activeEmployeeGrid">
+        @forelse ($lines as $line)
+            @php
+                $lineEmployees = $byLine->get($line->id, collect())->sortBy(fn($active) => (int) optional($active->pos)->pos);
+                $lineShifts = $lineEmployees->pluck('shift')->filter()->unique('id');
+                $capacity = $line->position->count();
+                $gap = max(0, $capacity - $lineEmployees->whereNotNull('pos_id')->count());
+            @endphp
+            <div class="col-12 col-xl-6 active-line" data-search="{{ strtolower($line->name.' '.$lineEmployees->pluck('employee.name')->implode(' ')) }}">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <div>
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <h4 class="card-title">{{ $line->name }}</h4>
+                                @foreach ($lineShifts as $lineShift)
+                                    <span class="badge bg-light-info">{{ $lineShift->displayLabel() }}</span>
+                                @endforeach
                             </div>
+                            <p class="card-subtitle">{{ $lineEmployees->count() }} dari {{ $capacity }} pos terisi</p>
                         </div>
+                        <span class="badge {{ $gap ? 'bg-light-warning' : 'bg-light-success' }}">{{ $gap ? $gap.' pos kosong' : 'Lengkap' }}</span>
+                    </div>
+                    <div class="card-body pt-0">
+                        @forelse ($lineEmployees as $active)
+                            @php
+                                $name = $active->employee->name ?? '-';
+                                $initials = collect(explode(' ', $name))->take(2)->map(fn($p) => mb_substr($p, 0, 1))->implode('');
+                            @endphp
+                            <a class="person" href="{{ route('detailEmployee', $active->employee_id) }}">
+                                @if (optional($active->employee)->photo && is_file(public_path('uploads/doc/'.$active->employee->photo)))
+                                    <img src="{{ asset('uploads/doc/'.$active->employee->photo) }}" alt="{{ $name }}" style="width:40px;height:40px;border-radius:50%;object-fit:cover">
+                                @else
+                                    <span class="av">{{ strtoupper($initials) }}</span>
+                                @endif
+                                <span class="me-auto"><b>{{ $name }}</b><small>{{ optional($active->pos)->pos ? 'Pos '.optional($active->pos)->pos : 'Belum ada pos' }}</small></span>
+                                <span class="badge bg-light-success">Aktif</span>
+                            </a>
+                        @empty
+                            <div class="empty"><i class="ti ti-users-off"></i><p>Belum ada operator pada line ini.</p></div>
+                        @endforelse
                     </div>
                 </div>
             </div>
-        </div>
-    @endforeach
+        @empty
+            <div class="col-12"><div class="card"><div class="empty"><i class="ti ti-layout-grid-remove"></i><p>Belum ada line untuk origin ini.</p></div></div></div>
+        @endforelse
+    </div>
 @endsection
-<script src={{ asset('js/jquery-3.6.3.min.js') }} integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
-<script>
-    $(document).ready(function() {
-        // initialize datatable
-        $('#henkatenHistory').DataTable({
-            scrollX: true,
-        });
-    });
 
-    $(document).ready(function() {
-        $('.view-employee').on('click', function() {
-            // Menampilkan modal dengan ID yang sesuai
-            var targetModal = $(this).data('bs-target');
-            $(targetModal).modal('show');
+@push('scripts')
+    <script>
+        document.getElementById('employeeSearch')?.addEventListener('input', function() {
+            const query = this.value.trim().toLowerCase();
+            document.querySelectorAll('.active-line').forEach(card => card.hidden = !card.dataset.search.includes(query));
         });
-    });
-</script>
+    </script>
+@endpush

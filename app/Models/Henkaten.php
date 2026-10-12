@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Facades\DB;
 
 class Henkaten extends Model
 {
@@ -43,5 +44,94 @@ class Henkaten extends Model
     public function approval()
     {
         return $this->hasOne(Approval::class);
+    }
+
+    /**
+     * Bahan meeting pagi: abnormality sejak kemarin, dikelompokkan per shift.
+     *
+     * Rapat pagi membahas "ada apa semalam / kemarin", jadi jendelanya mulai
+     * kemarin pukul 00:00 — itu mencakup tiga shift kemarin DAN shift malam
+     * yang baru berakhir pagi ini. Volumenya memang segitu: rata-rata 1–5
+     * kejadian per plant per hari, puncaknya 17.
+     *
+     * Dikelompokkan lewat Shift::occurrenceKey(), bukan tanggal kejadian.
+     * Shift 3 berjalan melewati tengah malam; kalau dikunci ke tanggal, satu
+     * shift yang sama terbelah jadi dua kelompok.
+     *
+     * Status tiap baris memakai Approval::lengkap() lewat withExists — aturan
+     * "sudah beres" cuma boleh hidup di satu tempat.
+     */
+    public static function bahanMeeting($originId, ?\Carbon\Carbon $sejak = null)
+    {
+        $sejak ??= \Carbon\Carbon::yesterday();
+
+        return static::with(['line:id,name', 'shift'])
+            ->withExists([
+                'troubleshoot as sudah_ditangani',
+                'approval as approval_lengkap' => fn ($q) => $q->lengkap(),
+            ])
+            ->where('date', '>=', $sejak)
+            ->whereHas('line', fn ($q) => $q->where('origin_id', $originId))
+            ->orderByDesc('date')
+            ->get()
+            ->groupBy(fn ($h) => $h->shift
+                ? $h->shift->occurrenceKey(\Carbon\Carbon::parse($h->date))
+                : \Carbon\Carbon::parse($h->date)->toDateString() . ':tanpa-shift');
+    }
+
+    /**
+     * Abnormality yang sudah pernah terjadi lebih dari sekali di satu line,
+     * beserta penanganan terakhir yang tercatat untuknya.
+     *
+     * Henkaten gunanya mencegah hal yang sama terulang, tapi tidak ada satu
+     * pun tempat di sistem ini yang bilang "ini yang ke sekian". Di produksi
+     * ada 202 kombinasi line+abnormality yang berulang; yang terbanyak 8 kali.
+     *
+     * Dikelompokkan per 4M karena modal pelaporannya juga per 4M. Kuncinya
+     * dinormalkan: collation MySQL memang sudah case-insensitive, sqlite
+     * tidak — ditulis eksplisit supaya keduanya sama.
+     */
+    public static function berulangDiLine($lineId, int $minimal = 2)
+    {
+        // ponytail: cocok persis (setelah lower+trim), bukan kemiripan. Di
+        // MA007 "Leak general NG" dan "9TM leak general NG" jadi dua baris
+        // padahal mungkin satu masalah. Kalau itu mulai mengganggu, naikkan ke
+        // FULLTEXT MATCH..AGAINST — bukan Levenshtein di PHP atas 696 baris.
+        $kunci = 'LOWER(TRIM(abnormality))';
+
+        $ringkas = static::where('line_id', $lineId)
+            ->whereNotNull('abnormality')
+            ->where('abnormality', '<>', '')
+            ->selectRaw("`4M` as jenis, {$kunci} as kunci, COUNT(*) as jumlah, MAX(abnormality) as teks, MAX(`date`) as terakhir")
+            ->groupBy('jenis', 'kunci')
+            ->havingRaw('COUNT(*) >= ?', [$minimal])
+            ->orderByDesc('jumlah')
+            ->get();
+
+        if ($ringkas->isEmpty()) {
+            return collect();
+        }
+
+        $cap = fn ($henkaten) => $henkaten->{'4M'} . '|' . mb_strtolower(trim($henkaten->abnormality));
+
+        // Penanganan terakhir yang benar-benar ADA: kejadian terbaru belum
+        // tentu sudah di-troubleshoot, jadi tidak bisa ambil yang paling baru
+        // lalu berharap isinya terisi.
+        $penanganan = static::where('line_id', $lineId)
+            ->whereHas('troubleshoot')
+            ->whereIn(DB::raw($kunci), $ringkas->pluck('kunci'))
+            ->with('troubleshoot:id,henkaten_id,troubleshoot')
+            ->latest('date')
+            ->get(['id', '4M', 'abnormality', 'date'])
+            ->unique($cap)
+            ->keyBy($cap);
+
+        return $ringkas->map(fn ($baris) => [
+            'jenis' => $baris->jenis,
+            'teks' => $baris->teks,
+            'jumlah' => (int) $baris->jumlah,
+            'terakhir' => $baris->terakhir,
+            'solusi' => $penanganan->get($baris->jenis . '|' . $baris->kunci)?->troubleshoot?->troubleshoot,
+        ])->groupBy('jenis');
     }
 }

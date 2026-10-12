@@ -1,179 +1,204 @@
-<aside class="left-sidebar">
-    <!-- Sidebar scroll-->
-    <div>
-        <!-- Sidebar navigation-->
-        <nav class="sidebar-nav scroll-sidebar container-fluid mw-100" style="padding-left: 80px">
-            <ul id="sidebarnav">
-                <!-- ============================= -->
-                <!-- Home -->
-                <!-- ============================= -->
-                <li class="nav-small-cap">
-                    <i class="ti ti-dots nav-small-cap-icon fs-4"></i>
-                    <span class="hide-menu">Home</span>
-                </li>
-                <!-- =================== -->
-                <!-- Dashboard -->
-                <!-- =================== -->
-                <li class="sidebar-item">
-                    <a class="sidebar-link sidebar-link" href="/dashboard" aria-expanded="false" id="dashboard-link">
-                        <span class="rounded-3">
-                            <i class="ti ti-home"></i>
-                        </span>
-                        <span class="hide-menu">Dashboard</span>
-                    </a>
-                </li>
-                <li class="sidebar-item">
-                    <a class="sidebar-link sidebar-link" href="/lineDashboard" aria-expanded="false"
-                        id="lineDashboard-link">
-                        <span class="rounded-3">
-                            <i class="ti ti-article"></i>
-                        </span>
-                        <span class="hide-menu">Lines</span>
-                    </a>
-                </li>
-                <li class="nav-small-cap">
-                    <i class="ti ti-dots nav-small-cap-icon fs-4"></i>
-                    <span class="hide-menu">Icons</span>
-                </li>
-                <!-- =================== -->
-                <!-- Tabler Icon -->
-                <!-- =================== -->
-                {{-- <li class="sidebar-item">
-                    <a class="sidebar-link sidebar-link" href="/employee" aria-expanded="false">
-                        <span class="rounded-3">
-                            <i class="ti ti-users"></i>
-                        </span>
-                        <span class="hide-menu">Active Employee</span>
-                    </a>
-                </li> --}}
-                <li class="sidebar-item">
-                    <a class="sidebar-link sidebar-link" href="/employee/planning" aria-expanded="false"
-                        id="planning-link">
-                        <span class="rounded-3">
-                            <i class="ti ti-calendar-time"></i>
-                        </span>
-                        <span class="hide-menu">Planning</span>
-                    </a>
-                </li>
-                <li class="sidebar-item">
-                    <a href="/history" class="sidebar-link has-arrow" aria-expanded="false">
-                        <span>
-                            <i class="ti ti-clock-history"></i>
-                        </span>
-                        <span class="hide-menu">History</span>
-                    </a>
-                    <ul aria-expanded="false" class="collapse first-level">
-                        <li class="sidebar-item">
-                            <a href="/history" class="sidebar-link history-link">
-                                <i class="ti ti-notebook"></i>
-                                <span class="hide-menu">Henkaten</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/safetyThemeHistory" class="sidebar-link" id="safety-theme-link">
-                                <i class="ti ti-shield"></i>
-                                <span class="hide-menu">Safety Theme</span>
-                            </a>
-                        </li>
-                    </ul>
-                </li>
-                <li class="sidebar-item">
-                    <a class="sidebar-link sidebar-link" href="/attendance" aria-expanded="false" id="attendance-link">
-                        <span class="rounded-3">
-                            <i class="ti ti-scan"></i>
-                        </span>
-                        <span class="hide-menu">Attendance</span>
-                    </a>
-                </li>
-                <li class="sidebar-item">
-                    <a href="/henkatenManagement" class="sidebar-link has-arrow" aria-expanded="false">
-                        <span>
-                            <i class="ti ti-box"></i>
-                        </span>
-                        <span class="hide-menu">Master</span>
-                    </a>
-                    <ul aria-expanded="false" class="collapse first-level">
-                        <li class="sidebar-item">
-                            <a href="/henkatenManagement" class="sidebar-link" id="henkatenManagement-link">
-                                <i class="ti ti-book"></i>
-                                <span class="hide-menu">Henkaten Management</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/employee" class="sidebar-link" id="employee-link">
-                                <i class="ti ti-user"></i>
-                                <span class="hide-menu">Employee</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/lines" class="sidebar-link" id="addLine-link">
-                                <i class="ti ti-line"></i>
-                                <span class="hide-menu">Line</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/skill" class="sidebar-link" id="skill-link">
-                                <i class="ti ti-barbell"></i>
-                                <span class="hide-menu">Skill/Job</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/skill/minimum" class="sidebar-link" id="skillMinimum-link">
-                                <i class="ti ti-aperture"></i>
-                                <span class="hide-menu">Minimum Skill</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/theme" class="sidebar-link">
-                                <i class="ti ti-timeline-event-text"></i>
-                                <span class="hide-menu">Theme</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/yell" class="sidebar-link" id="skill-link">
-                                <i class="ti ti-volume"></i>
-                                <span class="hide-menu">yel-yel</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/opl" class="sidebar-link">
-                                <i class="ti ti-file-import"></i>
-                                <span class="hide-menu">OPL</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/standard" class="sidebar-link">
-                                <i class="ti ti-list-check"></i>
-                                <span class="hide-menu">Standard</span>
-                            </a>
-                        </li>
-                        <li class="sidebar-item">
-                            <a href="/skillMatrix" class="sidebar-link">
-                                <i class="ti ti-grid-dots"></i>
-                                <span class="hide-menu">Skill Matrix</span>
-                            </a>
-                        </li>
-                    </ul>
-                </li>
-            </ul>
-        </nav>
-        <!-- End Sidebar navigation -->
+{{--
+    Sidebar: grup yang bisa dibuka-tutup.
+
+    Dua hal yang WAJIB dipertahankan dari versi lama:
+      1. id="*-link" pada tautan. Skrip di main.blade.php menulis ulang href-nya
+         menjadi /path/{origin_id} untuk pengguna multi-origin. Menghapus id-nya
+         membuat perpindahan antar-origin diam-diam salah arah.
+      2. href dasar tanpa origin, karena skrip itulah yang menambahkannya.
+
+    Grup yang memuat halaman aktif terbuka sendiri; sisanya tertutup supaya
+    sidebar tidak menjadi daftar panjang.
+--}}
+@php
+    /*
+     * Daftar line untuk submenu Operasional > Line.
+     *
+     * Satu kueri per halaman, termasuk jumlah problem; relasi tidak dimuat.
+     *
+     * Href-nya sudah memuat origin, jadi tautan ini SENGAJA tanpa id="*-link":
+     * skrip penulis-ulang origin di main.blade.php tidak boleh menyentuhnya,
+     * nanti malah jadi /line/{origin} dan kehilangan id line-nya.
+     */
+    // logikanya pindah ke User::originAktif() supaya menu dan controller
+    // dokumen memakai aturan yang sama persis
+    $originAktif = auth()->user()?->originAktif(request()->route('originId'));
+
+    $lineMenu = $originAktif
+        ? App\Models\Line::where('origin_id', $originAktif)
+            ->select(['id', 'name'])
+            ->withCount(['henkaten as open_problems_count' => function ($query) {
+                // Bulan berjalan saja. Tanpa batas waktu angkanya cuma bisa naik
+                // dan jadi hiasan; yang berguna di sidebar adalah "masih perlu
+                // dikerjakan sekarang".
+                //
+                // "lengkap" mengikuti level di kolom status, bukan selalu tiga
+                // tanda tangan — lihat Approval::scopeLengkap()
+                $query->where('date', '>=', now()->startOfMonth())
+                    ->where(function ($problem) {
+                        $problem->whereDoesntHave('troubleshoot')
+                            ->orWhereDoesntHave('approval', fn ($approval) => $approval->lengkap());
+                    });
+            }])
+            ->get()
+            ->sort(fn ($a, $b) => strnatcasecmp($a->name, $b->name))
+            ->map(fn ($line) => [$line->name, '/line/' . $line->id . '/' . $originAktif, '/line/' . $line->id, $line->open_problems_count])
+            ->values()
+            ->all()
+        : [];
+
+    $menu = [
+        'Operasional' => [
+            'ti-activity',
+            [
+                ['Dashboard', '/dashboard', 'dashboard-link'],
+                // Disembunyikan sementara: isinya mirip Dashboard (papan andon
+                // semua line). Route /lineDashboard tetap hidup, jadi tautan
+                // lama & bookmark tidak mati — tinggal buka baris ini untuk
+                // memunculkannya lagi.
+                // ['Line', '/lineDashboard', 'lineDashboard-link'],
+                ['Line', null, null, $lineMenu],
+                ['Planning', '/employee/planning', 'planning-link'],
+                ['Active Employee', '/employee/active', 'active-employee-link'],
+                ['Attendance', '/attendance', 'attendance-link'],
+            ],
+        ],
+        'Henkaten' => [
+            'ti-alert-triangle',
+            [
+                ['History & Approval', '/history', 'history-link'],
+                ['Henkaten Management', '/henkatenManagement', 'henkatenManagement-link'],
+                ['Riwayat Yel-yel', '/safetyThemeHistory', 'safety-theme-link'],
+            ],
+        ],
+        'Karyawan' => [
+            'ti-users',
+            [
+                ['Master Employee', '/employee', 'employee-master-link'],
+            ],
+        ],
+        'Skill' => [
+            'ti-barbell',
+            [
+                ['Skill / Job', '/skill', 'skill-link'],
+                ['Minimum Skill', '/skill/minimum', 'skillMinimum-link'],
+                ['Skill Matrix', '/skillMatrix', 'skillMatrix-link'],
+            ],
+        ],
+        'Master & Dokumen' => [
+            'ti-database',
+            [
+                ['Master Line', '/lines', 'addLine-link'],
+                ['Standard', '/standard', 'standard-link'],
+                ['OPL', '/opl', 'opl-link'],
+                ['Yel-yel', '/yell', null],
+                ['Report', '/dashboard/report', 'report-link'],
+            ],
+        ],
+        'Sistem' => [
+            'ti-settings',
+            [
+                ['Pengaturan', '/settings', 'settings-link'],
+            ],
+        ],
+    ];
+
+    $path = '/' . request()->path();
+    $isItemActive = function ($href) use ($path) {
+        return match ($href) {
+            '/dashboard' => str_starts_with($path, '/dashboard') && !str_starts_with($path, '/dashboard/report'),
+            '/employee' => str_starts_with($path, '/employee') && !str_starts_with($path, '/employee/planning') && !str_starts_with($path, '/employee/active'),
+            '/skill' => request()->routeIs('skill.index'),
+            '/skill/minimum' => request()->routeIs('skill.minimum.*', 'minimumSkill.*'),
+            default => str_starts_with($path, $href),
+        };
+    };
+@endphp
+
+<aside class="app-sidebar" id="appSidebar">
+    <div class="app-brand">
+        {{-- Logo = jalan ke Portal (pilih plant). Portal sengaja TIDAK ada di
+             daftar menu: itu layar sebelum origin dipilih, bukan satu halaman
+             setara dengan yang lain. --}}
+        <a class="app-brand-link" href="{{ url('/portal') }}" title="Pilih plant">
+            <span class="app-brand-mark"><i class="ti ti-activity"></i></span>
+            <span class="app-brand-name">HENKATEN</span>
+        </a>
+        <button type="button" class="sidebar-mode-toggle" id="sidebarModeToggle"
+            aria-label="Minimalkan sidebar" title="Minimalkan sidebar" aria-expanded="true">
+            <i class="ti ti-layout-sidebar-left-collapse"></i>
+        </button>
     </div>
-    <!-- End Sidebar scroll-->
-    <div class="fixed-profile p-3 bg-light-secondary rounded sidebar-ad mt-3 mx-9 d-block d-lg-none">
-        <div class="hstack gap-3 justify-content-between">
-            <div class="john-img">
-                <img src="../../dist/images/profile/user-1.jpg" class="rounded-circle" width="42" height="42"
-                    alt="">
+
+    <nav class="app-nav">
+        @foreach ($menu as $judul => [$ikon, $items])
+            @php
+                // href sendiri DAN href anak-anaknya ikut menentukan grup terbuka
+                $semuaHref = fn ($item) => array_merge(
+                    $item[1] ? [$item[1]] : [],
+                    array_map(fn ($anak) => $anak[2], $item[3] ?? []),
+                );
+                $aktif = collect($items)->flatMap($semuaHref)->contains($isItemActive);
+                $id = 'nav-' . Str::slug($judul);
+            @endphp
+
+            <div class="app-nav-section">
+                <button type="button" class="app-nav-group {{ $aktif ? 'has-active' : '' }}" data-group="{{ $id }}"
+                    aria-label="{{ $judul }}" aria-expanded="{{ $aktif ? 'true' : 'false' }}" aria-controls="{{ $id }}">
+                    <i class="ti {{ $ikon }} sidebar-nav-icon"></i>
+                    <span>{{ $judul }}</span>
+                    <i class="ti ti-chevron-down chev"></i>
+                </button>
+
+                <div class="app-nav-sub" id="{{ $id }}" @unless ($aktif) hidden @endunless>
+                    <strong class="app-nav-flyout-title">{{ $judul }}</strong>
+                    @foreach ($items as $item)
+                        @php
+                            [$label, $href, $linkId] = [$item[0], $item[1], $item[2]];
+                            $anak = $item[3] ?? [];
+                        @endphp
+
+                        @if ($anak)
+                            {{-- tingkat ketiga memakai <details> bawaan browser, bukan
+                                 skrip buka-tutup kedua --}}
+                            @php $anakAktif = collect($anak)->contains(fn ($a) => $isItemActive($a[2])); @endphp
+                            <details class="app-nav-nest" @if ($anakAktif) open @endif>
+                                <summary class="app-nav-link">
+                                    <span>{{ $label }}</span>
+                                    <i class="ti ti-chevron-down chev"></i>
+                                </summary>
+                                <div class="app-nav-anak">
+                                    @foreach ($anak as [$anakLabel, $anakHref, $anakCocok, $problemCount])
+                                        <a class="app-nav-link {{ $isItemActive($anakCocok) ? 'active' : '' }}"
+                                            href="{{ $anakHref }}">
+                                            <span>{{ $anakLabel }}</span>
+                                            @if ($problemCount > 0)
+                                                <span class="badge bg-light-warning line-problem-count"
+                                                    title="{{ $problemCount }} problem terbuka bulan ini: belum troubleshoot atau approval belum lengkap">
+                                                    {{ $problemCount }}<span class="visually-hidden"> problem terbuka bulan ini</span>
+                                                </span>
+                                            @endif
+                                        </a>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @else
+                            <a class="app-nav-link {{ $isItemActive($href) ? 'active' : '' }}" href="{{ $href }}"
+                                @if ($linkId) id="{{ $linkId }}" @endif>
+                                <span>{{ $label }}</span>
+                            </a>
+                        @endif
+                    @endforeach
+                </div>
             </div>
-            <div class="john-title">
-                <h6 class="mb-0 fs-4">John Doe</h6>
-                <span class="fs-2">Designer</span>
-            </div>
-            <button class="border-0 bg-transparent text-primary ms-2" tabindex="0" type="button"
-                aria-label="logout" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="logout">
-                <i class="ti ti-power fs-6"></i>
-            </button>
-        </div>
-    </div>
+        @endforeach
+    </nav>
+
+    <form action="{{ route('logout.auth') }}" method="POST" class="app-sidebar-footer">
+        @csrf
+        <button type="submit" class="btn btn-light sidebar-logout" id="logout" title="Keluar">
+            <i class="ti ti-power"></i>
+            <span>Keluar</span>
+        </button>
+    </form>
 </aside>

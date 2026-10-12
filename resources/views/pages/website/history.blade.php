@@ -1,493 +1,355 @@
 @extends('layouts.root.main')
 
 @section('main')
-    <div class="row mt-3">
-        <div class="col-md-12">
-            <div class="card card-info shadow-xs" style="padding: 40px;padding-top:60px; border-radius:16px">
-                <h3>Filter</h3>
-                <p class="mb-3">Select field to filter</p>
-                <div class="row">
-                    <div class="col-12">
-                        <div class="form-group">
-                            <div class="input-group">
-                                <select class="select form-control" data-select2-id="select2-data-1-ok7p" tabindex="-1"
-                                    aria-hidden="true" id="line">
-                                    <option data-select2-id="select2-data-3-mma1" selected disabled>-- Select Line --
-                                    </option>
-                                    @foreach ($lines as $line)
-                                        <option value="{{ $line->name }}">{{ $line->name }}</option>
-                                    @endforeach
-                                </select>
-                                <select class="select form-control" id="type">
-                                    <option selected disabled>-- Select Type --</option>
-                                    <option value="MAN">MAN</option>
-                                    <option value="METHOD">METHOD</option>
-                                    <option value="MATERIAL">MATERIAL</option>
-                                    <option value="MACHINE">MACHINE</option>
-                                </select>
-                                <input id="date" type="date" class="form-control" placeholder="Delivery date">
-                                <button class="btn btn-light-danger text-danger font-medium" id="reset"
-                                    type="button">Reset</button>
-                            </div>
-                            </form>
+    @php
+        $peta4M = [
+            'man' => ['MAN', 'bg-light-info'],
+            'method' => ['METHOD', 'bg-light-warning'],
+            'machine' => ['MACHINE', 'bg-light-danger'],
+            'material' => ['MATERIAL', 'bg-light-success'],
+        ];
+
+        $kategori4M = fn($h) => strtolower((string) $h->{'4M'});
+
+        $sebaran = $historyDistribution;
+        $terbanyak = $sebaran->keys()->first();
+
+        // 14 hari terakhir untuk grafik batang
+        $harian = collect(range(13, 0))->map(function ($mundur) use ($recentHistory) {
+            $tgl = \Carbon\Carbon::today()->subDays($mundur);
+            $kejadian = $recentHistory->filter(fn($h) => \Carbon\Carbon::parse($h->date)->isSameDay($tgl));
+
+            return [
+                'label' => $tgl->translatedFormat('j M'),
+                'tanggal' => $tgl->translatedFormat('j F Y'),
+                'value' => $tgl->toDateString(),
+                'henkaten' => $kejadian->filter(fn($h) => strtolower((string) $h->status) === 'henkaten')->count(),
+                'stop' => $kejadian->filter(fn($h) => strtolower((string) $h->status) === 'stop')->count(),
+                'jumlah' => $kejadian->count(),
+            ];
+        });
+        $puncak = max(1, $harian->max('jumlah'));
+    @endphp
+
+    <div class="toolbar">
+        <div class="me-auto">
+            <h1>History &amp; Approval</h1>
+            <div class="sub">Riwayat abnormality dan persetujuan LDR, SPV, MGR</div>
+        </div>
+
+        <div class="search">
+            <i class="ti ti-search"></i>
+            <input type="search" class="form-control form-control-sm" name="q" form="historyFilterForm"
+                value="{{ request('q') }}"
+                placeholder="Cari line atau abnormality..." aria-label="Cari riwayat">
+        </div>
+
+        <div class="seg" role="group" aria-label="Saring status">
+            <button type="button" class="{{ request('status') ? '' : 'on' }}" data-saring="">Semua</button>
+            <button type="button" class="{{ request('status') === 'belum' ? 'on' : '' }}" data-saring="belum">Belum selesai</button>
+            <button type="button" class="{{ request('status') === 'approval' ? 'on' : '' }}" data-saring="approval">Menunggu approval</button>
+        </div>
+    </div>
+
+    <div class="kpis">
+        <div class="kpi">
+            <div class="k">Kejadian</div>
+            <div class="v">{{ number_format($historyTotal) }}</div>
+            <div class="d">seluruh riwayat</div>
+        </div>
+        <div class="kpi">
+            <div class="k">Bulan ini</div>
+            <div class="v">{{ number_format($historyMonthTotal) }}</div>
+            <div class="d">{{ \Carbon\Carbon::now()->translatedFormat('F Y') }}</div>
+        </div>
+        <div class="kpi">
+            <div class="k">Belum selesai</div>
+            <div class="v {{ $historyUnfinishedTotal ? 'text-warning' : '' }}">{{ number_format($historyUnfinishedTotal) }}</div>
+            <div class="d">menunggu troubleshoot</div>
+        </div>
+        <div class="kpi">
+            <div class="k">Terbanyak</div>
+            <div class="v" style="font-size:24px">
+                {{ $terbanyak && isset($peta4M[$terbanyak]) ? $peta4M[$terbanyak][0] : '—' }}
+            </div>
+            <div class="d">kategori paling sering</div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-xl-7">
+            <div class="card h-100">
+                <div class="card-header">
+                    <div>
+                        <h4 class="card-title">Kejadian 14 hari terakhir</h4>
+                        <p class="card-subtitle">Total HENKATEN dan STOP berdasarkan tanggal kejadian · klik batang untuk melihat rinciannya</p>
+                    </div>
+                    <div class="history-chart-legend" aria-label="Legenda grafik">
+                        <span><i class="is-henkaten"></i> Henkaten</span>
+                        <span><i class="is-stop"></i> Stop</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="history-chart-scroll">
+                        <div class="chart history-chart" aria-label="Grafik kejadian Henkaten dan Stop selama 14 hari terakhir">
+                            @foreach ($harian as $h)
+                                <button type="button" class="history-chart-day {{ request('date') === $h['value'] ? 'active' : '' }}" data-history-date="{{ $h['value'] }}"
+                                    title="{{ $h['tanggal'] }}: {{ $h['jumlah'] }} kejadian ({{ $h['henkaten'] }} Henkaten, {{ $h['stop'] }} Stop)"
+                                    aria-label="{{ $h['tanggal'] }}, {{ $h['jumlah'] }} kejadian: {{ $h['henkaten'] }} Henkaten dan {{ $h['stop'] }} Stop"
+                                    aria-pressed="{{ request('date') === $h['value'] ? 'true' : 'false' }}" @disabled($h['jumlah'] === 0)>
+                                    <strong class="history-chart-value">{{ $h['jumlah'] }}</strong>
+                                    <span class="history-chart-track" aria-hidden="true">
+                                        @if ($h['henkaten'])
+                                            <span class="history-chart-segment is-henkaten" style="height:{{ ($h['henkaten'] / $puncak) * 100 }}%"></span>
+                                        @endif
+                                        @if ($h['stop'])
+                                            <span class="history-chart-segment is-stop" style="height:{{ ($h['stop'] / $puncak) * 100 }}%"></span>
+                                        @endif
+                                    </span>
+                                    <small>{{ $h['label'] }}</small>
+                                </button>
+                            @endforeach
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-    <div class="row">
-        <div class="card">
-            <div class="card-header" style="background-color: white;">
-                <div class="row">
-                    <div class="col-8">
-                        <h4 class="fw-4">
-                            Henkaten History
-                            <h6 class="text-muted">
-                                {{ Carbon\Carbon::now()->format('l, j F Y') }}
-                            </h6>
-                        </h4>
-                    </div>
-                    <div class="col-4 text-end">
-                        <form action="{{ route('henkaten.export') }}" method="GET">
-                            <div class="row align-items-end">
-                                <div class="col-md-4 text-center">
-                                    <label for="start_date" class="form-label">Start Date</label>
-                                    <input type="date" id="start_date" name="start_date" class="form-control" required>
-                                </div>
 
-                                <div class="col-md-4 text-center">
-                                    <label for="end_date" class="form-label">End Date</label>
-                                    <input type="date" id="end_date" name="end_date" class="form-control" required>
-                                </div>
-
-                                <input type="hidden" name="origin_id"
-                                    value="{{ optional(optional($henkatenHistory->first())->line)->origin_id }}">
-
-                                <div class="col-md-4">
-                                    <button type="submit" class="btn btn-info w-100">
-                                        <i class="fas fa-file-excel me-2"></i>Export
-                                    </button>
-                                </div>
+        <div class="col-12 col-xl-5">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h4 class="card-title">Komposisi 4M</h4>
+                </div>
+                <div class="card-body">
+                    @forelse ($sebaran as $kunci => $jumlah)
+                        @php
+                            $persen = $historyTotal ? round(($jumlah / $historyTotal) * 100) : 0;
+                            $warna = ['man' => 'var(--c-live)', 'method' => 'var(--c-warn)', 'machine' => 'var(--c-ng)', 'material' => 'var(--c-ok)'][$kunci] ?? 'var(--c-ink-muted)';
+                        @endphp
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span>{{ $peta4M[$kunci][0] ?? strtoupper($kunci) }}</span>
+                                <b>{{ $persen }}%</b>
                             </div>
-                        </form>
-                    </div>
+                            <div class="bar"><span style="width:{{ $persen }}%;background:{{ $warna }}"></span></div>
+                        </div>
+                    @empty
+                        <p class="text-muted mb-0">Belum ada data.</p>
+                    @endforelse
                 </div>
             </div>
-            <div class="card-body p-3">
-                <table class="table text-nowrap align-middle mb-0 table-bordered" id="masterSkill" font-size: 12px">
-                    <thead class="table-light">
+        </div>
+    </div>
+
+    <div class="card mt-3 history-card">
+        <div class="card-header">
+            <div>
+                <h4 class="card-title">Rincian history</h4>
+                <small class="text-muted">{{ number_format($historyTotal) }} kejadian · 10 data per halaman</small>
+            </div>
+            <form action="{{ route('henkaten.export') }}" method="GET" class="history-export">
+                <input type="date" name="start_date" class="form-control form-control-sm" aria-label="Tanggal mulai" required>
+                <input type="date" name="end_date" class="form-control form-control-sm" aria-label="Tanggal akhir" required>
+                <input type="hidden" name="origin_id" value="{{ $originId }}">
+                <button type="submit" class="btn btn-light btn-sm"><i class="ti ti-file-export"></i> Export</button>
+            </form>
+        </div>
+
+        <form class="history-filterbar" id="historyFilterForm" method="GET" action="{{ url()->current() }}#history-list">
+            <input type="hidden" name="status" id="historyStatus" value="{{ request('status') }}">
+            <select class="form-select form-select-sm" id="historyLine" name="line" aria-label="Filter line">
+                <option value="">Semua line</option>
+                @foreach ($lines as $line)
+                    <option value="{{ $line->id }}" @selected(request('line') === $line->id)>{{ $line->name }}</option>
+                @endforeach
+            </select>
+            <select class="form-select form-select-sm" id="historyType" name="type" aria-label="Filter 4M">
+                <option value="">Semua 4M</option>
+                @foreach (['man', 'method', 'material', 'machine'] as $type)
+                    <option value="{{ $type }}" @selected(request('type') === $type)>{{ strtoupper($type) }}</option>
+                @endforeach
+            </select>
+            <input type="date" class="form-control form-control-sm" id="historyDate" name="date" value="{{ request('date') }}" aria-label="Filter tanggal">
+            <a class="btn btn-light btn-sm" id="historyReset" href="{{ url()->current() }}#history-list"><i class="ti ti-filter-off"></i> Reset</a>
+        </form>
+
+        <div class="history-table-wrap" id="history-list">
+            <table class="table history-detail-table" id="tabelHistory">
+                <thead>
+                    <tr>
+                        <th rowspan="2" class="align-middle history-sticky">Tanggal</th>
+                        <th rowspan="2" class="align-middle">Tipe</th>
+                        <th rowspan="2" class="align-middle">Line</th>
+                        <th rowspan="2" class="align-middle">Waktu</th>
+                        <th rowspan="2" class="align-middle">Abnormality</th>
+                        <th rowspan="2" class="align-middle">Dokumen Henkaten</th>
+                        <th rowspan="2" class="align-middle">Kategori</th>
+                        <th rowspan="2" class="align-middle">Tabel No.</th>
+                        <th rowspan="2" class="align-middle">Troubleshoot</th>
+                        <th rowspan="2" class="align-middle">Dokumen Troubleshoot</th>
+                        <th rowspan="2" class="align-middle">Waktu Troubleshoot</th>
+                        <th rowspan="2" class="align-middle">Status</th>
+                        <th class="text-center">Safety</th>
+                        <th colspan="4" class="text-center">Quality Inspection</th>
+                        <th rowspan="2" class="align-middle">Dikerjakan oleh</th>
+                        <th colspan="3" class="text-center">Approval</th>
+                    </tr>
+                    <tr>
+                        <th>Result Check</th>
+                        <th>Report Abnormality</th>
+                        <th>Part</th>
+                        <th>Before</th>
+                        <th>After</th>
+                        <th>Leader</th>
+                        <th>Supervisor</th>
+                        <th>Manager</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($henkatenHistory as $henkaten)
+                        @php
+                            $troubleshoot = $henkaten->troubleshoot;
+                            $approval = $henkaten->approval;
+                            $statusText = !$troubleshoot ? 'Menunggu Troubleshoot' : ($approval?->ldr ? 'Solved' : 'Pending Approval');
+                            $statusClass = !$troubleshoot ? 'bg-light-danger' : ($approval?->ldr ? 'bg-light-success' : 'bg-light-warning');
+                            $isLeader = auth()->user()->role === 'LDR';
+                            $isSupervisor = auth()->user()->role === 'SPV';
+                            $isManager = auth()->user()->role === 'MGR';
+                            $approvals = [
+                                'ldr' => ['approved' => $approval?->ldr, 'waiting' => null, 'canApprove' => $isLeader],
+                                'spv' => ['approved' => $approval?->spv, 'waiting' => !$approval?->ldr ? 'Waiting LDR' : null, 'canApprove' => $isSupervisor],
+                                'mgr' => ['approved' => $approval?->mgr, 'waiting' => !$approval?->ldr ? 'Waiting LDR' : (!$approval?->spv ? 'Waiting SPV' : null), 'canApprove' => $isManager],
+                            ];
+                        @endphp
                         <tr>
-                            <th rowspan="2" class="align-middle"
-                                style="position: -webkit-sticky;
-                            position: sticky;
-                            left: 0;
-                            z-index: 1;">
-                                Date</th>
-                            <th rowspan="2" class="align-middle">Type</th>
-                            <th rowspan="2" class="align-middle">Line</th>
-                            <th rowspan="2" class="align-middle">Time</th>
-                            <th rowspan="2" class="align-middle text-center" style="max-width: 300px">Abnormality</th>
-                            <th rowspan="2" class="align-middle text-center">Henkaten Document</th>
-                            <th rowspan="2" class="align-middle">Category</th>
-                            <th rowspan="2" class="align-middle">Table Henkaten No.</th>
-                            <th rowspan="2" class="align-middle text-center" style="max-width: 300px">
-                                Troubleshoot
-                            </th>
-                            <th rowspan="2" class="align-middle text-center">Troubleshoot Document</th>
-                            <th rowspan="2" class="align-middle text-center">Troubleshoot Time</th>
-                            <th rowspan="2" class="align-middle text-center">status</th>
-                            <th class="text-center">Safety</th>
-                            <th colspan="4" class="text-center">Quality Inspection</th>
-                            <th rowspan="2" class="align-middle text-center">Done by</th>
-                            <th colspan="3" class="align-middle text-center">Approval</th>
-                        </tr>
-                        <tr>
-                            <th>Result Check</th>
-                            <th>Report Abnormality</th>
-                            <th class="text-center">Part</th>
-                            <th>Before</th>
-                            <th>After</th>
-                            <th class="text-center">Leader</th>
-                            <th class="text-center">Supervisor</th>
-                            <th class="text-center">Manager</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($henkatenHistory as $henkaten)
-                            <tr>
-                                <td
-                                    style="position: -webkit-sticky;
-                                position: sticky;
-                                left: 0;
-                                z-index: 1; background-color: #f9f9f9;">
-                                    {{ Carbon\Carbon::parse($henkaten->date)->format('Y-m-d') }}</td>
-                                <td>{{ strtoupper($henkaten->{"4M"}) }}</td>
-                                <td>{{ $henkaten->line->name }}</td>
-                                <td>{{ Carbon\Carbon::parse($henkaten->date)->format('H:i:s') }}</td>
-                                <td style="max-width: 300px; white-space: normal;">{{ $henkaten->abnormality }}</td>
-                                <td class="text-center">
-                                    @if ($henkaten->photo)
-                                        @if (pathinfo($henkaten->photo, PATHINFO_EXTENSION) === 'xlsx' ||
-                                                pathinfo($henkaten->photo, PATHINFO_EXTENSION) === 'xls')
-                                            <button class="btn btn-info">
-                                                <a href="{{ asset('uploads/ts_henkaten/' . $henkaten->photo) }}" download
-                                                    style="color: white">
-                                                    Download File
-                                                </a>
-                                            </button>
-                                        @else
-                                            <button class="btn btn-info" data-bs-toggle="modal"
-                                                data-bs-target="#{{ $henkaten->id }}Photo">
-                                                Show File
-                                            </button>
-                                        @endif
+                            <td class="text-nowrap history-sticky">{{ \Carbon\Carbon::parse($henkaten->date)->format('Y-m-d') }}</td>
+                            <td><span class="badge {{ $peta4M[$kategori4M($henkaten)][1] ?? 'bg-light-secondary' }}">{{ strtoupper($henkaten->{'4M'} ?? '-') }}</span></td>
+                            <td><b>{{ optional($henkaten->line)->name ?? '-' }}</b></td>
+                            <td class="text-nowrap">{{ \Carbon\Carbon::parse($henkaten->date)->format('H:i:s') }}</td>
+                            <td class="history-copy">{{ $henkaten->abnormality }}</td>
+                            <td class="text-center">
+                                @if ($henkaten->photo)
+                                    @if (in_array(strtolower(pathinfo($henkaten->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
+                                        <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$henkaten->photo) }}" download><i class="ti ti-download"></i> Unduh</a>
                                     @else
-                                        No Document
+                                        <button class="btn btn-light btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#{{ $henkaten->id }}Photo"><i class="ti ti-eye"></i> Lihat</button>
+                                    @endif
+                                @else
+                                    <span class="text-muted">Tidak ada</span>
+                                @endif
+                            </td>
+                            <td>{{ $henkaten->category ?: '—' }}</td>
+                            <td class="text-center">{{ optional($henkaten->henkatenManagement)->table_no ?: '—' }}</td>
+                            <td class="history-copy">{{ $troubleshoot?->troubleshoot ?: 'N/A' }}</td>
+                            <td class="text-center">
+                                @if ($troubleshoot?->photo)
+                                    @if (in_array(strtolower(pathinfo($troubleshoot->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
+                                        <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$troubleshoot->photo) }}" download><i class="ti ti-download"></i> Unduh</a>
+                                    @else
+                                        <button class="btn btn-light btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#{{ $troubleshoot->id }}Photo"><i class="ti ti-eye"></i> Lihat</button>
+                                    @endif
+                                @else
+                                    <span class="text-muted">N/A</span>
+                                @endif
+                            </td>
+                            <td class="text-nowrap">{{ $troubleshoot ? \Carbon\Carbon::parse($troubleshoot->created_at)->format('Y-m-d H:i:s') : 'N/A' }}</td>
+                            <td><span class="badge {{ $statusClass }}">{{ $statusText }}</span></td>
+                            <td class="text-center">{{ $troubleshoot?->result_check ? strtoupper($troubleshoot->result_check) : 'N/A' }}</td>
+                            <td>{{ $troubleshoot?->inspection_report ?: 'N/A' }}</td>
+                            <td>{{ $troubleshoot?->part ?: 'N/A' }}</td>
+                            <td class="text-center">{{ $troubleshoot?->before_treatment ? strtoupper($troubleshoot->before_treatment) : 'N/A' }}</td>
+                            <td class="text-center">{{ $troubleshoot?->after_treatment ? strtoupper($troubleshoot->after_treatment) : 'N/A' }}</td>
+                            <td>{{ optional($troubleshoot?->employee)->name ?? $troubleshoot?->done_by ?? 'N/A' }}</td>
+                            @foreach ($approvals as $role => $data)
+                                <td class="text-center">
+                                    @if (!$troubleshoot)
+                                        <span class="text-muted">N/A</span>
+                                    @elseif ($data['approved'])
+                                        <span class="badge bg-light-success approval-state" title="Approved by {{ $data['approved'] }}">
+                                            <i class="ti ti-check"></i> Approved
+                                        </span>
+                                    @elseif ($data['waiting'])
+                                        <span class="badge bg-light-secondary approval-state">
+                                            <i class="ti ti-clock"></i> {{ $data['waiting'] }}
+                                        </span>
+                                    @elseif ($data['canApprove'])
+                                        <button class="btn btn-primary btn-sm approval-state" type="button" data-bs-toggle="modal" data-bs-target="#{{ $henkaten->id }}Approve">
+                                            <i class="ti ti-check"></i> Approve
+                                        </button>
+                                    @else
+                                        <span class="badge bg-light-secondary approval-state">
+                                            <i class="ti ti-clock"></i> Waiting {{ strtoupper($role) }}
+                                        </span>
                                     @endif
                                 </td>
-                                <td>{{ $henkaten->category }}</td>
-                                <td class="text-center">{{ optional($henkaten->henkatenManagement)->table_no }}</td>
-                                @php
-                                    if ($henkaten->troubleshoot === null) {
-                                        $colorApp = 'danger';
-                                        $text = 'Waiting Troubleshoot';
-                                    }
-                                @endphp
-                                @if ($henkaten->troubleshoot !== null)
-                                    @php
-                                        if ($henkaten->troubleshoot->before_treatment == 'ng') {
-                                            $colorBefore = 'danger';
-                                        } else {
-                                            $colorBefore = 'success';
-                                        }
-
-                                        if ($henkaten->troubleshoot->after_treatment == 'ng') {
-                                            $colorAfter = 'danger';
-                                        } else {
-                                            $colorAfter = 'success';
-                                        }
-
-                                        if ($henkaten->troubleshoot->result_check == 'ng') {
-                                            $colorResult = 'danger';
-                                        } else {
-                                            $colorResult = 'success';
-                                        }
-
-                                        if ($henkaten->approval->ldr !== null) {
-                                            $colorApp = 'success';
-                                            $text = 'solved';
-                                        } else {
-                                            $colorApp = 'warning';
-                                            $text = 'Pending Approval';
-                                        }
-
-                                        $userRole = auth()->user()->role;
-                                        $isLeader = $userRole === 'LDR';
-                                        $isSupervisor = $userRole === 'SPV';
-                                        $isManager = $userRole === 'MGR';
-
-                                        $ldrApproved = $henkaten->approval->ldr !== null;
-                                        $spvApproved = $henkaten->approval->spv !== null;
-                                        $mgrApproved = $henkaten->approval->mgr !== null;
-                                    @endphp
-                                    <td style="max-width: 300px; white-space: normal;">
-                                        {{ $henkaten->troubleshoot ? $henkaten->troubleshoot->troubleshoot : 'N/A' }}
-                                    </td>
-                                    <td class="text-center">
-                                        @if ($henkaten->troubleshoot->photo)
-                                            @if (pathinfo($henkaten->troubleshoot->photo, PATHINFO_EXTENSION) === 'xlsx' ||
-                                                    pathinfo($henkaten->troubleshoot->photo, PATHINFO_EXTENSION) === 'xls')
-                                                <button class="btn btn-info">
-                                                    <a href="{{ asset('uploads/ts_henkaten/' . $henkaten->troubleshoot->photo) }}"
-                                                        download style="color: white">
-                                                        Download File
-                                                    </a>
-                                                </button>
-                                            @else
-                                                <button class="btn btn-info" data-bs-toggle="modal"
-                                                    data-bs-target="#{{ $henkaten->troubleshoot->id }}Photo">
-                                                    Show File
-                                                </button>
-                                            @endif
-                                        @else
-                                            No Document
-                                        @endif
-                                    </td>
-                                    <td class="text-center">
-                                        <span class="d-block fw-bold text-dark">
-                                            {{ Carbon\Carbon::parse($henkaten->troubleshoot->created_at)->format('Y-m-d') }}
-                                        </span>
-                                        <span class="text-primary small fw-bold">
-                                            {{ Carbon\Carbon::parse($henkaten->troubleshoot->created_at)->format('H:i:s') }}
-                                        </span>
-                                    </td>
-                                    <td class="text-center">
-                                        <span class="badge bg-{{ $colorApp }}">
-                                            {{ $text }}
-                                        </span>
-                                    </td>
-                                    <td class="text-center">
-                                        <span
-                                            class="badge bg-light-{{ $colorResult }} text-{{ $colorResult }}">{{ $henkaten->troubleshoot->result_check }}
-                                        </span>
-                                    </td>
-                                    <td class="text-center">{{ $henkaten->troubleshoot->inspection_report }}</td>
-                                    <td class="text-center">{{ $henkaten->troubleshoot->part }}</td>
-                                    <td class="text-center"><span
-                                            class="badge bg-light-{{ $colorBefore }} text-{{ $colorBefore }}">{{ $henkaten->troubleshoot->before_treatment }}</span>
-                                    </td>
-                                    <td class="text-center"><span
-                                            class="badge bg-light-{{ $colorAfter }} text-{{ $colorAfter }}">{{ $henkaten->troubleshoot->after_treatment }}</span>
-                                    </td>
-                                    <td class="text-center">
-                                        {{ $henkaten->troubleshoot->employee->name ?? $henkaten->troubleshoot->done_by }}
-                                    </td>
-                                    @php
-                                        $approvals = [
-                                            'ldr' => [
-                                                'approved' => $henkaten->approval->ldr,
-                                                'waiting' => null,
-                                                'canApprove' => $isLeader,
-                                            ],
-                                            'spv' => [
-                                                'approved' => $henkaten->approval->spv,
-                                                'waiting' => !$ldrApproved ? 'Waiting LDR' : null,
-                                                'canApprove' => $isSupervisor,
-                                            ],
-                                            'mgr' => [
-                                                'approved' => $henkaten->approval->mgr,
-                                                'waiting' => !$ldrApproved
-                                                    ? 'Waiting LDR'
-                                                    : (!$spvApproved
-                                                        ? 'Waiting SPV'
-                                                        : null),
-                                                'canApprove' => $isManager,
-                                            ],
-                                        ];
-                                    @endphp
-
-                                    @foreach ($approvals as $role => $data)
-                                        <td class="text-center">
-                                            @if ($data['approved'])
-                                                <span class="btn btn-success fw-bolder" data-toggle="tooltip"
-                                                    title="approved by {{ $data['approved'] }}">
-                                                    <i class="ti ti-check"></i>
-                                                </span>
-                                            @else
-                                                @if ($data['waiting'])
-                                                    <button class="btn btn-danger approve"
-                                                        data-history-id="{{ $henkaten->id }}" disabled>
-                                                        {{ $data['waiting'] }}
-                                                    </button>
-                                                @elseif ($data['canApprove'])
-                                                    <button class="btn btn-danger approve"
-                                                        data-history-id="{{ $henkaten->id }}">
-                                                        Approve
-                                                    </button>
-                                                @else
-                                                    <button class="btn btn-danger approve"
-                                                        data-history-id="{{ $henkaten->id }}" disabled>
-                                                        Waiting {{ strtoupper($role) }}
-                                                    </button>
-                                                @endif
-                                            @endif
-                                        </td>
-                                    @endforeach
-                                @else
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">
-                                        <span class="badge bg-{{ $colorApp }}">
-                                            {{ $text }}
-                                        </span>
-                                    </td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                    <td class="text-center text-danger">N/A</td>
-                                @endif
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+                            @endforeach
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="21">
+                                <div class="empty py-4"><i class="ti ti-database-off"></i><p>Tidak ada riwayat yang sesuai dengan filter.</p></div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+            @if ($henkatenHistory->total())
+                <div class="history-table-footer">
+                    <span class="text-muted">Menampilkan {{ $henkatenHistory->firstItem() }}–{{ $henkatenHistory->lastItem() }} dari {{ number_format($henkatenHistory->total()) }} data</span>
+                    {{ $henkatenHistory->onEachSide(1)->links('pagination::bootstrap-5') }}
+                </div>
+            @endif
         </div>
     </div>
 
     @foreach ($henkatenHistory as $henkaten)
-        {{-- modal approve --}}
-        <div class="modal fade modal-md" id="{{ $henkaten->id }}Approve" tabindex="-1"
-            aria-labelledby="bs-example-modal-xl" style="display: none;" aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header d-flex align-items-center">
-                        <h4 class="modal-title" id="myLargeModalLabel">
-                            Approval
-                        </h4>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST"
-                        class="mt-3 henkatenApproval">
-                        @csrf
-                        @method('POST')
-                        <div class="modal-body">
-                            <input type="hidden" name="origin" id="origin-approval">
-                            <input type="hidden" name="henkaten_id" value="{{ $henkaten->id }}">
-                            <input type="hidden" name="line" value="{{ $henkaten->line_id }}">
-                            <input type="hidden" name="4M" value="{{ $henkaten->{"4M"} }}">
-                            <input type="hidden" name="status" value="{{ $henkaten->status }}">
-                            Do you really want to approve?
-                        </div>
-                        <div class="modal-footer">
-                            <button type="submit" class="btn btn-secondary approveSubmitButton">
-                                <span class="spinner-border spinner-border-sm d-none" role="status"
-                                    aria-hidden="true"></span>
-                                <span class="button-text">Approve</span>
-                            </button>
-                            <button type="button"
-                                class="btn btn-light-danger text-danger font-medium waves-effect text-start"
-                                data-bs-dismiss="modal">
-                                Cancel
-                            </button>
-                        </div>
-                    </form>
-                </div>
+        <div class="modal fade" id="{{ $henkaten->id }}Approve" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST" class="modal-content henkatenApproval">
+                    @csrf
+                    <input type="hidden" name="origin" class="origin-approval">
+                    <input type="hidden" name="henkaten_id" value="{{ $henkaten->id }}">
+                    <input type="hidden" name="line" value="{{ $henkaten->line_id }}">
+                    <input type="hidden" name="4M" value="{{ $henkaten->{'4M'} }}">
+                    <input type="hidden" name="status" value="{{ $henkaten->status }}">
+                    <div class="modal-header"><h5 class="modal-title">Konfirmasi approval</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+                    <div class="modal-body">Yakin ingin menyetujui penanganan henkaten ini?</div>
+                    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn btn-primary approveSubmitButton"><span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span><span class="button-text">Approve</span></button></div>
+                </form>
             </div>
         </div>
-        {{-- end of modal --}}
 
-        @if ($henkaten)
-            <div class="modal fade modal-lg" id="{{ $henkaten->id }}Photo" tabindex="-1"
-                aria-labelledby="bs-example-modal-xl" style="display: none;" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header d-flex align-items-center">
-                            <h4 class="modal-title" id="myLargeModalLabel">
-                                Document
-                            </h4>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"
-                                aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body p-3">
-                            <img src="{{ asset('uploads/ts_henkaten/' . $henkaten->photo) }}" alt=""
-                                class="w-100">
-                        </div>
-                    </div>
-                </div>
-            </div>
+        @if ($henkaten->photo && !in_array(strtolower(pathinfo($henkaten->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
+            <div class="modal fade" id="{{ $henkaten->id }}Photo" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Dokumen Henkaten</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><img src="{{ asset('uploads/ts_henkaten/'.$henkaten->photo) }}" alt="Dokumen henkaten" class="img-fluid w-100"></div></div></div></div>
         @endif
 
-        @if ($henkaten->troubleshoot)
-            <div class="modal fade modal-lg" id="{{ $henkaten->troubleshoot->id }}Photo" tabindex="-1"
-                aria-labelledby="bs-example-modal-xl" style="display: none;" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header d-flex align-items-center">
-                            <h4 class="modal-title" id="myLargeModalLabel">
-                                Document
-                            </h4>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"
-                                aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body p-3">
-                            <img src="{{ asset('uploads/ts_henkaten/' . $henkaten->troubleshoot->photo) }}"
-                                alt="" class="w-100">
-                        </div>
-                    </div>
-                </div>
-            </div>
+        @if ($henkaten->troubleshoot?->photo && !in_array(strtolower(pathinfo($henkaten->troubleshoot->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
+            <div class="modal fade" id="{{ $henkaten->troubleshoot->id }}Photo" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Dokumen Troubleshoot</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><img src="{{ asset('uploads/ts_henkaten/'.$henkaten->troubleshoot->photo) }}" alt="Dokumen troubleshoot" class="img-fluid w-100"></div></div></div></div>
         @endif
     @endforeach
-
-
 @endsection
-<script src={{ asset('js/jquery-3.6.3.min.js') }} integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU="
-    crossorigin="anonymous"></script>
-<script>
-    $(document).ready(function() {
-        // initialize datatable
-        let table = $('#masterSkill').DataTable({
-            scrollX: true,
-            order: [
-                [0, 'desc']
-            ]
+
+@push('scripts')
+    <script>
+        $(function() {
+            const filterForm = document.getElementById('historyFilterForm');
+
+            $('#historyLine, #historyType, #historyDate').on('change', function() {
+                filterForm.submit();
+            });
+            $('[data-history-date]').on('click', function() {
+                $('#historyDate').val(this.dataset.historyDate);
+                filterForm.submit();
+            });
+            $('[data-saring]').on('click', function() {
+                $('#historyStatus').val(this.dataset.saring);
+                filterForm.submit();
+            });
+            $('.henkatenApproval').on('submit', function() {
+                $(this).find('.origin-approval').val(localStorage.getItem('origin_id'));
+                $(this).find('.approveSubmitButton').prop('disabled', true).find('.spinner-border').removeClass('d-none');
+                $(this).find('.button-text').text('Memproses...');
+            });
         });
-
-        $('#line').on('change', function() {
-            // get all filter values
-            let line = $('#line').val();
-
-            if (line) {
-                table.column(2).search(line);
-            } else {
-                table.column(2).search('');
-            }
-
-            table.draw();
-        })
-
-        $(document).on('click', '.approve', function() {
-            const historyId = $(this).data('history-id');
-            $(`#${historyId}Approve`).modal('show');
-        });
-
-        $('.henkatenApproval').submit(function() {
-            const submitButton = $(this).find('.approveSubmitButton');
-            const spinner = submitButton.find('.spinner-border');
-            const buttonText = submitButton.find('.button-text');
-
-            // Disable button, show spinner, and change text to "Loading..."
-            submitButton.prop('disabled', true);
-            spinner.removeClass('d-none');
-            buttonText.text('Loading...');
-            const origin = localStorage.getItem('origin_id'); // replace with your key
-
-            // Set the value to the hidden input
-            $('#origin-approval').val(origin);
-
-            return true
-        });
-
-        $('#type').on('change', function() {
-            // get all filter values
-            let type = $('#type').val();
-
-            if (type) {
-                table.column(1).search(type);
-            } else {
-                table.column(1).search('');
-            }
-
-            table.draw();
-        })
-
-        $('#date').on('change', function() {
-            // get all filter values
-            let date = $('#date').val();
-
-            if (date) {
-                table.column(0).search(date);
-            } else {
-                table.column(0).search('');
-            }
-
-            table.draw();
-        })
-
-        $('#reset').on('click', function() {
-            $('#line').val('-- Select Line --').trigger(
-                'change'); // Reset the filter and trigger change event
-            $('#type').val('-- Select Type --').trigger(
-                'change'); // Reset the filter and trigger change event
-            $('#date').val('').trigger(
-                'change'); // Reset the filter and trigger change event
-        });
-    });
-</script>
+    </script>
+@endpush

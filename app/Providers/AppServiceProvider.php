@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use Carbon\Carbon;
 use App\Models\User;
+use App\Models\Line;
 use App\Models\Origin;
 use App\Models\Henkaten;
+use App\Observers\LineStatusObserver;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -29,25 +31,42 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        // Mencatat perpindahan status 4M. Dipasang di model, bukan di
+        // LineStatusService: service-nya tidak menyimpan, dan penyimpanannya
+        // tersebar di lima tempat.
+        Line::observe(LineStatusObserver::class);
+
         View::composer('layouts.partials.header', function ($view) {
 
             $currentDate = Carbon::now()->format('Y-m-d');
-            $cookieHeader = request()->header('cookie', ''); // Get the cookie header with a default value
-            $empOrigin = null;
 
-            // Check if the cookie contains the 'origin' value
-            if (preg_match('/origin=([^;]*)/', $cookieHeader, $matches)) {
-                $empOrigin = $matches[1]; // Extract the origin from the cookie
-            } else {
-                // Decode the user's origin_id and check for a single value
+            /*
+             * Origin yang sedang dipilih — SATU sumber kebenaran untuk seluruh
+             * tata letak.
+             *
+             * Sebelumnya topbar menampilkan `$origin->name ?? 'BODY'`, padahal
+             * hanya 4 dari 22 halaman yang mengirim $origin. Di halaman lain
+             * nilainya jatuh ke literal 'BODY', sehingga nama plant terlihat
+             * berganti-ganti sendiri saat berpindah menu — DC, lalu BODY, lalu
+             * DC lagi.
+             *
+             * Urutannya: parameter route (menu memang membawa /{originId}) ->
+             * cookie -> origin tunggal milik pengguna. Cookie dipakai karena
+             * localStorage tidak bisa dibaca server.
+             */
+            $empOrigin = request()->route('originId')
+                ?? request()->cookie('origin')
+                ?? null;
+
+            if (!$empOrigin) {
                 $userOrigin = json_decode(auth()->user()->origin_id);
 
-                if (is_array($userOrigin) && count($userOrigin) === 1) {
-                    $empOrigin = $userOrigin[0]; // Use the first origin if only one exists
-                } else {
-                    $empOrigin = auth()->user()->origin_id; // Fallback to the user's origin_id
-                }
+                $empOrigin = is_array($userOrigin) && count($userOrigin) === 1
+                    ? $userOrigin[0]
+                    : auth()->user()->origin_id;
             }
+
+            $originAktif = is_string($empOrigin) ? Origin::find($empOrigin) : null;
                         
             // get all data from henaktens table that dont have troubleshoot
             $henkatens = Henkaten::with('line.origin')
@@ -61,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
                         ->get();
 
             $view->with([
+                'originAktif' => $originAktif,
                 'henkatens' => $henkatens,
                 'newHenkatens' => count($henkatens->where('date', 'LIKE', $currentDate .'%')),
                 'henkatenItems' => count($henkatens)
