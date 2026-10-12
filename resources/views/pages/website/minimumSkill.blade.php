@@ -42,7 +42,7 @@
         ],
         'rowActions' => fn($m) => '<a href="' . route('minimumSkill.edit', $m->id) . '" class="btn btn-sm btn-light-secondary" aria-label="Ubah syarat"><i class="ti ti-pencil"></i></a> <form action="' .
             route('minimumSkill.destroy', $m->id) .
-            '" method="POST" class="d-inline" onsubmit="return confirm(\'Hapus syarat ini?\')">' .
+            '" method="POST" class="d-inline" data-confirm="Hapus syarat minimum skill ini?" data-confirm-title="Hapus syarat" data-confirm-button="Hapus">' .
             csrf_field() .
             method_field('DELETE') .
             '<button class="btn btn-sm btn-light-danger"><i class="ti ti-trash"></i></button></form>',

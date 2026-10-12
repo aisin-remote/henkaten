@@ -19,6 +19,30 @@
             </main>
         </div>
 
+        <div class="modal fade app-confirm-modal" id="appConfirmModal" tabindex="-1"
+            aria-labelledby="appConfirmTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div class="app-confirm-heading">
+                            <span class="app-confirm-icon"><i class="ti ti-alert-triangle"></i></span>
+                            <div>
+                                <h5 class="modal-title" id="appConfirmTitle">Konfirmasi tindakan</h5>
+                                <small>Tindakan ini perlu dipastikan terlebih dahulu.</small>
+                            </div>
+                        </div>
+                        <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="app-confirm-message mb-0" id="appConfirmMessage"></p>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-light" type="button" data-bs-dismiss="modal">Batal</button>
+                        <button class="btn btn-danger" type="button" id="appConfirmButton">Hapus</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="{{ asset('js/jquery-3.6.3.min.js') }}"></script>
@@ -33,6 +57,104 @@
     <script src="{{ asset('dist/js/moment.js') }}"></script>
     <script src="{{ asset('dist/js/daterangepicker.js') }}"></script>
     <script src="{{ asset('js/iziToast.min.js') }}"></script>
+
+    <script>
+        (function() {
+            window.appToast = function(status, message) {
+                if (!message || typeof iziToast === 'undefined') return;
+
+                const method = status === 'success' ? 'success' : (status === 'warning' ? 'warning' : 'error');
+                iziToast[method]({
+                    title: status === 'success' ? 'Berhasil' : (status === 'warning' ? 'Perhatian' : 'Gagal'),
+                    message,
+                    position: 'bottomRight'
+                });
+            };
+
+            window.appSubmit = {
+                start(button, label) {
+                    if (!button || button.dataset.submitLoading === 'true') return;
+
+                    const hasText = button.textContent.trim().length > 0;
+                    button.dataset.submitHtml = button.innerHTML;
+                    button.dataset.submitLoading = 'true';
+                    button.disabled = true;
+                    button.setAttribute('aria-busy', 'true');
+
+                    const spinner = document.createElement('span');
+                    spinner.className = 'spinner-border spinner-border-sm';
+                    spinner.setAttribute('aria-hidden', 'true');
+                    button.replaceChildren(spinner);
+
+                    if (hasText) {
+                        const text = document.createElement('span');
+                        text.textContent = label || button.dataset.loadingLabel || 'Memproses...';
+                        button.append(text);
+                    }
+                },
+                stop(button) {
+                    if (!button || button.dataset.submitLoading !== 'true') return;
+                    button.innerHTML = button.dataset.submitHtml;
+                    button.disabled = false;
+                    button.removeAttribute('aria-busy');
+                    delete button.dataset.submitHtml;
+                    delete button.dataset.submitLoading;
+                }
+            };
+
+            const modalElement = document.getElementById('appConfirmModal');
+            const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+            const title = document.getElementById('appConfirmTitle');
+            const message = document.getElementById('appConfirmMessage');
+            const confirmButton = document.getElementById('appConfirmButton');
+            let pending = null;
+
+            document.addEventListener('submit', function(event) {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement)) return;
+
+                if (form.dataset.confirm && form.dataset.confirmed !== 'true') {
+                    event.preventDefault();
+                    pending = { form, submitter: event.submitter };
+                    title.textContent = form.dataset.confirmTitle || 'Konfirmasi tindakan';
+                    message.textContent = form.dataset.confirm;
+                    confirmButton.textContent = form.dataset.confirmButton || 'Lanjutkan';
+                    modal.show();
+                    return;
+                }
+
+                if (!event.defaultPrevented && form.method.toLowerCase() !== 'get') {
+                    window.appSubmit.start(event.submitter || form.querySelector('[type="submit"]'));
+                }
+            });
+
+            confirmButton.addEventListener('click', function() {
+                if (!pending) return;
+
+                const current = pending;
+                pending = null;
+                current.form.dataset.confirmed = 'true';
+                modal.hide();
+                current.form.requestSubmit(current.submitter || undefined);
+                delete current.form.dataset.confirmed;
+            });
+
+            modalElement.addEventListener('hidden.bs.modal', function() {
+                pending = null;
+            });
+
+            window.addEventListener('pageshow', function() {
+                document.querySelectorAll('[data-submit-loading="true"]').forEach(window.appSubmit.stop);
+            });
+
+            const firstError = @json($errors->first() ?: session('error'));
+            const warning = @json(session('warning'));
+            const success = @json(session('success'));
+            if (firstError) window.appToast('error', firstError);
+            else if (warning) window.appToast('warning', warning);
+            else if (success) window.appToast('success', success);
+        })();
+    </script>
 
     {{--
         Tidak lagi dimuat (milik template Modernize, sudah tidak ada markup-nya):

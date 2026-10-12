@@ -24,6 +24,18 @@
 
             return [$item => $status];
         });
+        $m4Labels = ['man' => 'Man', 'machine' => 'Machine', 'method' => 'Method', 'material' => 'Material'];
+        $m4ProblemLines = collect($m4Labels)->mapWithKeys(function ($label, $item) use ($lines, $active4mProblems) {
+            $problemLineIds = $active4mProblems
+                ->filter(fn($problem) => strtolower($problem->{'4M'} ?? '') === $item)
+                ->pluck('line_id');
+
+            return [$item => $lines->filter(function ($line) use ($item, $problemLineIds) {
+                $status = strtolower($line->{'status_'.$item} ?? 'off');
+
+                return in_array($status, ['henkaten', 'stop'], true) || $problemLineIds->contains($line->id);
+            })];
+        });
         $totalPositions = $lines->sum(fn($line) => $line->position->count());
         $yellItems = collect([$yell->item_no_1 ?? null, $yell->item_no_2 ?? null, $yell->item_no_3 ?? null])->filter();
     @endphp
@@ -86,12 +98,23 @@
                 <h2 id="dashboard-m4-title">Status 4M </h2>
             </div>
             <div class="dashboard-m4-grid">
-                @foreach (['man' => 'Man', 'machine' => 'Machine', 'method' => 'Method', 'material' => 'Material'] as $item => $label)
-                    @php $itemStatus = $m4Statuses->get($item, 'off'); @endphp
-                    <div class="dashboard-m4-item {{ $statusClass[$itemStatus] ?? 'is-off' }}">
+                @foreach ($m4Labels as $item => $label)
+                    @php
+                        $itemStatus = $m4Statuses->get($item, 'off');
+                        $problemCount = $m4ProblemLines->get($item, collect())->count();
+                    @endphp
+                    <button type="button"
+                        class="dashboard-m4-item {{ $statusClass[$itemStatus] ?? 'is-off' }}"
+                        data-bs-toggle="modal"
+                        data-bs-target="#dashboardM4{{ ucfirst($item) }}Modal"
+                        aria-label="Lihat detail status {{ $label }}">
                         <span class="dashboard-m4-label">{{ $label }}</span>
-                        <strong><i class="sh {{ $shape[$itemStatus] ?? 'sh-zzz' }}"></i>{{ $statusLabels[$itemStatus] ?? strtoupper($itemStatus) }}</strong>
-                    </div>
+                        <span class="dashboard-m4-value">
+                            <strong><i class="sh {{ $shape[$itemStatus] ?? 'sh-zzz' }}"></i>{{ $statusLabels[$itemStatus] ?? strtoupper($itemStatus) }}</strong>
+                            <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                        </span>
+                        <small>{{ $problemCount ? $problemCount.' line perlu perhatian' : 'Tidak ada problem aktif' }}</small>
+                    </button>
                 @endforeach
             </div>
         </section>
@@ -240,6 +263,66 @@
             </div>
         </div>
     @endif
+
+    @foreach ($m4Labels as $item => $label)
+        @php $problemLines = $m4ProblemLines->get($item, collect()); @endphp
+        <div class="modal fade" id="dashboardM4{{ ucfirst($item) }}Modal" tabindex="-1"
+            aria-labelledby="dashboardM4{{ ucfirst($item) }}ModalTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content dashboard-m4-modal">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="dashboardM4{{ ucfirst($item) }}ModalTitle">Detail {{ $label }}</h5>
+                            <small class="text-muted">Line dengan status HENKATEN atau STOP</small>
+                        </div>
+                        <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        @forelse ($problemLines as $line)
+                            @php
+                                $lineItemStatus = strtolower($line->{'status_'.$item} ?? 'off');
+                                $lineProblems = $active4mProblems->filter(fn($problem) =>
+                                    $problem->line_id === $line->id
+                                    && strtolower($problem->{'4M'} ?? '') === $item
+                                );
+                            @endphp
+                            <article class="dashboard-m4-problem">
+                                <div class="dashboard-m4-problem-head">
+                                    <strong>{{ $line->name }}</strong>
+                                    <span class="badge {{ $lineItemStatus === 'stop' ? 'bg-light-danger' : 'bg-light-warning' }}">
+                                        {{ $statusLabels[$lineItemStatus] ?? strtoupper($lineItemStatus) }}
+                                    </span>
+                                </div>
+                                <div class="dashboard-m4-abnormalities">
+                                    @forelse ($lineProblems as $problem)
+                                        <p>
+                                            <span>{{ $problem->abnormality ?: 'Abnormality belum diberi keterangan' }}</span>
+                                            @if ($problem->date)
+                                                <small>{{ \Carbon\Carbon::parse($problem->date)->translatedFormat('j M, H:i') }}</small>
+                                            @endif
+                                        </p>
+                                    @empty
+                                        <p><span>Status line masih {{ strtoupper($lineItemStatus) }}, tetapi tidak ada abnormality aktif yang tercatat.</span></p>
+                                    @endforelse
+                                </div>
+                                <a class="btn btn-light btn-sm" href="{{ route('dashboard.line', ['lineId' => $line->id, 'originId' => $origin->id]) }}">
+                                    Lihat detail line <i class="ti ti-arrow-right"></i>
+                                </a>
+                            </article>
+                        @empty
+                            <div class="empty py-4">
+                                <i class="ti ti-circle-check"></i>
+                                <p>Tidak ada problem {{ $label }} yang masih aktif.</p>
+                            </div>
+                        @endforelse
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-light" type="button" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endforeach
 
     @foreach ([['supervisorModal', 'Pilih Supervisor', 'supervisorSelect', $supervisors, 'supervisorForm'], ['firstPicModal', 'Pilih Leader 1', 'firstPicSelect', $employees, 'firstPicForm'], ['secondPicModal', 'Pilih Leader 2', 'secondPicSelect', $employees, 'secondPicForm']] as [$modalId, $title, $selectId, $options, $buttonId])
         <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">{{ $title }}</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><label class="form-label" for="{{ $selectId }}">Karyawan</label><select class="form-select" id="{{ $selectId }}"><option value="">Pilih karyawan</option>@foreach ($options as $option)<option value="{{ $option->id }}">{{ $option->name }}</option>@endforeach</select><div class="alert d-none mt-3 mb-0" role="alert" data-modal-feedback></div></div><div class="modal-footer"><button class="btn btn-light" type="button" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" type="button" id="{{ $buttonId }}"><i class="ti ti-check"></i> Simpan</button></div></div></div></div>

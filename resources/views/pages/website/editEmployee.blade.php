@@ -14,11 +14,6 @@
             <button class="btn btn-primary" type="submit"><i class="ti ti-check"></i> Simpan</button>
         </div>
 
-        @foreach (['success', 'error', 'warning'] as $type)
-            @if (session()->has($type))
-                <div class="alert alert-{{ $type === 'error' ? 'danger' : $type }} alert-dismissible fade show" role="alert">{{ session($type) }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>
-            @endif
-        @endforeach
         @if ($errors->any())
             <div class="alert alert-danger"><b>Data belum dapat disimpan.</b><ul class="mb-0 mt-2">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
         @endif

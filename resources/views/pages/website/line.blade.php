@@ -1477,44 +1477,11 @@
                 }
             });
         } else {
-            alert("Please select an option");
+            window.appToast('error', 'Pilih status terlebih dahulu.');
         }
-    }
-
-    /*
-     * Layout lama memuat toastr; layout sekarang memuat iziToast dan halaman ini
-     * tidak ikut diubah. Jadi tiap kali ada flash session, baris pertama di
-     * $(document).ready melempar ReferenceError dan SELURUH sisa blok itu tidak
-     * pernah jalan — termasuk yang memasang handler tombol Troubleshoot. Itu
-     * sebabnya setelah simpan henkaten tombolnya mati sampai halaman di-refresh
-     * (refresh = flash sudah habis = tidak ada yang dilempar).
-     *
-     * Dijaga typeof supaya notifikasi yang gagal tidak akan pernah lagi
-     * menjatuhkan hal lain, sama seperti safeSelect2 dan guard DataTable.
-     */
-    function notif(status, message) {
-        if (!message) return;
-        if (typeof iziToast === 'undefined') {
-            console.warn('iziToast tidak dimuat, notifikasi dilewati:', message);
-            return;
-        }
-        iziToast[status === 'success' ? 'success' : 'error']({
-            title: status === 'success' ? 'Berhasil' : 'Gagal',
-            message: message,
-            position: 'bottomRight',
-        });
     }
 
     $(document).ready(function() {
-
-        // ===== flash session -> notifikasi
-        const sessionError = @json(session('error'));
-        const sessionSuccess = @json(session('success'));
-        const firstError = @json($errors->first());
-        if (firstError) notif('error', firstError);
-        else if (sessionError) notif('error', sessionError);
-        else if (sessionSuccess) notif('success', sessionSuccess);
-
         // ===== DataTable guard (biar ga error kalau plugin gak ada)
         if ($.fn.DataTable) {
             $('#henkatenHistory').DataTable({

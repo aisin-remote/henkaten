@@ -30,9 +30,10 @@ class YellController extends Controller
 
             DB::commit();
 
-            return redirect()->back()->with('success', 'Yell-yell created successfully');
+            return redirect()->back()->with('success', 'Yel-yel berhasil ditambahkan.');
         } catch (\Throwable $th) {
-            return redirect()->back()->with('error', 'Yell-yell creation failed!');
+            DB::rollBack();
+            return redirect()->back()->with('error', 'Yel-yel gagal ditambahkan.');
         }
     }
 
@@ -93,10 +94,10 @@ class YellController extends Controller
             Yell::destroy($id);
 
             DB::commit();
-            return redirect()->back()->with('success', 'Theme deleted successfully!');
+            return redirect()->back()->with('success', 'Yel-yel berhasil dihapus.');
         } catch (\Throwable $th) {
             DB::rollBack();
-            return redirect()->back()->with('error', 'Error deleting theme!');
+            return redirect()->back()->with('error', 'Yel-yel gagal dihapus.');
         }
     }
 }

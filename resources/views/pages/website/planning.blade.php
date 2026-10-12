@@ -55,17 +55,6 @@
         ])->all();
     @endphp
 
-    @if (session()->has('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>{{ session('success') }}
-        </div>
-    @endif
-    @if (session()->has('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>{{ session('error') }}
-        </div>
-    @endif
-
     <div class="toolbar">
         <div class="me-auto">
             <h1>Planning</h1>
@@ -132,7 +121,8 @@
                     @if ($periodeLine->isNotEmpty())
                         <form action="{{ route('employee.planning.destroyLine') }}" method="post"
                             class="board-line-del"
-                            onsubmit="return confirm('Hapus planning {{ addslashes($line->name) }} untuk semua shift pada periode ini?')">
+                            data-confirm="Hapus planning {{ $line->name }} untuk semua shift pada periode ini?"
+                            data-confirm-title="Hapus planning line" data-confirm-button="Hapus semua">
                             @csrf
                             @method('DELETE')
                             <input type="hidden" name="line" value="{{ $line->id }}">
@@ -330,7 +320,8 @@
 
             <div class="drawer-foot">
                 <form action="{{ route('employee.planning.destroy', $data) }}" method="post" class="flex-fill"
-                    onsubmit="return confirm('Hapus planning ini?')">
+                    data-confirm="Hapus planning ini beserta seluruh penempatan operatornya?"
+                    data-confirm-title="Hapus planning" data-confirm-button="Hapus">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="btn btn-light-danger w-100">

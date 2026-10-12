@@ -5,9 +5,6 @@
         $oldPositions = old('positions', [['pos' => 1, 'size' => 50, 'top' => 0, 'left' => 0]]);
     @endphp
 
-    @foreach (['success', 'error'] as $type)
-        @if (session()->has($type))<div class="alert alert-{{ $type === 'error' ? 'danger' : 'success' }} alert-dismissible fade show" role="alert">{{ session($type) }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>@endif
-    @endforeach
     @if ($errors->any())<div class="alert alert-danger"><b>Data belum dapat disimpan.</b><ul class="mb-0 mt-2">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
     <div class="toolbar">
@@ -37,7 +34,9 @@
                         <td class="text-end text-nowrap"><span class="row-act">
                             <button class="btn btn-sm btn-light" type="button" data-bs-toggle="modal" data-bs-target="#lineDetail{{ $line->id }}" title="Detail"><i class="ti ti-eye"></i></button>
                             <button class="btn btn-sm btn-light-secondary" type="button" data-bs-toggle="modal" data-bs-target="#lineEdit{{ $line->id }}" title="Ubah"><i class="ti ti-pencil"></i></button>
-                            <form action="{{ route('lines.destroy', $line->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus line {{ addslashes($line->name) }}?')">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger" type="submit" title="Hapus"><i class="ti ti-trash"></i></button></form>
+                            <form action="{{ route('lines.destroy', $line->id) }}" method="POST" class="d-inline"
+                                data-confirm="Hapus line {{ $line->name }}? Seluruh konfigurasi posnya ikut terhapus."
+                                data-confirm-title="Hapus line" data-confirm-button="Hapus">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger" type="submit" title="Hapus"><i class="ti ti-trash"></i></button></form>
                         </span></td>
                     </tr>
                 @empty

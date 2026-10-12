@@ -128,30 +128,39 @@ class skillController extends Controller
         }
     }
 
-    public function editSkill($old , $new)
-    {                                
+    public function editSkill(Request $request, $old, $new)
+    {
         if($new == '' || $new == null){
-            return [
+            return response()->json([
                 'status' => 'error',
                 'message' => 'Skill tidak boleh kosong!',
-            ];
+            ], 422);
         }
 
         try {
             DB::beginTransaction();
 
-            // update loading list detail based on loading list id and customer part
-            Skill::where('name', $old)
-                    ->update([
-                        'name' => $new
-                    ]);
+            $skills = Skill::where('name', $old);
+            if ($request->filled('origin')) {
+                $skills->where('origin_id', $request->query('origin'));
+            }
+
+            if (!$skills->exists()) {
+                DB::rollBack();
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Skill tidak ditemukan.',
+                ], 404);
+            }
+
+            $skills->update(['name' => $new]);
 
             DB::commit();
             
             return response()->json([
                 'status' => 'success',
                 'data' => $new,
-                'message' => 'Data berhasil diupdate!'
+                'message' => 'Skill berhasil diubah.'
             ],200);
         } catch (\Throwable $th) {
             DB::rollBack();

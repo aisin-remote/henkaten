@@ -1,20 +1,6 @@
 @extends('layouts.root.main')
 
 @section('main')
-    @if (session()->has('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-            {{ session('success') }}
-        </div>
-    @endif
-
-    @if (session()->has('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-            {{ session('error') }}
-        </div>
-    @endif
-
     @php
         $total = $henkatenManagements->count();
         $perTabel = $henkatenManagements->groupBy('table_no');
@@ -158,7 +144,8 @@
             <div class="card-header" style="border-bottom:0;border-top:1px solid var(--c-line)">
                 <small class="text-muted"><span id="jumlahTampil">{{ $total }}</span> item</small>
                 <form action="{{ route('henkatenManagement.remove') }}" method="POST"
-                    onsubmit="return confirm('Hapus SELURUH item henkaten untuk origin ini? Tindakan ini tidak bisa dibatalkan.')">
+                    data-confirm="Hapus seluruh item henkaten untuk origin ini? Tindakan ini tidak dapat dibatalkan."
+                    data-confirm-title="Hapus seluruh item" data-confirm-button="Hapus semua">
                     @csrf
                     @method('DELETE')
                     <input type="hidden" name="origin_id" value="{{ $origin }}">

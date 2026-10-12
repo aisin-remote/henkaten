@@ -683,6 +683,13 @@ a { text-decoration: none; color: inherit; }
 .modal-body { padding: 20px 24px; }
 .modal-footer { border-top: 1px solid var(--c-line); padding: 16px 24px; }
 
+.app-confirm-modal .modal-dialog { max-width: 440px; }
+.app-confirm-heading { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.app-confirm-heading small { display: block; margin-top: 3px; color: var(--c-ink-muted); }
+.app-confirm-icon { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--c-ng-soft); color: var(--c-ng); }
+.app-confirm-icon i { font-size: 21px; }
+.app-confirm-message { color: var(--c-ink-soft); font-size: 14px; line-height: 1.6; }
+
 /* Detail abnormality dibaca seperti ringkasan, bukan form yang dinonaktifkan. */
 .line-detail-modal .modal-dialog { max-width: 860px; }
 .line-detail-modal .modal-header { align-items: center; justify-content: space-between; }
@@ -1481,14 +1488,26 @@ button.position-map-marker:active { cursor: grabbing; }
 .dashboard-m4-head h2 { margin: 0; font-size: 15px; }
 .dashboard-m4-head span { color: var(--c-ink-muted); font-size: 12px; }
 .dashboard-m4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.dashboard-m4-item { display: grid; gap: 5px; padding: 14px 16px; border-radius: var(--r-field); }
+.dashboard-m4-item { width: 100%; display: grid; gap: 5px; padding: 14px 16px; border: 0; border-radius: var(--r-field); text-align: left; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
 .dashboard-m4-item.is-run { background: var(--c-ok-soft); color: var(--c-ok); }
 .dashboard-m4-item.is-hen { background: var(--c-warn-soft); color: var(--c-warn); }
 .dashboard-m4-item.is-stop { background: var(--c-ng-soft); color: var(--c-ng); }
 .dashboard-m4-item.is-off { background: var(--c-surface); color: var(--c-ink-muted); }
+.dashboard-m4-item:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(0, 0, 0, .08); }
+.dashboard-m4-item:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .dashboard-m4-label { color: var(--c-ink-soft); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.dashboard-m4-value { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dashboard-m4-item strong { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.dashboard-m4-item small { color: var(--c-ink-muted); font-size: 11px; }
 .dashboard-m4-item .sh { --s: 15px; }
+.dashboard-m4-problem { padding: 16px 0; border-top: 1px solid var(--c-line); }
+.dashboard-m4-problem:first-child { padding-top: 0; border-top: 0; }
+.dashboard-m4-problem:last-child { padding-bottom: 0; }
+.dashboard-m4-problem-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.dashboard-m4-problem-head > strong { font-size: 16px; }
+.dashboard-m4-abnormalities { display: grid; gap: 6px; margin-bottom: 12px; }
+.dashboard-m4-abnormalities p { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0; color: var(--c-ink-soft); font-size: 13px; line-height: 1.5; }
+.dashboard-m4-abnormalities small { flex: none; color: var(--c-ink-muted); white-space: nowrap; }
 
 @media (max-width: 767.98px) {
     .panel { padding: 24px; border-radius: var(--r-card); }

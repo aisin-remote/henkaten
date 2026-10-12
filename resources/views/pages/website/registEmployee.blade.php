@@ -1,11 +1,6 @@
 @extends('layouts.root.main')
 
 @section('main')
-    @foreach (['success', 'error', 'warning'] as $type)
-        @if (session()->has($type))
-            <div class="alert alert-{{ $type === 'error' ? 'danger' : $type }} alert-dismissible fade show" role="alert">{{ session($type) }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>
-        @endif
-    @endforeach
     @if ($errors->any())
         <div class="alert alert-danger"><b>Data belum dapat disimpan.</b><ul class="mb-0 mt-2">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif
@@ -38,7 +33,9 @@
                         <td class="text-end text-nowrap"><span class="row-act">
                             <a class="btn btn-sm btn-light" href="{{ route('detailEmployee', $emp->id) }}" title="Detail"><i class="ti ti-eye"></i></a>
                             <a class="btn btn-sm btn-light-secondary" href="{{ route('editEmployee', $emp->id) }}" title="Ubah"><i class="ti ti-pencil"></i></a>
-                            <form action="{{ route('employee.destroy', $emp->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus karyawan {{ addslashes($emp->name) }}?')">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger" type="submit" title="Hapus"><i class="ti ti-trash"></i></button></form>
+                            <form action="{{ route('employee.destroy', $emp->id) }}" method="POST" class="d-inline"
+                                data-confirm="Hapus karyawan {{ $emp->name }}? Data ini tidak dapat dikembalikan."
+                                data-confirm-title="Hapus karyawan" data-confirm-button="Hapus">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger" type="submit" title="Hapus"><i class="ti ti-trash"></i></button></form>
                         </span></td>
                     </tr>
                 @empty

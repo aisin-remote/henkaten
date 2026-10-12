@@ -2,36 +2,29 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\Carbon;
-use App\Models\Line;
-use App\Models\Yell;
-use App\Models\Pivot;
-use App\Models\Shift;
-use App\Models\Theme;
-use App\Models\Origin;
 use App\Models\Approval;
 use App\Models\Attendance;
 use App\Models\Employee;
-use App\Models\Henkaten;
-use App\Models\MhActive;
-use App\Models\Position;
-use App\Models\PicActive;
-use App\Models\HenkatenMan;
-use Illuminate\Support\Str;
-use App\Models\Troubleshoot;
-use Illuminate\Http\Request;
 use App\Models\EmployeeActive;
-use App\Models\HenkatenMethod;
-use PhpMqtt\Client\MqttClient;
-use App\Models\HenkatenMachine;
-use App\Models\HenkatenMaterial;
+use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
+use App\Models\Line;
+use App\Models\MhActive;
+use App\Models\Origin;
+use App\Models\PicActive;
+use App\Models\Pivot;
+use App\Models\Shift;
 use App\Models\SystemSetting;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Redis;
+use App\Models\Theme;
+use App\Models\Troubleshoot;
+use App\Models\Yell;
 use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use PhpMqtt\Client\ConnectionSettings;
+use PhpMqtt\Client\MqttClient;
 
 class DashboardController extends Controller
 {
@@ -43,8 +36,8 @@ class DashboardController extends Controller
 
     public function mqttConnect($topic, $message)
     {
-        $server   = '172.18.3.70';
-        $port     = 1883;
+        $server = '172.18.3.70';
+        $port = 1883;
         $clientId = '1234';
         // $username = 'fabian';
         // $password = '1234';
@@ -78,13 +71,14 @@ class DashboardController extends Controller
             sleep(1);
         } catch (\Exception $e) {
             // Handle the exception appropriately
-            echo "Exception: " . $e->getMessage() . "\n";
+            echo 'Exception: '.$e->getMessage()."\n";
         } finally {
             $mqtt->disconnect();
         }
     }
-    
-    public function pushData($is_updated){
+
+    public function pushData($is_updated)
+    {
         $this->dashboardNotifier->afterCommit((bool) $is_updated);
     }
 
@@ -103,37 +97,37 @@ class DashboardController extends Controller
             ->whereIn('id', $originIds)
             ->get();
 
-        return view('pages.website.portal',[
+        return view('pages.website.portal', [
             'origins' => $origins,
         ]);
     }
-    
+
     public function index($originId = null)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
                 $origins = Origin::where('id', $empOrigin)->first();
-            }else{
+            } else {
                 $empOrigin = $originId ? $originId : auth()->user()->origin_id;
                 $origins = Origin::where('id', $empOrigin)->first();
             }
-        }else{
+        } else {
             $empOrigin = $originId ? $originId : auth()->user()->origin_id;
             $origins = Origin::where('id', $empOrigin)->first();
         }
-        
-        if($origins == null){
+
+        if ($origins == null) {
             return $this->portal();
         }
-        
+
         // Master yel-yel cukup diset sekali berdasarkan angka tanggal.
         // Contoh: jadwal tanggal 12 berlaku lagi pada tanggal 12 setiap bulan.
         $yell = Yell::forCalendarDate(Carbon::today())
             ->latest('updated_at')
             ->first();
-        
+
         // get current pivot
         $currentDateTime = Carbon::now();
         $current_date = $currentDateTime->toDateString();
@@ -148,47 +142,59 @@ class DashboardController extends Controller
         $currentShifts = Shift::activeAt($currentDateTime)->pluck('name')->all();
 
         // get active employee
-        $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos','line'])
+        $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos', 'line'])
                     ->plannedAt($currentDateTime)
                     ->whereHas('shift', function ($query) use ($currentShifts) {
                         $query->whereIn('name', $currentShifts);
                     })
-                    ->whereHas('employee', function($query) use ($empOrigin){
-                        $query->where('origin_id', $empOrigin);
-                    })
-                    ->get();
-                    
-        // get active PIC
-        $activePic= PicActive::with(['shift', 'employee' ,'line'])
-                    ->plannedAt($currentDateTime)
-                    ->whereHas('shift', function ($query) use ($currentShifts) {
-                        $query->whereIn('name', $currentShifts);
-                    })
-                    ->whereHas('employee', function($query) use ($empOrigin){
-                        $query->where('origin_id', $empOrigin);
-                    })
-                    ->get();
-                    
-        // get active MH
-        $activeMh= MhActive::with(['shift', 'employee' ,'line'])
-                    ->plannedAt($currentDateTime)
-                    ->whereHas('shift', function ($query) use ($currentShifts) {
-                        $query->whereIn('name', $currentShifts);
-                    })
-                    ->whereHas('employee', function($query) use ($empOrigin){
+                    ->whereHas('employee', function ($query) use ($empOrigin) {
                         $query->where('origin_id', $empOrigin);
                     })
                     ->get();
 
-        // get henkaten where status still active
-        $activeProblems = Henkaten::with(['shift', 'line.origin'])
+        // get active PIC
+        $activePic = PicActive::with(['shift', 'employee', 'line'])
+                    ->plannedAt($currentDateTime)
+                    ->whereHas('shift', function ($query) use ($currentShifts) {
+                        $query->whereIn('name', $currentShifts);
+                    })
+                    ->whereHas('employee', function ($query) use ($empOrigin) {
+                        $query->where('origin_id', $empOrigin);
+                    })
+                    ->get();
+
+        // get active MH
+        $activeMh = MhActive::with(['shift', 'employee', 'line'])
+                    ->plannedAt($currentDateTime)
+                    ->whereHas('shift', function ($query) use ($currentShifts) {
+                        $query->whereIn('name', $currentShifts);
+                    })
+                    ->whereHas('employee', function ($query) use ($empOrigin) {
+                        $query->where('origin_id', $empOrigin);
+                    })
+                    ->get();
+
+        // Modal 4M membutuhkan seluruh abnormality yang masih terbuka. Hasil
+        // yang sama dipakai kembali untuk ringkasan dua kejadian agar tabel
+        // henkatens tidak dipindai dua kali pada setiap membuka dashboard.
+        $active4mProblems = Henkaten::select(
+            'id',
+            'line_id',
+            'shift_id',
+            '4M',
+            'status',
+            'abnormality',
+            'date',
+            'created_at'
+        )
+            ->with(['shift', 'line.origin'])
             ->where('is_done', '0')
             ->whereHas('line', function ($query) use ($empOrigin) {
                 $query->where('origin_id', $empOrigin);
             })
             ->latest()
-            ->take(2)
             ->get();
+        $activeProblems = $active4mProblems->take(2);
 
         // Ambil 2 data terakhir dari status stop dan sudah done, hanya untuk hari ini
         $latestStopDone = Henkaten::with(['shift', 'line.origin'])
@@ -223,23 +229,24 @@ class DashboardController extends Controller
                 ->get(),
             'lines' => Line::with('position')->where('origin_id', $empOrigin)->get(),
             'histories' => $activeProblems,
+            'active4mProblems' => $active4mProblems,
             'bahanMeeting' => Henkaten::bahanMeeting($empOrigin),
-            'lineGroups' => Origin::where('id', $empOrigin)->pluck('name')->first()
+            'lineGroups' => Origin::where('id', $empOrigin)->pluck('name')->first(),
         ]);
     }
 
     public function indexLine($originId = null)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
                 $origins = Origin::where('id', $empOrigin)->first();
-            }else{
+            } else {
                 $empOrigin = $originId ? $originId : auth()->user()->origin_id;
                 $origins = Origin::where('id', $empOrigin)->first();
             }
-        }else{
+        } else {
             $empOrigin = $originId ? $originId : auth()->user()->origin_id;
             $origins = Origin::where('id', $empOrigin)->first();
         }
@@ -248,36 +255,36 @@ class DashboardController extends Controller
         $activeShiftIds = Shift::activeAt($now)->pluck('id');
 
         $lines = Line::select([
-                'id',
-                'origin_id',
-                'name',
-                'total_emp',
-                'status_man',
-                'status_method',
-                'status_machine',
-                'status_material',
-                'updated_at',
-            ])
+            'id',
+            'origin_id',
+            'name',
+            'total_emp',
+            'status_man',
+            'status_method',
+            'status_machine',
+            'status_material',
+            'updated_at',
+        ])
             ->where('origin_id', $empOrigin)
             ->withCount('position')
             ->with(['employeeActive' => function ($query) use ($now, $activeShiftIds) {
-                $query->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
-                    ->plannedAt($now)
-                    ->whereIn('shift_id', $activeShiftIds)
-                    ->latest('created_at')
-                    ->with(['employee:id,name', 'shift:id,name']);
-            }])
+            $query->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
+                ->plannedAt($now)
+                ->whereIn('shift_id', $activeShiftIds)
+                ->latest('created_at')
+                ->with(['employee:id,name', 'shift:id,name']);
+        }])
             ->get();
 
         $activeProblems = Henkaten::select([
-                'id',
-                'line_id',
-                '4M',
-                'status',
-                'category',
-                'abnormality',
-                'date',
-            ])
+            'id',
+            'line_id',
+            '4M',
+            'status',
+            'category',
+            'abnormality',
+            'date',
+        ])
             ->whereIn('line_id', $lines->pluck('id'))
             ->where('is_done', '0')
             ->latest('date')
@@ -299,15 +306,15 @@ class DashboardController extends Controller
     public function dashboardLine(Line $lineId, $originId = null)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
                 $origins = Origin::where('id', $empOrigin)->first();
-            }else{
+            } else {
                 $empOrigin = $originId ? $originId : auth()->user()->origin_id;
                 $origins = Origin::where('id', $empOrigin)->first();
             }
-        }else{
+        } else {
             $empOrigin = $originId ? $originId : auth()->user()->origin_id;
             $origins = Origin::where('id', $empOrigin)->first();
         }
@@ -331,8 +338,8 @@ class DashboardController extends Controller
                                 ->orWhere(function ($q2) use ($lineId, $currentDate) {
                                     $q2->where('line_id', $lineId->id)
                                         ->whereDate('date', $currentDate);
-                                        // ->whereMonth('date', now()->month) // Current month
-                                        // ->whereYear('date', now()->year); // Current year
+                                    // ->whereMonth('date', now()->month) // Current month
+                                    // ->whereYear('date', now()->year); // Current year
                                 });
                             });
                         })
@@ -348,11 +355,10 @@ class DashboardController extends Controller
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
-            ->whereHas('employee', function($query) use ($empOrigin){
+            ->whereHas('employee', function ($query) use ($empOrigin) {
                 $query->where('origin_id', $empOrigin);
             })
             ->get();
-
 
         // get active pic
         $activePic = PicActive::with(['shift', 'employee'])
@@ -362,7 +368,7 @@ class DashboardController extends Controller
                 $query->whereIn('name', $currentShifts);
             })
             ->first();
-            
+
         // get active mh
         $activeMh = MhActive::with(['shift', 'employee'])
             ->plannedAt($now)
@@ -376,7 +382,7 @@ class DashboardController extends Controller
         $manHenkaten = Troubleshoot::with(['henkaten.shift', 'manAfter', 'manBefore', 'picAfter', 'picBefore'])
             ->whereHas('henkaten', function ($query) use ($lineId, $currentDate, $currentShifts) {
                 $query
-                    ->where('date', 'LIKE', $currentDate . '%')
+                    ->where('date', 'LIKE', $currentDate.'%')
                     ->where('line_id', $lineId->id)
                     ->whereHas('shift', function ($subQuery) use ($currentShifts) {
                         $subQuery->whereIn('name', $currentShifts);
@@ -433,7 +439,7 @@ class DashboardController extends Controller
         $allowedOrigins = json_decode(auth()->user()->origin_id, true);
         $empOrigin = $originId;
 
-        if (!$empOrigin) {
+        if (! $empOrigin) {
             $empOrigin = is_array($allowedOrigins)
                 ? ($allowedOrigins[0] ?? null)
                 : auth()->user()->origin_id;
@@ -448,7 +454,7 @@ class DashboardController extends Controller
         $start = $month->copy()->startOfMonth();
         $end = $month->copy()->endOfMonth();
         $baseRecords = Henkaten::query()
-            ->whereHas('line', fn($query) => $query->where('origin_id', $empOrigin))
+            ->whereHas('line', fn ($query) => $query->where('origin_id', $empOrigin))
             ->whereBetween('date', [$start, $end]);
 
         $totalRecords = (clone $baseRecords)->count();
@@ -484,10 +490,10 @@ class DashboardController extends Controller
     {
         $onOffSwitch = $request->onOffSwitch;
 
-        if (!in_array($onOffSwitch, ['off', 'running'], true)) {
+        if (! in_array($onOffSwitch, ['off', 'running'], true)) {
             return [
                 'status' => 'error',
-                'message' => 'Status tujuan harus OFF atau running!'
+                'message' => 'Status tujuan harus OFF atau running!',
             ];
         }
 
@@ -502,12 +508,12 @@ class DashboardController extends Controller
                 'status_material',
             ]);
 
-            if (collect($statuses)->contains(fn ($status) => !in_array($status, ['off', 'running'], true))) {
+            if (collect($statuses)->contains(fn ($status) => ! in_array($status, ['off', 'running'], true))) {
                 DB::rollBack();
 
                 return [
                     'status' => 'error',
-                    'message' => 'Status Line harus OFF atau running!'
+                    'message' => 'Status Line harus OFF atau running!',
                 ];
             }
 
@@ -518,7 +524,7 @@ class DashboardController extends Controller
 
                 return [
                     'status' => 'error',
-                    'message' => 'Masih ada HENKATEN atau STOP yang belum diselesaikan!'
+                    'message' => 'Masih ada HENKATEN atau STOP yang belum diselesaikan!',
                 ];
             }
 
@@ -526,26 +532,28 @@ class DashboardController extends Controller
             $this->pushData(true);
 
             DB::commit();
+
             return ['status' => 'success'];
         } catch (\Throwable $th) {
             DB::rollBack();
+
             return [
                 'status' => 'error',
-                'message' => $th->getMessage()
+                'message' => $th->getMessage(),
             ];
-        } 
+        }
     }
 
     public function selectTheme(Request $request)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            }else{
+            } else {
                 $empOrigin = $request->origin;
             }
-        }else{
+        } else {
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
 
@@ -562,7 +570,7 @@ class DashboardController extends Controller
         $pivot = Pivot::where('active_date', $current_date)
                         ->where('origin_id', $empOrigin)
                         ->first();
-        if (!$pivot) {
+        if (! $pivot) {
             if ($theme_name == null) {
                 try {
                     DB::beginTransaction();
@@ -576,11 +584,12 @@ class DashboardController extends Controller
                     DB::commit();
                 } catch (\Throwable $th) {
                     DB::rollBack();
+
                     return response()->json(
                         [
                             'status' => 'error',
                             'message' => $th,
-                        ],500);
+                        ], 500);
                 }
             } else {
                 try {
@@ -596,6 +605,7 @@ class DashboardController extends Controller
                     DB::commit();
                 } catch (\Throwable $th) {
                     DB::rollBack();
+
                     return response()->json(
                         [
                             'status' => 'error',
@@ -619,6 +629,7 @@ class DashboardController extends Controller
                     DB::commit();
                 } catch (\Throwable $th) {
                     DB::rollBack();
+
                     return response()->json(
                         [
                             'status' => 'error',
@@ -640,6 +651,7 @@ class DashboardController extends Controller
                     DB::commit();
                 } catch (\Throwable $th) {
                     DB::rollBack();
+
                     return response()->json(
                         [
                             'status' => 'error',
@@ -679,16 +691,16 @@ class DashboardController extends Controller
         );
     }
 
-    public function selectSupervisor(Request $request , $id)
+    public function selectSupervisor(Request $request, $id)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            }else{
+            } else {
                 $empOrigin = $request->origin;
             }
-        }else{
+        } else {
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
 
@@ -707,7 +719,7 @@ class DashboardController extends Controller
                         ->first();
 
         $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
-        if (!$employee) {
+        if (! $employee) {
             return response()->json(
                 [
                     'status' => 'error',
@@ -717,7 +729,7 @@ class DashboardController extends Controller
             );
         }
 
-        if (!$pivot) {
+        if (! $pivot) {
             try {
                 DB::beginTransaction();
 
@@ -734,11 +746,12 @@ class DashboardController extends Controller
                 session(['selected_supervisor' => $pic]);
             } catch (\Throwable $th) {
                 DB::rollBack();
+
                 return response()->json(
                     [
                         'status' => 'error',
                         'message' => $th,
-                ],500);
+                    ], 500);
             }
         } else {
             try {
@@ -751,11 +764,12 @@ class DashboardController extends Controller
                 DB::commit();
             } catch (\Throwable $th) {
                 DB::rollBack();
+
                 return response()->json(
                     [
                         'status' => 'error',
                         'message' => $th,
-                ],500);
+                    ], 500);
             }
         }
 
@@ -775,17 +789,17 @@ class DashboardController extends Controller
             200
         );
     }
-    
-    public function selectFirstPic(Request $request , $id)
+
+    public function selectFirstPic(Request $request, $id)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            }else{
+            } else {
                 $empOrigin = $request->origin;
             }
-        }else{
+        } else {
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
 
@@ -811,7 +825,7 @@ class DashboardController extends Controller
                         ->first();
 
         $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
-        if (!$employee) {
+        if (! $employee) {
             return response()->json(
                 [
                     'status' => 'error',
@@ -821,7 +835,7 @@ class DashboardController extends Controller
             );
         }
 
-        if (!$pivot) {
+        if (! $pivot) {
             try {
                 DB::beginTransaction();
 
@@ -838,6 +852,7 @@ class DashboardController extends Controller
                 session(['selected_pic1' => $pic]);
             } catch (\Throwable $th) {
                 DB::rollBack();
+
                 return response()->json(
                     [
                         'status' => 'error',
@@ -857,6 +872,7 @@ class DashboardController extends Controller
                 DB::commit();
             } catch (\Throwable $th) {
                 DB::rollBack();
+
                 return response()->json(
                     [
                         'status' => 'error',
@@ -887,16 +903,16 @@ class DashboardController extends Controller
     public function selectSecondPic(Request $request, $id)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            }else{
+            } else {
                 $empOrigin = $request->origin;
             }
-        }else{
+        } else {
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
-        
+
         $pic = $id;
         if ($pic == 0) {
             return response()->json([
@@ -919,7 +935,7 @@ class DashboardController extends Controller
                         ->first();
 
         $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
-        if (!$employee) {
+        if (! $employee) {
             return response()->json(
                 [
                     'status' => 'error',
@@ -929,7 +945,7 @@ class DashboardController extends Controller
             );
         }
 
-        if (!$pivot) {
+        if (! $pivot) {
             try {
                 DB::beginTransaction();
 
@@ -946,6 +962,7 @@ class DashboardController extends Controller
                 session(['selected_pic2' => $pic]);
             } catch (\Throwable $th) {
                 DB::rollBack();
+
                 return response()->json(
                     [
                         'status' => 'error',
@@ -965,6 +982,7 @@ class DashboardController extends Controller
                 DB::commit();
             } catch (\Throwable $th) {
                 DB::rollBack();
+
                 return response()->json(
                     [
                         'status' => 'error',
@@ -995,21 +1013,21 @@ class DashboardController extends Controller
     public function safetyThemeHistory($originId = null)
     {
         // Get the origin id from the authenticated user
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
+        if (json_decode(auth()->user()->origin_id)) {
+            if (count(json_decode(auth()->user()->origin_id)) == 1) {
                 $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
                 $origins = Origin::where('id', $empOrigin)->first();
-            }else{
+            } else {
                 $empOrigin = $originId ? $originId : auth()->user()->origin_id;
                 $origins = Origin::where('id', $empOrigin)->first();
             }
-        }else{
+        } else {
             $empOrigin = $originId ? $originId : auth()->user()->origin_id;
             $origins = Origin::where('id', $empOrigin)->first();
         }
 
         $safetyThemeHistory = Yell::all();
-                        
+
         return view('pages.website.safetyThemeHistory', [
             'safetyThemeHistories' => $safetyThemeHistory,
             'lines' => Line::where('origin_id', $empOrigin)->get(),

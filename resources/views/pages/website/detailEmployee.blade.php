@@ -12,10 +12,6 @@
         <a href="{{ route('editEmployee', $employee->id) }}" class="btn btn-primary"><i class="ti ti-pencil"></i> Ubah</a>
     </div>
 
-    @if (session()->has('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">{{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button></div>
-    @endif
-
     <div class="card">
         <div class="card-body d-flex align-items-center gap-3 flex-wrap">
             @if ($employee->photo && is_file(public_path('uploads/doc/'.$employee->photo)))
