@@ -99,7 +99,7 @@ class LineReplayController extends Controller
     public function range(string $lineId): JsonResponse
     {
         $line = Line::findOrFail($lineId);
-        [$dari, $sampai] = $this->riwayat->range($line->origin_id);
+        [$dari, $sampai] = $this->riwayat->rangeLine($line->id);
 
         return response()->json([
             'dari' => $dari?->toIso8601String(),

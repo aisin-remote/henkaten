@@ -96,6 +96,40 @@ class LineStatusHistoryTest extends TestCase
         $this->assertSame('henkaten', LineStatusHistory::worst(['off', 'henkaten']));
     }
 
+    public function test_rentang_penggeser_hanya_melihat_line_ini(): void
+    {
+        /*
+         * Penggeser di halaman line hanya bicara tentang line itu. Memakai
+         * batas se-origin membuat sebagian besar penggeser jatuh di waktu yang
+         * line ini belum punya datanya, dan semuanya tampil "belum tercatat" —
+         * persis gejala yang dilaporkan untuk AS004.
+         */
+        $origin = Origin::create(['name' => 'ASSY']);
+        $buat = fn (string $nama) => Line::create([
+            'name' => $nama, 'origin_id' => $origin->id,
+            'status_man' => 'running', 'status_method' => 'running',
+            'status_machine' => 'running', 'status_material' => 'running',
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2026-10-12 08:00:00'));
+        $lama = $buat('ASAN01');
+
+        Carbon::setTestNow(Carbon::parse('2026-10-12 14:00:00'));
+        $baru = $buat('ASAN02');
+
+        Carbon::setTestNow();
+
+        [$dari] = (new LineStatusHistory)->rangeLine($baru->id);
+        $this->assertSame('2026-10-12 14:00:00', $dari->toDateTimeString(), 'ikut line sendiri');
+
+        [$dariLama] = (new LineStatusHistory)->rangeLine($lama->id);
+        $this->assertSame('2026-10-12 08:00:00', $dariLama->toDateTimeString());
+
+        // batas se-origin memang lebih awal — itulah yang dulu dipakai
+        [$dariOrigin] = (new LineStatusHistory)->range($origin->id);
+        $this->assertSame('2026-10-12 08:00:00', $dariOrigin->toDateTimeString());
+    }
+
     public function test_perubahan_status_tercatat_satu_baris(): void
     {
         $line = $this->buatLine();

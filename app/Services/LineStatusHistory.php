@@ -116,6 +116,29 @@ class LineStatusHistory
     }
 
     /**
+     * Rentang riwayat SATU line, untuk batas penggeser di halaman line.
+     *
+     * Dipisah dari range() yang memakai origin: penggeser di halaman line hanya
+     * bicara tentang line itu. Memakai batas se-origin membuat sebagian besar
+     * penggeser jatuh di waktu yang line ini memang belum punya datanya, dan
+     * semuanya tampil sebagai "belum tercatat".
+     *
+     * @return array{0: ?Carbon, 1: ?Carbon}
+     */
+    public function rangeLine(string $lineId): array
+    {
+        $q = LineStatusEvent::query()->where('line_id', $lineId);
+
+        $min = $q->clone()->min('changed_at');
+        $max = $q->clone()->max('changed_at');
+
+        return [
+            $min ? Carbon::parse($min) : null,
+            $max ? Carbon::parse($max) : null,
+        ];
+    }
+
+    /**
      * Rentang waktu yang punya riwayat, untuk menentukan batas penggeser.
      *
      * @return array{0: ?Carbon, 1: ?Carbon}

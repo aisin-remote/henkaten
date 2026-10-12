@@ -43,7 +43,7 @@
         <div class="m4 mt-3" data-replay-m4>
             @foreach (['man' => 'MAN', 'method' => 'METHOD', 'machine' => 'MACHINE', 'material' => 'MATERIAL'] as $k => $label)
                 <div class="of" data-replay-tipe="{{ $k }}">
-                    <i class="sh sh-zzz"></i>
+                    <i class="sh sh-kosong"></i>
                     <span>{{ $label }}</span>
                 </div>
             @endforeach
@@ -77,6 +77,8 @@
                 henkaten: ['sh-triangle', 'ng'],
                 stop: ['sh-x', 'st'],
                 off: ['sh-zzz', 'of'],
+                // status null = belum tercatat, bukan mati
+                '': ['sh-kosong', 'of'],
             };
 
             let dari = null,
@@ -102,7 +104,7 @@
 
                 kotak.querySelectorAll('[data-replay-tipe]').forEach(sel => {
                     const status = data.status[sel.dataset.replayTipe];
-                    const [bentuk, nada] = BENTUK[status] || BENTUK.off;
+                    const [bentuk, nada] = BENTUK[status] || BENTUK[''];
                     sel.className = nada;
                     sel.querySelector('.sh').className = 'sh ' + bentuk;
                     // status tak tercatat dibedakan dari "off" lewat judulnya,
