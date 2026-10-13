@@ -84,13 +84,11 @@
 
     <div class="panel">
         <div class="hero">
-            <span class="sh {{ $shape[$overall] }}"></span>
-            <div class="me-auto"><div class="hero-word">{{ $overallLabel }}</div><div class="hero-where">{{ $worstLine?->name ?? 'Belum ada line' }} · diperbarui {{ now()->format('H:i') }}</div></div>
-            <div class="d-counts">
-                @foreach (['running', 'henkaten', 'stop', 'off'] as $status)
-                    <span><i class="sh {{ $shape[$status] }}" style="--s:12px"></i><b>{{ $lineStatuses->filter(fn($value) => $value === $status)->count() }}</b>{{ $status }}</span>
-                @endforeach
+            <div class="hero-main">
+                <span class="sh {{ $shape[$overall] }}"></span>
+                <div class="hero-word">{{ $overallLabel }}</div>
             </div>
+            <div class="hero-where">{{ $worstLine?->name ?? 'Belum ada line' }} · diperbarui {{ now()->format('H:i') }}</div>
         </div>
 
         <section class="dashboard-m4" aria-labelledby="dashboard-m4-title">
@@ -140,7 +138,15 @@
         <div class="panel-sep"></div>
         <div class="section-head">
             <h2>Semua line</h2><span class="note">Status 4M dan kesiapan operator</span>
-            <div class="car-nav ms-auto"><button type="button" data-car="-1" aria-label="Sebelumnya"><i class="ti ti-chevron-left"></i></button><button type="button" data-car="1" aria-label="Berikutnya"><i class="ti ti-chevron-right"></i></button></div>
+            <div class="line-status-distribution" aria-label="Distribusi status line">
+                <span class="line-status-distribution-label">Distribusi status</span>
+                <div class="d-counts">
+                    @foreach (['running', 'henkaten', 'stop', 'off'] as $status)
+                        <span><i class="sh {{ $shape[$status] }}" style="--s:12px"></i><b>{{ $lineStatuses->filter(fn($value) => $value === $status)->count() }}</b>{{ $status }}</span>
+                    @endforeach
+                </div>
+            </div>
+            <div class="car-nav"><button type="button" data-car="-1" aria-label="Sebelumnya"><i class="ti ti-chevron-left"></i></button><button type="button" data-car="1" aria-label="Berikutnya"><i class="ti ti-chevron-right"></i></button></div>
         </div>
         <div class="carousel" style="margin-inline:-24px">
             @forelse ($lines as $line)

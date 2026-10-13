@@ -336,7 +336,8 @@
                 const $row = $(this).closest('tr');
                 $row.find('.actualTable, .actual4M, .actualItem').hide();
                 $row.find('.editTable').val($row.find('.actualTable').data('table-id')).show();
-                $row.find('.edit4M').val($row.find('.actual4M').data('type-id')).show();
+                $row.find('.edit4M').val($row.find('.actual4M').data('type-id')).trigger('change').show()
+                    .next('.select2-container').show();
                 $row.find('.editItem').val($row.find('.actualItem').data('item-id')).show();
                 $row.find('.save, .cancel').show();
                 $row.find('.row-act').hide();
@@ -346,6 +347,7 @@
                 const $row = $(this).closest('tr');
                 $row.find('.actualTable, .actual4M, .actualItem').show();
                 $row.find('.editTable, .edit4M, .editItem, .save, .cancel').hide();
+                $row.find('.edit4M').next('.select2-container').hide();
                 $row.find('.row-act').show();
             });
 
@@ -377,6 +379,7 @@
                                 '</span>').show();
                         $row.find('.actualItem').attr('data-item-id', data.item).html(data.item).show();
                         $row.find('.editTable, .edit4M, .editItem, .save, .cancel').hide();
+                        $row.find('.edit4M').next('.select2-container').hide();
                         $row.find('.row-act').show();
                     })
                     .catch(e => notif('error', e.message));

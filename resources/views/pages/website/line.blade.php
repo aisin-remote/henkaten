@@ -1394,40 +1394,6 @@
             modal.find('.planned-input').prop('disabled', val !== '');
         });
 
-        // ===== Select2 GUARD (jangan sampai error kalau select2 belum ada)
-        function safeSelect2($el, options) {
-            if (!$.fn.select2) return; // select2 belum loaded -> skip, jangan error
-            if (!$el.length) return;
-            $el.select2(options);
-        }
-
-        // init select2 di modal henkaten
-        safeSelect2($('#machineModalTableManagement'), {
-            dropdownParent: $('#machineModal')
-        });
-        safeSelect2($('#manModalTableManagement'), {
-            dropdownParent: $('#manModal')
-        });
-        safeSelect2($('#methodModalTableManagement'), {
-            dropdownParent: $('#methodModal')
-        });
-        safeSelect2($('#materialModalTableManagement'), {
-            dropdownParent: $('#materialModal')
-        });
-
-        safeSelect2($('#machineModalCategory'), {
-            dropdownParent: $('#machineModal')
-        });
-        safeSelect2($('#manModalCategory'), {
-            dropdownParent: $('#manModal')
-        });
-        safeSelect2($('#methodModalCategory'), {
-            dropdownParent: $('#methodModal')
-        });
-        safeSelect2($('#materialModalCategory'), {
-            dropdownParent: $('#materialModal')
-        });
-
         /*
          * pastikanModal() & openBsModal() ada di main.blade.php: Dashboard juga
          * memakainya untuk kartu bahan meeting pagi.
@@ -1444,11 +1410,9 @@
 
             const $modal = $(`#${historyId}Troubleshoot`);
 
-            // OK/NG sekarang segmented radio, jadi tidak ada select2 lagi di
-            // sini selain pengganti MP
-            safeSelect2($modal.find('.employeeReplacement'), {
-                dropdownParent: $modal
-            });
+            // OK/NG sekarang segmented radio; pengganti MP mengikuti
+            // initializer global agar posisi dropdown tetap benar saat zoom 90%.
+            window.pasangSelect2($modal[0]);
         });
 
         // open approve modal

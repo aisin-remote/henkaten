@@ -63,6 +63,37 @@ class MasterInteractionTest extends TestCase
         $this->assertSame(4, Skill::where('origin_id', $ma->id)->where('name', 'ASSEMBLY')->count());
     }
 
+    public function test_semua_select_dipasang_select2_termasuk_yang_dibuat_dinamis(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+
+        $layoutAplikasi = $this->actingAs($this->user($origin, '112233'))
+            ->get('/yell')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString("find('select').addBack('select')", $layoutAplikasi);
+        $this->assertStringContainsString('new MutationObserver', $layoutAplikasi);
+
+        auth()->logout();
+        $layoutAuth = $this->get('/register')->assertOk()->getContent();
+        $this->assertStringContainsString("$('select').each", $layoutAuth);
+    }
+
+    public function test_sidebar_memakai_shared_active_pill_seperti_avicenna(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+
+        $html = $this->actingAs($this->user($origin, '445566'))
+            ->get('/yell')
+            ->assertOk()
+            ->assertSee('class="app-nav-pill"', false)
+            ->getContent();
+
+        $this->assertStringContainsString("nav.addEventListener('click'", $html);
+        $this->assertStringContainsString('is-pending-active', $html);
+    }
+
     private function user(Origin $origin, string $npk): User
     {
         return User::create([

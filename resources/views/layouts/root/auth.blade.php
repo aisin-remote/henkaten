@@ -22,9 +22,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
-    {{-- select2 dipakai halaman daftar (pilih Department lebih dari satu).
-         Layout ini sebelumnya tidak memuatnya sama sekali, jadi select-nya
-         jatuh ke multi-select bawaan browser yang butuh Ctrl/Command. --}}
+    {{-- Semua select pada form autentikasi mengikuti komponen yang sama dengan
+         aplikasi; Department tetap mendukung pilihan lebih dari satu. --}}
     <link rel="stylesheet" href="{{ asset('dist/libs/select2/dist/css/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
 </head>
@@ -58,10 +57,12 @@
         $(function() {
             // per elemen, supaya data-placeholder masing-masing terbaca.
             // $(this) di dalam objek opsi menunjuk ke konteks luar, bukan elemennya.
-            $('.select2').each(function() {
+            $('select').each(function() {
+                var kosong = $(this).find('option[value=""]').first();
                 $(this).select2({
                     width: '100%',
-                    placeholder: $(this).data('placeholder') || 'Pilih...'
+                    placeholder: $(this).data('placeholder') || kosong.text() || 'Pilih...',
+                    allowClear: !$(this).prop('multiple') && kosong.length > 0
                 });
             });
         });

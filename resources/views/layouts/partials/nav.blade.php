@@ -131,6 +131,7 @@
     </div>
 
     <nav class="app-nav">
+        <span class="app-nav-pill" aria-hidden="true"></span>
         @foreach ($menu as $judul => [$ikon, $items])
             @php
                 // href sendiri DAN href anak-anaknya ikut menentukan grup terbuka

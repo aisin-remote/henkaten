@@ -198,9 +198,18 @@
         window.pasangSelect2 = function(lingkup) {
             if (!window.jQuery || !jQuery.fn.select2) return;
 
-            jQuery(lingkup || document).find('.select2').each(function() {
+            jQuery(lingkup || document).find('select').addBack('select').each(function() {
                 var $el = jQuery(this);
-                if ($el.hasClass('select2-hidden-accessible')) return;   // sudah dipasang
+                if ($el.hasClass('select2-hidden-accessible') && $el.data('select2')) return;
+
+                // Repeater dapat menyalin markup Select2 tanpa instance-nya.
+                // Bersihkan jejak salinan itu sebelum dipasang kembali.
+                if ($el.hasClass('select2-hidden-accessible')) {
+                    $el.next('.select2-container').remove();
+                    $el.removeClass('select2-hidden-accessible')
+                        .removeAttr('data-select2-id aria-hidden tabindex');
+                    $el.find('[data-select2-id]').removeAttr('data-select2-id');
+                }
 
                 /*
                  * .line-lompat ikut di sini karena #app memakai zoom: 0.9.
@@ -209,8 +218,9 @@
                  * terlihat tidak sejajar. Ditempelkan ke pembungkus di dalam #app,
                  * ukurannya ikut.
                  */
-                var $wadah = $el.closest('.drawer, .modal, .line-lompat');
+                var $wadah = $el.closest('.drawer, .modal-content, .line-lompat');
                 var kosong = $el.find('option[value=""]').first();
+                var tersembunyi = $el.is('[hidden]') || this.style.display === 'none';
 
                 $el.select2({
                     width: '100%',
@@ -218,11 +228,21 @@
                     allowClear: !$el.prop('multiple') && kosong.length > 0,
                     dropdownParent: $wadah.length ? $wadah : jQuery(document.body)
                 });
+
+                if (tersembunyi) $el.next('.select2-container').hide();
             });
         };
 
         jQuery(function() {
             window.pasangSelect2();
+
+            new MutationObserver(function(perubahan) {
+                perubahan.forEach(function(item) {
+                    item.addedNodes.forEach(function(node) {
+                        if (node.nodeType === Node.ELEMENT_NODE) window.pasangSelect2(node);
+                    });
+                });
+            }).observe(document.getElementById('app'), { childList: true, subtree: true });
         });
     </script>
 
@@ -235,9 +255,42 @@
             var mobileSidebar = document.getElementById('sidebarToggle');
             var modeSidebar = document.getElementById('sidebarModeToggle');
             var desktopSidebar = matchMedia('(min-width: 1024px)');
+            var nav = document.querySelector('.app-nav');
+            var navPill = nav.querySelector('.app-nav-pill');
+            var kurangiGerak = matchMedia('(prefers-reduced-motion: reduce)');
 
             function sidebarRingkas() {
                 return desktopSidebar.matches && root.getAttribute('data-sidebar') === 'ikon';
+            }
+
+            function posisikanNavPill(link, bergerak) {
+                if (!link || sidebarRingkas() || !link.getClientRects().length) {
+                    nav.classList.remove('has-nav-pill');
+                    navPill.classList.remove('is-visible');
+                    return;
+                }
+
+                var navRect = nav.getBoundingClientRect();
+                var linkRect = link.getBoundingClientRect();
+                var skalaX = navRect.width / nav.offsetWidth || 1;
+                var skalaY = navRect.height / nav.offsetHeight || 1;
+
+                navPill.classList.toggle('no-motion', !bergerak);
+                navPill.style.width = linkRect.width / skalaX + 'px';
+                navPill.style.height = linkRect.height / skalaY + 'px';
+                navPill.style.transform = 'translate3d(' +
+                    ((linkRect.left - navRect.left) / skalaX + nav.scrollLeft) + 'px,' +
+                    ((linkRect.top - navRect.top) / skalaY + nav.scrollTop) + 'px,0)';
+                nav.classList.add('has-nav-pill');
+                navPill.classList.add('is-visible');
+
+                if (!bergerak) requestAnimationFrame(function() {
+                    navPill.classList.remove('no-motion');
+                });
+            }
+
+            function segarkanNavPill() {
+                posisikanNavPill(nav.querySelector('.app-nav-link.active'), false);
             }
 
             function pasangMenuMobile(terbuka) {
@@ -282,6 +335,7 @@
                     var sub = section.querySelector('.app-nav-sub');
                     section.querySelector('.app-nav-group').setAttribute('aria-expanded', ringkas ? 'false' : String(!sub.hidden));
                 });
+                requestAnimationFrame(segarkanNavPill);
             }
 
             pasangModeSidebar(root.getAttribute('data-sidebar') || 'penuh');
@@ -305,7 +359,23 @@
                     var buka = g.getAttribute('aria-expanded') === 'true';
                     g.setAttribute('aria-expanded', String(!buka));
                     document.getElementById(g.dataset.group).hidden = buka;
+                    requestAnimationFrame(segarkanNavPill);
                 };
+            });
+
+            nav.addEventListener('click', function(e) {
+                var link = e.target.closest('a.app-nav-link[href]');
+                var aktif = nav.querySelector('.app-nav-link.active');
+                if (!link || !aktif || link === aktif || sidebarRingkas() || kurangiGerak.matches ||
+                    e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+                    link.origin !== location.origin || (link.target && link.target !== '_self') ||
+                    !nav.classList.contains('has-nav-pill')) return;
+
+                e.preventDefault();
+                aktif.classList.add('is-leaving-active');
+                link.classList.add('is-pending-active');
+                posisikanNavPill(link, true);
+                setTimeout(function() { location.assign(link.href); }, 260);
             });
 
             document.querySelectorAll('.app-nav-section').forEach(function(section) {
@@ -332,7 +402,9 @@
             desktopSidebar.addEventListener('change', function() {
                 pasangMenuMobile(false);
                 tutupRail();
+                requestAnimationFrame(segarkanNavPill);
             });
+            window.addEventListener('resize', segarkanNavPill);
 
             /* --- Tema --- */
             var tombolTema = document.getElementById('themeToggle');
