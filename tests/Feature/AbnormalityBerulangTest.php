@@ -187,6 +187,55 @@ class AbnormalityBerulangTest extends TestCase
         $r->assertDontSee('data-teks="Cuma sekali"', false);
     }
 
+    public function test_hanya_tiga_terbanyak_yang_ditampilkan(): void
+    {
+        // panel ini petunjuk sekilas saat mengetik, bukan laporan lengkap
+        foreach (['Sering' => 5, 'Sedang' => 4, 'Jarang' => 3, 'Paling jarang' => 2] as $teks => $kali) {
+            foreach (range(1, $kali) as $ignored) {
+                $this->lapor($this->line, $teks);
+            }
+        }
+
+        $hasil = Henkaten::berulangDiLine($this->line->id)['machine'];
+
+        $this->assertCount(3, $hasil);
+        $this->assertSame(['Sering', 'Sedang', 'Jarang'], $hasil->pluck('teks')->all());
+    }
+
+    public function test_pemotongan_dihitung_per_4m(): void
+    {
+        /*
+         * Modal hanya menampilkan satu jenis. Kalau pemotongannya atas seluruh
+         * hasil, jenis yang sedang dibuka bisa kehabisan jatah dan panelnya
+         * kosong padahal datanya ada.
+         */
+        foreach (['A' => 5, 'B' => 4, 'C' => 3, 'D' => 2] as $teks => $kali) {
+            foreach (range(1, $kali) as $ignored) {
+                $this->lapor($this->line, 'Mesin ' . $teks, 'machine');
+            }
+        }
+        $this->lapor($this->line, 'MP tidak masuk', 'man');
+        $this->lapor($this->line, 'MP tidak masuk', 'man');
+
+        $hasil = Henkaten::berulangDiLine($this->line->id);
+
+        $this->assertCount(3, $hasil['machine']);
+        $this->assertCount(1, $hasil['man'], 'jenis lain tidak boleh ikut terpotong habis');
+    }
+
+    public function test_urutan_tetap_saat_jumlahnya_seri(): void
+    {
+        // seri dipecah oleh yang paling baru, bukan oleh urutan database
+        $this->lapor($this->line, 'Lama', 'machine', now()->subDays(30));
+        $this->lapor($this->line, 'Lama', 'machine', now()->subDays(29));
+        $this->lapor($this->line, 'Baru', 'machine', now()->subDay());
+        $this->lapor($this->line, 'Baru', 'machine', now());
+
+        $hasil = Henkaten::berulangDiLine($this->line->id)['machine'];
+
+        $this->assertSame(['Baru', 'Lama'], $hasil->pluck('teks')->all());
+    }
+
     public function test_diurutkan_dari_yang_paling_sering(): void
     {
         foreach (range(1, 3) as $ignored) {

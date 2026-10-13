@@ -476,11 +476,22 @@
                                 $flag = $activeEmployees->isEmpty() && $modal['modalId'] === 'manModal' ? '-flag' : '';
                                 $target = '#'.$modal['modalId'].$flag;
                                 $shapeClass = ['circle' => 'sh-circle', 'triangle' => 'sh-triangle', 'x' => 'sh-x', 'zzz' => 'sh-zzz'][$modal['shape']] ?? 'sh-zzz';
+                                $nada = ['success' => 'ok', 'warning' => 'warn', 'danger' => 'ng'][$modal['color']] ?? 'off';
                                 $issue = $histories->first(fn($history) => strtolower(optional($history->henkaten)->{'4M'} ?? '') === strtolower($modal['title']));
                             @endphp
                             <tr>
-                                <td style="width:120px"><b>{{ $modal['title'] }}</b></td>
-                                <td style="width:180px"><button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="{{ $target }}"><i class="sh {{ $shapeClass }}" style="--s:13px"></i><span class="ms-2">{{ $modal['status'] }}</span></button></td>
+                                <td style="width:110px"><b>{{ $modal['title'] }}</b></td>
+                                {{-- Chip berwarna, bukan tombol abu-abu: sebelumnya satu-satunya
+                                     yang berwarna cuma ikon 13px, jadi baris yang bermasalah
+                                     terbaca senetral baris yang normal. --}}
+                                <td style="width:170px">
+                                    <button type="button" class="st4m is-{{ $nada }}" data-bs-toggle="modal"
+                                        data-bs-target="{{ $target }}"
+                                        title="Catat abnormality {{ $modal['title'] }}">
+                                        <i class="sh {{ $shapeClass }}"></i>
+                                        <span>{{ $modal['status'] }}</span>
+                                    </button>
+                                </td>
                                 <td class="text-muted">{{ optional($issue?->henkaten)->abnormality ?? '—' }}</td>
                             </tr>
                         @endforeach

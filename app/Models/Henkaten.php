@@ -93,7 +93,7 @@ class Henkaten extends Model
      * dinormalkan: collation MySQL memang sudah case-insensitive, sqlite
      * tidak — ditulis eksplisit supaya keduanya sama.
      */
-    public static function berulangDiLine($lineId, int $minimal = 2)
+    public static function berulangDiLine($lineId, int $minimal = 2, int $teratas = 3)
     {
         // ponytail: cocok persis (setelah lower+trim), bukan kemiripan. Di
         // MA007 "Leak general NG" dan "9TM leak general NG" jadi dua baris
@@ -108,11 +108,25 @@ class Henkaten extends Model
             ->groupBy('jenis', 'kunci')
             ->havingRaw('COUNT(*) >= ?', [$minimal])
             ->orderByDesc('jumlah')
+            // Pemutus seri: yang paling baru menang. Tanpa ini urutan dua baris
+            // berjumlah sama ditentukan database dan bisa berganti tiap muat —
+            // menyusahkan justru setelah daftarnya dipotong tiga teratas.
+            ->orderByDesc('terakhir')
             ->get();
 
         if ($ringkas->isEmpty()) {
             return collect();
         }
+
+        /*
+         * Dipotong per 4M, bukan atas seluruh hasil: panel di modal hanya
+         * menampilkan satu jenis, dan pemotongan global bisa menyisakan nol
+         * baris untuk jenis yang sedang dibuka.
+         *
+         * Dipotong SEBELUM kueri penanganan supaya yang tidak ditampilkan tidak
+         * ikut diambil.
+         */
+        $ringkas = $ringkas->groupBy('jenis')->map->take($teratas)->flatten(1);
 
         $cap = fn ($henkaten) => $henkaten->{'4M'} . '|' . mb_strtolower(trim($henkaten->abnormality));
 

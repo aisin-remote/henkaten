@@ -1773,6 +1773,35 @@ button.position-map-marker:active { cursor: grabbing; }
    sekadar tetap ada. */
 .nav-nest-seru { margin-right: 8px; }
 
+/* --- Chip status 4M di halaman Line -------------------------------------- */
+/* Dulu .btn.btn-light: abu-abu, dan "NO HENKATEN" terlipat dua baris di dalam
+   sel 180px. Warnanya sekarang ikut status, teksnya tidak dipatahkan, dan
+   bentuknya tetap ada untuk yang tidak membedakan warna. */
+.st4m {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 14px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--c-surface);
+    color: var(--c-ink-muted);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    white-space: nowrap;
+    transition: filter .15s, border-color .15s;
+}
+.st4m .sh { --s: 11px; }
+.st4m:hover { filter: brightness(.97); }
+.st4m:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+.st4m.is-ok { background: var(--c-ok-soft); color: var(--c-ok); border-color: color-mix(in srgb, var(--c-ok) 22%, transparent); }
+.st4m.is-warn { background: var(--c-warn-soft); color: var(--c-warn); border-color: color-mix(in srgb, var(--c-warn) 26%, transparent); }
+.st4m.is-ng { background: var(--c-ng-soft); color: var(--c-ng); border-color: color-mix(in srgb, var(--c-ng) 26%, transparent); }
+.st4m.is-off { border-color: var(--c-line-strong); }
+
 .app-sidebar-footer { flex: none; padding: 16px 20px; border-top: 1px solid var(--c-line); }
 .sidebar-logout { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
