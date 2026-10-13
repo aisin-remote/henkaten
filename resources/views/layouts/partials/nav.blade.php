@@ -161,10 +161,21 @@
                         @if ($anak)
                             {{-- tingkat ketiga memakai <details> bawaan browser, bukan
                                  skrip buka-tutup kedua --}}
-                            @php $anakAktif = collect($anak)->contains(fn ($a) => $isItemActive($a[2])); @endphp
+                            @php
+                                $anakAktif = collect($anak)->contains(fn ($a) => $isItemActive($a[2]));
+                                // Penanda di induknya: saat tertutup, isinya tidak kelihatan
+                                // sama sekali — tanpa ini orang harus membuka dulu untuk tahu
+                                // ada yang perlu ditangani.
+                                $anakBermasalah = collect($anak)->filter(fn ($a) => ($a[3] ?? 0) > 0)->count();
+                            @endphp
                             <details class="app-nav-nest" @if ($anakAktif) open @endif>
                                 <summary class="app-nav-link">
                                     <span>{{ $label }}</span>
+                                    @if ($anakBermasalah)
+                                        <span class="nav-nest-seru" aria-hidden="true"
+                                            title="{{ $anakBermasalah }} line punya problem terbuka bulan ini">!</span>
+                                        <span class="visually-hidden">{{ $anakBermasalah }} line punya problem terbuka</span>
+                                    @endif
                                     <i class="ti ti-chevron-down chev"></i>
                                 </summary>
                                 <div class="app-nav-anak">

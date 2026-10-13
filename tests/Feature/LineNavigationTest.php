@@ -197,6 +197,39 @@ class LineNavigationTest extends TestCase
         $this->assertStringContainsString('iziToast', $html);
     }
 
+    public function test_induk_menu_line_menandai_kalau_ada_yang_terbuka(): void
+    {
+        /*
+         * Saat submenu tertutup, isinya tidak kelihatan sama sekali. Tanpa
+         * penanda di induknya, orang harus membuka dulu untuk tahu ada line
+         * yang perlu ditangani.
+         */
+        $origin = Origin::create(['name' => 'DC']);
+        $lines = $this->buatLine($origin, ['DCAA01', 'DCAA02', 'DCAA03']);
+        $this->buatProblemMenu($lines['DCAA01'], false, null);
+        $this->buatProblemMenu($lines['DCAA02'], false, null);
+        $this->actingAs($this->buatUser($origin));
+
+        $html = view('layouts.partials.nav')->render();
+
+        $this->assertStringContainsString('class="nav-nest-seru"', $html);
+        // dua line bermasalah dari tiga, bukan jumlah problem-nya
+        $this->assertStringContainsString('title="2 line punya problem terbuka bulan ini"', $html);
+    }
+
+    public function test_induk_menu_line_bersih_kalau_tidak_ada_yang_terbuka(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+        $lines = $this->buatLine($origin, ['DCAA01', 'DCAA02']);
+        // sudah ditangani DAN approval lengkap untuk levelnya
+        $this->buatProblemMenu($lines['DCAA01'], true, ['status' => 'Leader', 'ldr' => 'A']);
+        $this->actingAs($this->buatUser($origin));
+
+        $html = view('layouts.partials.nav')->render();
+
+        $this->assertStringNotContainsString('nav-nest-seru', $html);
+    }
+
     public function test_badge_sidebar_menghitung_problem_sampai_semua_approval_lengkap(): void
     {
         $origin = Origin::create(['name' => 'DC']);
