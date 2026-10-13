@@ -172,7 +172,10 @@
                                 <summary class="app-nav-link">
                                     <span>{{ $label }}</span>
                                     @if ($anakBermasalah)
-                                        <span class="nav-nest-seru" aria-hidden="true"
+                                        {{-- kelas yang sama persis dengan badge angka di tiap line,
+                                             supaya warnanya tidak bisa menyimpang dari anaknya --}}
+                                        <span class="badge bg-light-warning line-problem-count nav-nest-seru"
+                                            aria-hidden="true"
                                             title="{{ $anakBermasalah }} line punya problem terbuka bulan ini">!</span>
                                         <span class="visually-hidden">{{ $anakBermasalah }} line punya problem terbuka</span>
                                     @endif

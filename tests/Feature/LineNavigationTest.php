@@ -212,7 +212,12 @@ class LineNavigationTest extends TestCase
 
         $html = view('layouts.partials.nav')->render();
 
-        $this->assertStringContainsString('class="nav-nest-seru"', $html);
+        // kelasnya sama persis dengan badge angka di anaknya — itu yang
+        // menjamin warnanya tidak bisa menyimpang
+        $this->assertStringContainsString(
+            'class="badge bg-light-warning line-problem-count nav-nest-seru"',
+            $html
+        );
         // dua line bermasalah dari tiga, bukan jumlah problem-nya
         $this->assertStringContainsString('title="2 line punya problem terbuka bulan ini"', $html);
     }

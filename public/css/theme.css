@@ -1762,33 +1762,16 @@ button.position-map-marker:active { cursor: grabbing; }
 .app-nav-anak .app-nav-link > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .line-problem-count { margin-left: auto; flex: none; min-width: 20px; padding: 3px 6px; font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; }
 
-/* Penanda "ada yang terbuka di dalam" pada induk menu Line. Bulat dan tanpa
-   angka: jumlahnya sudah ada di tiap anaknya, yang dibutuhkan di sini cuma
-   "perlu dibuka atau tidak". margin-left: auto supaya ia yang mendorong chevron
-   ke kanan, bukan sebaliknya. */
-.nav-nest-seru {
-    margin-left: auto;
-    flex: none;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    /* Padat, bukan soft: di baris menu yang kecil, latar pucat + teks amber
-       terbaca seperti tanda baca biasa, bukan penanda.
+/* Penanda "ada yang terbuka di dalam" pada induk menu Line.
 
-       Teksnya gelap TETAP di kedua tema, tidak ikut --c-shell. Latarnya amber
-       di tema mana pun, dan teks putih di atas amber terang cuma dapat kontras
-       3,19 — di bawah ambang. Dibalik jadi gelap: 6,5 (terang) & 10,9 (gelap). */
-    background: var(--c-warn);
-    color: #16160f;
-    font-size: 12px;
-    font-weight: 800;
-    line-height: 1;
-}
-.app-nav-nest > summary .nav-nest-seru + .chev { margin-left: 8px; }
-.app-nav-nest[open] > summary .nav-nest-seru { opacity: .45; }
+   Warna & bentuknya diwarisi dari .badge.bg-light-warning.line-problem-count —
+   kelas yang sama dengan badge angka di tiap line. Di sini tinggal jarak ke
+   chevron.
+
+   Tidak diredupkan saat submenunya terbuka: badge lembut yang sudah tipis itu
+   jadi nyaris hilang, dan "agak kelihatan" lebih membingungkan daripada
+   sekadar tetap ada. */
+.nav-nest-seru { margin-right: 8px; }
 
 .app-sidebar-footer { flex: none; padding: 16px 20px; border-top: 1px solid var(--c-line); }
 .sidebar-logout { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
