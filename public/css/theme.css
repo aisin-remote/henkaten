@@ -1775,8 +1775,14 @@ button.position-map-marker:active { cursor: grabbing; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--c-warn-soft);
-    color: var(--c-warn);
+    /* Padat, bukan soft: di baris menu yang kecil, latar pucat + teks amber
+       terbaca seperti tanda baca biasa, bukan penanda.
+
+       Teksnya gelap TETAP di kedua tema, tidak ikut --c-shell. Latarnya amber
+       di tema mana pun, dan teks putih di atas amber terang cuma dapat kontras
+       3,19 — di bawah ambang. Dibalik jadi gelap: 6,5 (terang) & 10,9 (gelap). */
+    background: var(--c-warn);
+    color: #16160f;
     font-size: 12px;
     font-weight: 800;
     line-height: 1;

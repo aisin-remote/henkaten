@@ -65,7 +65,9 @@ class Henkaten extends Model
     {
         $sejak ??= \Carbon\Carbon::yesterday();
 
-        return static::with(['line:id,name', 'shift'])
+        // troubleshoot & henkatenManagement ikut dimuat: kartunya merender modal
+        // detail untuk tiap baris, dan tanpa ini jadi N+1
+        return static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($q) => $q->lengkap(),

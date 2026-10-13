@@ -173,6 +173,28 @@
          * modal yang memakai position:fixed + transform. Tanpa itu, dropdown
          * menempel ke <body> dan muncul terlepas dari kotaknya atau terpotong.
          */
+        /*
+         * Modal yang ditunda: isinya disimpan di <template> dan baru dipasang ke
+         * DOM saat tombolnya diklik. Dipakai halaman Line (riwayat abnormality)
+         * dan Dashboard (kartu bahan meeting pagi), jadi tinggal di layout —
+         * bukan disalin di dua halaman.
+         */
+        window.pastikanModal = function(modalId) {
+            var tpl = document.querySelector('template.modal-tunda[data-modal-id="' + modalId + '"]');
+            if (!tpl) return; // sudah dipasang sebelumnya
+
+            // disisipkan di posisi aslinya, bukan dipindah ke body, supaya tidak
+            // ada aturan CSS yang bergantung pada induknya ikut berubah
+            tpl.parentNode.insertBefore(tpl.content, tpl);
+            tpl.remove();
+        };
+
+        window.openBsModal = function(modalId) {
+            var el = document.getElementById(modalId);
+            if (!el) return;
+            bootstrap.Modal.getOrCreateInstance(el).show();
+        };
+
         window.pasangSelect2 = function(lingkup) {
             if (!window.jQuery || !jQuery.fn.select2) return;
 

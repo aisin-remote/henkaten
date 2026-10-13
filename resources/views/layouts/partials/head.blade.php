@@ -55,8 +55,20 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
 
-    {{-- Tema aplikasi: harus dimuat TERAKHIR agar menang atas Bootstrap & plugin. --}}
-    <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
+    {{-- Tema aplikasi: harus dimuat TERAKHIR agar menang atas Bootstrap & plugin.
+
+         ?v= diisi waktu ubah berkasnya. Tanpa ini browser memakai salinan lama
+         sampai pemakainya tahu harus hard-refresh — dan mereka tidak tahu: yang
+         terlihat cuma tampilan yang "tidak berubah padahal sudah deploy".
+
+         filemtime() dipanggil tiap request (view cache menyimpan template
+         terkompilasi, bukan hasilnya). Itu satu stat() yang sudah di-cache OS;
+         ongkosnya tidak terukur dibanding satu kueri pun di halaman ini. --}}
+    @php
+        $temaCss = public_path('css/theme.css');
+        $temaVersi = is_file($temaCss) ? filemtime($temaCss) : null;
+    @endphp
+    <link rel="stylesheet" href="{{ asset('css/theme.css') . ($temaVersi ? '?v=' . $temaVersi : '') }}">
 
     <script src="{{ asset('js/highcharts.js') }}"></script>
 

@@ -227,9 +227,14 @@
                         {{ $selesai ? 'Selesai' : ($item->sudah_ditangani ? 'Menunggu approval' : 'Belum ditangani') }}
                     </span>
                     <span class="meeting-jam">{{ \Carbon\Carbon::parse($item->date)->format('H:i') }}</span>
-                    <a class="btn btn-light btn-sm"
-                        href="{{ route('dashboard.line', ['lineId' => $item->line_id, 'originId' => request()->route('originId')]) }}">Lihat</a>
+                    {{-- Modal, bukan pindah halaman: saat rapat orang membacakan
+                         satu per satu, dan pindah-balik tiap baris memutus alurnya. --}}
+                    <button type="button" class="btn btn-light btn-sm detail" data-history-id="{{ $item->id }}">Lihat</button>
                 </div>
+                @include('pages.website.partials.henkaten-detail-modal', [
+                    'henkaten' => $item,
+                    'namaLine' => $item->line->name ?? '-',
+                ])
             @endforeach
         @empty
             <div class="empty py-4"><i class="ti ti-coffee"></i>
@@ -334,6 +339,14 @@
     <script>
         $(function() {
             const origin = localStorage.getItem('origin_id') || @json($origin->id ?? null);
+
+            // Detail abnormality di kartu bahan meeting pagi. Modalnya menunggu
+            // di <template> sampai diklik — lihat pastikanModal() di layout.
+            $(document).on('click', '.meeting-baris .detail', function() {
+                const id = $(this).data('history-id');
+                window.pastikanModal(`${id}Detail`);
+                window.openBsModal(`${id}Detail`);
+            });
             function notify(status, message, modal) {
                 iziToast[status === 'success' ? 'success' : 'error']({ title: status === 'success' ? 'Berhasil' : 'Gagal', message, position: 'bottomRight' });
                 if (!modal) return;

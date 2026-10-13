@@ -1,0 +1,141 @@
+{{--
+    Modal "Detail abnormality".
+
+    Dipakai dua halaman: riwayat di halaman Line, dan kartu bahan meeting pagi
+    di Dashboard. Satu definisi — kalau isinya berubah, berubah di keduanya.
+
+    Dibungkus <template> dan baru dipasang ke DOM saat tombolnya diklik; lihat
+    pastikanModal() di main.blade.php.
+
+    @param App\Models\Henkaten $henkaten  sudah memuat troubleshoot & henkatenManagement
+    @param string              $namaLine
+--}}
+@php
+    $hid = $henkaten->id;
+    $isHenkaten = $henkaten->status === 'henkaten';
+    $troubleshoot = $henkaten->troubleshoot;
+    $detailValue = fn($value) => filled($value) ? strtoupper((string) $value) : '—';
+    $tableItem = optional($henkaten->henkatenManagement)->henkaten_item;
+    $tableNo = optional($henkaten->henkatenManagement)->table_no;
+@endphp
+
+<template class="modal-tunda" data-modal-id="{{ $hid }}Detail">
+    <div class="modal fade line-detail-modal" id="{{ $hid }}Detail" tabindex="-1"
+        aria-labelledby="detail-title-{{ $hid }}" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div class="line-detail-heading">
+                        <span class="ibadge"><i class="ti ti-file-description"></i></span>
+                        <div>
+                            <h4 class="modal-title" id="detail-title-{{ $hid }}">Detail abnormality</h4>
+                            <p>{{ $namaLine }} · {{ \Carbon\Carbon::parse($henkaten->date)->translatedFormat('j F Y, H:i') }}</p>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="line-detail-summary">
+                        <div class="line-detail-state {{ $isHenkaten ? 'is-henkaten' : 'is-stop' }}">
+                            <i class="sh {{ $isHenkaten ? 'sh-triangle' : 'sh-x' }}"></i>
+                            <div>
+                                <span>Status line</span>
+                                <strong>{{ strtoupper($henkaten->status) }}</strong>
+                            </div>
+                        </div>
+                        <div class="line-detail-fact"><span>4M</span><strong>{{ $detailValue($henkaten->{'4M'}) }}</strong></div>
+                        <div class="line-detail-fact"><span>Kategori</span><strong>{{ $detailValue($henkaten->category) }}</strong></div>
+                        <div class="line-detail-fact">
+                            <span>Penanganan</span>
+                            <strong class="{{ $troubleshoot ? 'text-success' : 'text-warning' }}">{{ $troubleshoot ? 'SUDAH DITANGANI' : 'BELUM DITANGANI' }}</strong>
+                        </div>
+                    </div>
+
+                    <ul class="nav line-detail-tabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#{{ $hid }}Abnormal"
+                                type="button" role="tab" aria-controls="{{ $hid }}Abnormal" aria-selected="true">
+                                <i class="ti ti-alert-triangle"></i> Abnormality
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#{{ $hid }}Trouble"
+                                type="button" role="tab" aria-controls="{{ $hid }}Trouble" aria-selected="false">
+                                <i class="ti ti-tool"></i> Penanganan
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content line-detail-content">
+                        <div class="tab-pane fade show active" id="{{ $hid }}Abnormal" role="tabpanel">
+                            <div class="line-detail-grid">
+                                <div class="line-detail-field is-wide">
+                                    <span>Henkaten table</span>
+                                    <strong>{{ $tableItem ? $tableItem . ($tableNo ? ' · Table no. ' . $tableNo : '') : '—' }}</strong>
+                                </div>
+                                <div class="line-detail-field is-wide">
+                                    <span>Isi abnormality</span>
+                                    <p>{{ $detailValue($henkaten->abnormality) }}</p>
+                                </div>
+                                <div class="line-detail-field">
+                                    <span>Waktu kejadian</span>
+                                    <strong>{{ \Carbon\Carbon::parse($henkaten->date)->translatedFormat('j F Y, H:i:s') }}</strong>
+                                </div>
+                                <div class="line-detail-field">
+                                    <span>Dokumen pendukung</span>
+                                    @if ($henkaten->photo)
+                                        <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $henkaten->photo) }}" target="_blank" rel="noopener noreferrer">
+                                            <i class="ti ti-eye"></i> Lihat dokumen
+                                        </a>
+                                    @else
+                                        <strong class="text-muted">Tidak ada dokumen</strong>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tab-pane fade" id="{{ $hid }}Trouble" role="tabpanel">
+                            @if (!$troubleshoot)
+                                <div class="line-detail-empty">
+                                    <span class="ibadge"><i class="ti ti-tool-off"></i></span>
+                                    <div>
+                                        <strong>Belum dilakukan penanganan</strong>
+                                        <p>Detail troubleshoot akan tampil setelah masalah ditangani.</p>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="line-detail-grid">
+                                    <div class="line-detail-field is-wide"><span>Troubleshoot</span><p>{{ $detailValue($troubleshoot->troubleshoot) }}</p></div>
+                                    <div class="line-detail-field"><span>Result check</span><strong>{{ $detailValue($troubleshoot->result_check) }}</strong></div>
+                                    <div class="line-detail-field"><span>Inspection report</span><strong>{{ $detailValue($troubleshoot->inspection_report) }}</strong></div>
+                                    <div class="line-detail-field"><span>Part</span><strong>{{ $detailValue($troubleshoot->part) }}</strong></div>
+                                    <div class="line-detail-field"><span>Done by</span><strong>{{ $detailValue($troubleshoot->done_by) }}</strong></div>
+                                    <div class="line-detail-field"><span>Before treatment</span><strong>{{ $detailValue($troubleshoot->before_treatment) }}</strong></div>
+                                    <div class="line-detail-field"><span>After treatment</span><strong>{{ $detailValue($troubleshoot->after_treatment) }}</strong></div>
+                                    <div class="line-detail-field"><span>PIC safety</span><strong>{{ $detailValue($troubleshoot->pic_safety) }}</strong></div>
+                                    <div class="line-detail-field"><span>PIC quality</span><strong>{{ $detailValue($troubleshoot->pic_quality) }}</strong></div>
+                                    <div class="line-detail-field"><span>Waktu penanganan</span><strong>{{ \Carbon\Carbon::parse($troubleshoot->created_at)->translatedFormat('j F Y, H:i:s') }}</strong></div>
+                                    <div class="line-detail-field">
+                                        <span>Dokumen penanganan</span>
+                                        @if ($troubleshoot->photo)
+                                            <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $troubleshoot->photo) }}" target="_blank" rel="noopener noreferrer">
+                                                <i class="ti ti-eye"></i> Lihat dokumen
+                                            </a>
+                                        @else
+                                            <strong class="text-muted">Tidak ada dokumen</strong>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>

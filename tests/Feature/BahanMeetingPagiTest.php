@@ -194,6 +194,66 @@ class BahanMeetingPagiTest extends TestCase
         $this->assertStringContainsString('Belum ditangani', $html);
     }
 
+    public function test_lihat_membuka_modal_detail_bukan_pindah_halaman(): void
+    {
+        /*
+         * Saat rapat, bahan dibacakan satu per satu. Pindah ke halaman line lalu
+         * kembali untuk tiap baris memutus alurnya — jadi detailnya dibuka
+         * sebagai modal, memakai partial yang sama dengan halaman Line.
+         */
+        $henkaten = $this->lapor('2026-10-11 23:30:00', $this->shift3);
+        Troubleshoot::create([
+            'henkaten_id' => $henkaten->id,
+            'troubleshoot' => 'Ganti bit screw, setel torsi ulang',
+            'result_check' => 'ok',
+            'inspection_report' => 'need',
+            'before_treatment' => 'ng',
+            'after_treatment' => 'ok',
+        ]);
+
+        $html = $this->actingAs($this->user())
+            ->get('/dashboard/' . $this->origin->id)
+            ->assertOk()
+            ->getContent();
+
+        // tombol, bukan tautan ke halaman line
+        $this->assertStringContainsString(
+            '<button type="button" class="btn btn-light btn-sm detail" data-history-id="' . $henkaten->id . '">Lihat</button>',
+            $html
+        );
+
+        // modalnya ditunda seperti di halaman Line
+        $this->assertStringContainsString('data-modal-id="' . $henkaten->id . 'Detail"', $html);
+
+        // isinya: abnormality DAN penanganannya
+        $this->assertStringContainsString('DIE FLASHING 2026-10-11 23:30:00', $html);
+        $this->assertStringContainsString('GANTI BIT SCREW, SETEL TORSI ULANG', $html);
+    }
+
+    public function test_kartu_meeting_tidak_menimbulkan_kueri_per_baris(): void
+    {
+        // tiap baris merender modal detail yang membaca troubleshoot &
+        // henkatenManagement; tanpa eager load itu jadi N+1
+        foreach (range(1, 5) as $i) {
+            $h = $this->lapor('2026-10-11 ' . (15 + $i) . ':00:00', $this->shift3);
+            Troubleshoot::create([
+                'henkaten_id' => $h->id, 'troubleshoot' => 'x', 'result_check' => 'ok',
+                'inspection_report' => 'no need', 'before_treatment' => 'ng', 'after_treatment' => 'ok',
+            ]);
+        }
+
+        \DB::enableQueryLog();
+        \DB::flushQueryLog();
+        Henkaten::bahanMeeting($this->origin->id)->flatten()->each(
+            fn ($h) => [$h->troubleshoot?->troubleshoot, $h->henkatenManagement?->henkaten_item]
+        );
+        $kueri = count(\DB::getQueryLog());
+        \DB::disableQueryLog();
+
+        // 1 utama + 1 line + 1 shift + 1 troubleshoot + 1 henkatenManagement
+        $this->assertLessThanOrEqual(5, $kueri, 'relasi harus dimuat sekaligus');
+    }
+
     public function test_tanpa_abnormality_kartunya_bilang_tidak_ada_bahan(): void
     {
         $html = $this->actingAs($this->user())
