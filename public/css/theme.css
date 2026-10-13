@@ -1294,9 +1294,6 @@ button.position-map-marker:active { cursor: grabbing; }
 .strip-head .ibadge { width: 32px; height: 32px; font-size: 15px; }
 
 /* daftar bernomor rapat; <ol> bawaan menyisakan indentasi dan jarak berlebih */
-.tight-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
-.tight-list li { display: flex; gap: 9px; align-items: baseline; font-size: 13.5px; color: var(--c-ink-soft); }
-.tight-list li b { color: var(--c-ink-muted); font-weight: 800; font-size: 11px; min-width: 12px; }
 
 @media (max-width: 900px) {
     .strip { grid-template-columns: 1fr; }
@@ -1536,9 +1533,33 @@ button.position-map-marker:active { cursor: grabbing; }
 .yell-preview > small { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding-left: 14px; border-left: 1px solid var(--c-line); color: var(--c-ink-muted); font-weight: 700; white-space: nowrap; }
 .yell-preview:hover { background: var(--c-line); }
 .yell-preview:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
-.yell-modal-list { gap: 16px; }
-.yell-modal-list li { align-items: flex-start; font-size: 15px; line-height: 1.55; }
-.yell-modal-list li b { margin-top: 3px; }
+/* Daftar yel-yel di modal: tiap butir satu kartu, nomornya chip bulat.
+   Dibacakan keras-keras saat briefing — jadi ukurannya dilebihkan sedikit dari
+   teks biasa, dan nomornya harus bisa ditunjuk dari jauh. */
+.yell-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: yell; }
+.yell-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: var(--r-card);
+    background: var(--c-surface);
+}
+.yell-list p { margin: 0; font-size: 15.5px; line-height: 1.5; color: var(--c-ink); }
+.yell-no {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--c-card);
+    color: var(--c-ink-muted);
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
 .topcard-shift { min-width: 0; border-left: 1px solid var(--c-line); padding-left: 24px; }
 .topcard-shift-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .topcard-shift-head h2 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
@@ -1771,7 +1792,44 @@ button.position-map-marker:active { cursor: grabbing; }
    Tidak diredupkan saat submenunya terbuka: badge lembut yang sudah tipis itu
    jadi nyaris hilang, dan "agak kelihatan" lebih membingungkan daripada
    sekadar tetap ada. */
-.nav-nest-seru { margin-right: 8px; }
+/* Badge menempel ke kanan, bersebelahan dengan chevron.
+
+   .line-problem-count sudah membawa margin-left:auto — tapi .chev juga punya.
+   Dua auto margin dalam satu flex row MEMBAGI ruang kosong di antaranya, dan
+   itulah yang mendorong badge ke tengah baris. Auto di chevron dimatikan kalau
+   badge-nya ada, jadi seluruh ruang jatuh sebelum badge.
+
+   gap: 12px dari .app-nav-link sudah memberi jaraknya; margin tambahan cuma
+   membuat badge menjauh dari pojok. */
+.nav-nest-seru { position: relative; }
+.app-nav-nest > summary .nav-nest-seru + .chev { margin-left: 0; }
+
+/* Denyut: cincin yang melebar lalu memudar, digambar di ::after supaya tidak
+   pernah menggeser tata letak (inset + pointer-events none). Berhenti saat
+   submenunya dibuka — pesannya sudah sampai, dan badge yang terus berdenyut di
+   atas daftar yang sedang dibaca cuma jadi gangguan. */
+.nav-nest-seru::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: nav-blip 2.2s ease-out infinite;
+}
+
+@keyframes nav-blip {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-warn) 55%, transparent); }
+    70% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--c-warn) 0%, transparent); }
+    100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-warn) 0%, transparent); }
+}
+
+.app-nav-nest[open] > summary .nav-nest-seru::after { animation: none; }
+
+/* Sebagian orang pusing oleh gerakan berulang, dan ini berdenyut terus-menerus
+   selama ada problem terbuka. Badge-nya sendiri tetap ada. */
+@media (prefers-reduced-motion: reduce) {
+    .nav-nest-seru::after { animation: none; }
+}
 
 /* --- Chip status 4M di halaman Line -------------------------------------- */
 /* Dulu .btn.btn-light: abu-abu, dan "NO HENKATEN" terlipat dua baris di dalam

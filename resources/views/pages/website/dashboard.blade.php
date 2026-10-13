@@ -247,17 +247,28 @@
         <div class="modal fade" id="yellModal" tabindex="-1" aria-labelledby="yellModalTitle" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
+                    {{-- Kepala memakai pola yang sama dengan modal detail abnormality,
+                         supaya kedua modal di aplikasi ini terasa satu keluarga. --}}
                     <div class="modal-header">
-                        <div>
-                            <h5 class="modal-title" id="yellModalTitle">Yel-yel hari ini</h5>
-                            <small class="text-muted">{{ now()->translatedFormat('l, j F Y') }}</small>
+                        <div class="line-detail-heading">
+                            <span class="ibadge"><i class="ti ti-speakerphone"></i></span>
+                            <div>
+                                <h4 class="modal-title" id="yellModalTitle">Yel-yel hari ini</h4>
+                                <p>{{ now()->translatedFormat('l, j F Y') }}</p>
+                            </div>
                         </div>
                         <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button>
                     </div>
                     <div class="modal-body">
-                        <ol class="tight-list yell-modal-list">
+                        {{-- Dibacakan keras-keras saat briefing, sering sambil berdiri agak
+                             jauh dari layar — jadi tiap butir dapat kartunya sendiri dan
+                             huruf yang lebih besar, bukan daftar rapat. --}}
+                        <ol class="yell-list">
                             @foreach ($yellItems as $item)
-                                <li><b>{{ $loop->iteration }}</b><span>{{ $item }}</span></li>
+                                <li>
+                                    <span class="yell-no">{{ $loop->iteration }}</span>
+                                    <p>{{ $item }}</p>
+                                </li>
                             @endforeach
                         </ol>
                     </div>

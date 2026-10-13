@@ -174,10 +174,11 @@
                                     @if ($anakBermasalah)
                                         {{-- kelas yang sama persis dengan badge angka di tiap line,
                                              supaya warnanya tidak bisa menyimpang dari anaknya --}}
+                                        {{-- teks pembaca layar DI DALAM badge, sama seperti badge angka
+                                             di tiap line — biar chevron tetap tetangga langsungnya --}}
                                         <span class="badge bg-light-warning line-problem-count nav-nest-seru"
-                                            aria-hidden="true"
-                                            title="{{ $anakBermasalah }} line punya problem terbuka bulan ini">!</span>
-                                        <span class="visually-hidden">{{ $anakBermasalah }} line punya problem terbuka</span>
+                                            title="{{ $anakBermasalah }} line punya problem terbuka bulan ini">!<span
+                                                class="visually-hidden"> {{ $anakBermasalah }} line punya problem terbuka</span></span>
                                     @endif
                                     <i class="ti ti-chevron-down chev"></i>
                                 </summary>
