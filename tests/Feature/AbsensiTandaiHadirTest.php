@@ -153,6 +153,18 @@ class AbsensiTandaiHadirTest extends TestCase
         $this->assertSame('success', $jawab['status'], $jawab['message'] ?? '');
     }
 
+    public function test_scanner_tetap_ditangkap_saat_kolom_scan_tidak_fokus(): void
+    {
+        $html = $this->actingAs($this->user())
+            ->get('/attendance/' . $this->origin->id)
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString("$(document).on('keydown'", $html);
+        $this->assertStringContainsString("let scanBuffer = ''", $html);
+        $this->assertStringNotContainsString("$('#code').on('keydown'", $html);
+    }
+
     public function test_menandai_dua_kali_ditolak_dengan_pesan(): void
     {
         Attendance::create(['employee_active_id' => $this->jadwal->id, 'time_in' => '07:30:00']);

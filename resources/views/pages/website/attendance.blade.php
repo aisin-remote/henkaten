@@ -119,10 +119,31 @@
                 $.get("{{ route('attendance.rollback') }}", { id: button.data('id'), status: action }).done(finish).fail(gagal);
             });
 
-            $('#code').on('keydown', function(e) {
-                if (e.key !== 'Enter') return;
+            let scanBuffer = '';
+            let scanTimer;
+
+            $(document).on('keydown', function(e) {
+                const target = e.target;
+                const sedangMengetik = $(target).is('input, textarea, select') && target.id !== 'code';
+                if (sedangMengetik) return;
+
+                if (e.key !== 'Enter') {
+                    if (target.id !== 'code' && e.key.length === 1) {
+                        e.preventDefault();
+                        scanBuffer += e.key;
+                        clearTimeout(scanTimer);
+                        scanTimer = setTimeout(() => scanBuffer = '', 1000);
+                    }
+                    return;
+                }
+
+                const raw = (target.id === 'code' ? target.value : scanBuffer).trim();
+                if (!raw) return;
+
                 e.preventDefault();
-                const raw = this.value.trim();
+                clearTimeout(scanTimer);
+                scanBuffer = '';
+                $('#code').val('');
                 const npk = raw.length === 13 ? raw.substring(0, 6) : raw;
                 if (npk.length !== 6) return notif('error', 'NPK harus 6 karakter atau gunakan barcode 13 karakter.');
                 requestAttendance(npk);
