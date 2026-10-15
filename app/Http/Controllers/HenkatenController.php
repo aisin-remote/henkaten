@@ -284,11 +284,20 @@ class HenkatenController extends Controller
          */
         $henkatenInfo = Henkaten::with(['shift', 'line', 'henkatenManagement'])
             ->where('id', $request->input('henkaten_id'))
+            ->whereHas('line', fn ($query) => $query->where('origin_id', $empOrigin))
             ->first();
 
         if (!$henkatenInfo) {
             return redirect()->back()->with('error', 'Data henkaten tidak ditemukan.');
         }
+
+        // Identitas kejadian berasal dari database, bukan hidden input yang bisa diubah user.
+        $request->merge([
+            'henkaten_id' => $henkatenInfo->id,
+            '4M' => $henkatenInfo->{'4M'},
+            'status' => $henkatenInfo->status,
+            'line' => $henkatenInfo->line_id,
+        ]);
 
         /**
          * =========================
@@ -411,6 +420,10 @@ class HenkatenController extends Controller
             DB::beginTransaction();
 
             $existingRecord = Troubleshoot::where('henkaten_id', $request->input('henkaten_id'))->first();
+            Approval::firstOrCreate(
+                ['henkaten_id' => $henkatenInfo->id],
+                ['status' => 'Leader']
+            );
 
             // payload utama (dipakai untuk create/update)
             $baseData = [

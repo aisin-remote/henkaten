@@ -105,6 +105,53 @@ class TroubleshootOkNgTest extends TestCase
         $this->assertSame('need', $t->inspection_report);
     }
 
+    public function test_problem_lama_bisa_ditangani_dari_history(): void
+    {
+        $this->henkaten->update(['date' => now()->subYear()]);
+        $this->henkaten->approval()->delete();
+        $historyUrl = route('history', ['originId' => $this->user->origin_id, 'status' => 'belum']);
+
+        $html = $this->actingAs($this->user)->get($historyUrl)->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-bs-target="#historyTroubleshoot-' . $this->henkaten->id . '"', $html);
+        $this->assertStringContainsString('name="history_henkaten_id" value="' . $this->henkaten->id . '"', $html);
+        $this->assertStringNotContainsString('>Menunggu Troubleshoot</span>', $html);
+
+        $this->from($historyUrl);
+        $this->kirim()->assertRedirect($historyUrl)->assertSessionMissing('error');
+        $this->assertDatabaseHas('troubleshoots', [
+            'henkaten_id' => $this->henkaten->id,
+            'troubleshoot' => 'Poles dies, cek dimensi',
+        ]);
+        $this->assertDatabaseHas('approvals', [
+            'henkaten_id' => $this->henkaten->id,
+            'status' => 'Leader',
+        ]);
+    }
+
+    public function test_problem_yang_sudah_ditangani_tidak_menampilkan_aksi_tangani(): void
+    {
+        Troubleshoot::create([
+            'henkaten_id' => $this->henkaten->id,
+            'troubleshoot' => 'Sudah diperbaiki',
+            'part' => 'Dies A',
+            'pic_quality' => 'Saiful',
+            'pic_safety' => 'Budi',
+            'done_by' => $this->petugas->id,
+            'result_check' => 'ok',
+            'inspection_report' => 'no need',
+            'before_treatment' => 'ng',
+            'after_treatment' => 'ok',
+        ]);
+
+        $html = $this->actingAs($this->user)
+            ->get(route('history', ['originId' => $this->user->origin_id]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('historyTroubleshoot-' . $this->henkaten->id, $html);
+    }
+
     /**
      * @dataProvider kolomWajib
      */

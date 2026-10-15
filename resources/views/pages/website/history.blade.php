@@ -253,7 +253,16 @@
                                 @endif
                             </td>
                             <td class="text-nowrap">{{ $troubleshoot ? \Carbon\Carbon::parse($troubleshoot->created_at)->format('Y-m-d H:i:s') : 'N/A' }}</td>
-                            <td><span class="badge {{ $statusClass }}">{{ $statusText }}</span></td>
+                            <td class="text-nowrap">
+                                @if ($troubleshoot)
+                                    <span class="badge {{ $statusClass }}">{{ $statusText }}</span>
+                                @else
+                                    <button type="button" class="btn btn-primary btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#historyTroubleshoot-{{ $henkaten->id }}">
+                                        <i class="ti ti-tool"></i> Tangani
+                                    </button>
+                                @endif
+                            </td>
                             <td class="text-center">{{ $troubleshoot?->result_check ? strtoupper($troubleshoot->result_check) : 'N/A' }}</td>
                             <td>{{ $troubleshoot?->inspection_report ?: 'N/A' }}</td>
                             <td>{{ $troubleshoot?->part ?: 'N/A' }}</td>
@@ -303,6 +312,13 @@
     </div>
 
     @foreach ($henkatenHistory as $henkaten)
+        @if (!$henkaten->troubleshoot)
+            @include('pages.website.partials.history-troubleshoot-modal', [
+                'henkaten' => $henkaten,
+                'originId' => $originId,
+            ])
+        @endif
+
         <div class="modal fade" id="{{ $henkaten->id }}Approve" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST" class="modal-content henkatenApproval">
@@ -350,6 +366,15 @@
                 $(this).find('.approveSubmitButton').prop('disabled', true).find('.spinner-border').removeClass('d-none');
                 $(this).find('.button-text').text('Memproses...');
             });
+            $('.historyTroubleshoot').on('submit', function() {
+                $(this).find('.troubleshootSubmitButton').prop('disabled', true).find('.spinner-border').removeClass('d-none');
+                $(this).find('.button-text').text('Menyimpan...');
+            });
+
+            @if ($errors->any() && old('history_henkaten_id'))
+                const failedModal = document.getElementById(@json('historyTroubleshoot-' . old('history_henkaten_id')));
+                if (failedModal) bootstrap.Modal.getOrCreateInstance(failedModal).show();
+            @endif
         });
     </script>
 @endpush
