@@ -244,6 +244,7 @@ class EmployeeController extends Controller
         // get active employee
         $activeEmployee = EmployeeActive::with(['shift', 'employee', 'pos'])
             ->plannedAt($now)
+            ->when($request->active_id, fn ($query, $activeId) => $query->whereKey($activeId))
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
@@ -256,6 +257,7 @@ class EmployeeController extends Controller
         // get active pic
         $activePic = PicActive::with(['shift', 'employee'])
             ->plannedAt($now)
+            ->when($request->active_id, fn ($query, $activeId) => $query->whereKey($activeId))
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })

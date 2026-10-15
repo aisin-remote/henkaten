@@ -107,4 +107,27 @@ class OperatorAttendanceTest extends TestCase
             'time_out' => null,
         ]);
     }
+
+    public function test_tandai_hadir_mengikuti_planning_operator_yang_diklik(): void
+    {
+        $line = $this->planning->line;
+        $position = Position::create(['line_id' => $line->id, 'pos' => '2']);
+        $planningYangDiklik = EmployeeActive::create([
+            'employee_id' => $this->planning->employee_id,
+            'shift_id' => $this->planning->shift_id,
+            'line_id' => $line->id,
+            'pos' => '2',
+            'pos_id' => $position->id,
+            'active_from' => '2026-10-15',
+            'expired_at' => '2026-10-15',
+        ]);
+
+        $this->getJson(route('attendance.store', [
+            'npk' => '003067',
+            'active_id' => $planningYangDiklik->id,
+        ]))->assertOk()->assertJson(['status' => 'success']);
+
+        $this->assertDatabaseMissing('attendance', ['employee_active_id' => $this->planning->id]);
+        $this->assertDatabaseHas('attendance', ['employee_active_id' => $planningYangDiklik->id]);
+    }
 }

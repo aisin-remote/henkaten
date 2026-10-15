@@ -13,7 +13,7 @@
     @endif
     <div class="me-auto"><b>{{ $name }}</b><small>{{ $active->employee->npk ?? '-' }} · {{ $positionLabel }}</small></div>
     <div class="dropdown">
-        <button class="btn btn-sm dropdown-toggle {{ $status === 'Hadir' ? 'btn-light-success' : ($status === 'Pulang' ? 'btn-light-secondary' : 'btn-light-danger') }}" type="button" data-bs-toggle="dropdown" data-attendance-button data-id="{{ $record->id ?? '' }}" data-npk="{{ $active->employee->npk ?? '' }}">
+        <button class="btn btn-sm dropdown-toggle {{ $status === 'Hadir' ? 'btn-light-success' : ($status === 'Pulang' ? 'btn-light-secondary' : 'btn-light-danger') }}" type="button" data-bs-toggle="dropdown" data-attendance-button data-id="{{ $record->id ?? '' }}" data-active-id="{{ $active->id }}" data-npk="{{ $active->employee->npk ?? '' }}">
             {{ $status }} @if ($time) · {{ $time }} @endif
         </button>
         <ul class="dropdown-menu dropdown-menu-end">

@@ -87,8 +87,8 @@
                 } else notif(data.status || 'error', data.message || 'Permintaan gagal.');
             }
 
-            function requestAttendance(npk) {
-                $.get("{{ route('attendance.store') }}", { npk }).done(finish).fail(() => notif('error', 'Tidak dapat menghubungi server.'));
+            function requestAttendance(npk, activeId = null) {
+                $.get("{{ route('attendance.store') }}", { npk, active_id: activeId }).done(finish).fail(() => notif('error', 'Tidak dapat menghubungi server.'));
             }
 
             $(document).on('click', '.attendance-action', function(e) {
@@ -97,7 +97,7 @@
                 const button = $(this).closest('.dropdown').find('[data-attendance-button]');
                 // Ambil atribut mentah agar NPK seperti 003067 tidak pernah berubah
                 // menjadi angka dan kehilangan nol di depannya.
-                if (action === 'Hadir') return requestAttendance(button.attr('data-npk'));
+                if (action === 'Hadir') return requestAttendance(button.attr('data-npk'), button.attr('data-active-id'));
                 $.get("{{ route('attendance.rollback') }}", { id: button.data('id'), status: action }).done(finish).fail(() => notif('error', 'Tidak dapat menghubungi server.'));
             });
 
