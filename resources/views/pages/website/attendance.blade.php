@@ -87,8 +87,22 @@
                 } else notif(data.status || 'error', data.message || 'Permintaan gagal.');
             }
 
+            /*
+             * Kegagalan HTTP (mis. 422 "Shift produksi aktif tidak ditemukan")
+             * masuk ke .fail(), bukan .done(). Dulu semuanya dilaporkan sebagai
+             * "Tidak dapat menghubungi server" — padahal servernya menjawab, dan
+             * jawabannya persis alasan yang dibutuhkan untuk membereskannya.
+             */
+            function gagal(xhr) {
+                const pesan = xhr?.responseJSON?.message;
+                notif('error', pesan || (xhr?.status
+                    ? 'Server menolak permintaan (HTTP ' + xhr.status + ').'
+                    : 'Tidak dapat menghubungi server.'));
+            }
+
             function requestAttendance(npk, activeId = null) {
-                $.get("{{ route('attendance.store') }}", { npk, active_id: activeId }).done(finish).fail(() => notif('error', 'Tidak dapat menghubungi server.'));
+                if (!npk) return notif('error', 'NPK karyawan tidak terbaca di halaman ini.');
+                $.get("{{ route('attendance.store') }}", { npk, active_id: activeId }).done(finish).fail(gagal);
             }
 
             $(document).on('click', '.attendance-action', function(e) {
@@ -98,7 +112,7 @@
                 // Ambil atribut mentah agar NPK seperti 003067 tidak pernah berubah
                 // menjadi angka dan kehilangan nol di depannya.
                 if (action === 'Hadir') return requestAttendance(button.attr('data-npk'), button.attr('data-active-id'));
-                $.get("{{ route('attendance.rollback') }}", { id: button.data('id'), status: action }).done(finish).fail(() => notif('error', 'Tidak dapat menghubungi server.'));
+                $.get("{{ route('attendance.rollback') }}", { id: button.data('id'), status: action }).done(finish).fail(gagal);
             });
 
             $('#code').on('keydown', function(e) {
