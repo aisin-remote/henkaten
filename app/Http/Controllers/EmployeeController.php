@@ -311,16 +311,26 @@ class EmployeeController extends Controller
                     ->where('created_at', 'LIKE', $currentDate . '%')
                     ->first();
                 if ($attendance) {
-                    if($attendance->time_out == null){
+                    if ($attendance->time_out === null) {
+                        DB::rollBack();
+
                         return response()->json([
                             'status' => 'error',
                             'message' => 'Karyawan npk ' . $npk . ' sudah absen!'
                         ]);
-                    }else{
+                    } else {
                         $attendance->time_out = null;
                         $attendance->save();
+
+                        DB::commit();
+
+                        return response()->json([
+                            'status' => 'success',
+                            'time' => Carbon::now()->format('H:i:s'),
+                            'message' => 'Data absen karyawan sudah tersimpan!'
+                        ]);
                     }
-                }else{
+                } else {
                     Attendance::create([
                         'employee_active_id' => $activeEmployee->id,
                         'time_in' => Carbon::now()->format('H:i:s'),
@@ -342,16 +352,26 @@ class EmployeeController extends Controller
                     ->first();
 
                 if ($picAttendance) {
-                    if($picAttendance->time_out == null){
+                    if ($picAttendance->time_out === null) {
+                        DB::rollBack();
+
                         return response()->json([
                             'status' => 'error',
                             'message' => 'Karyawan npk ' . $npk . ' sudah absen!'
                         ]);
-                    }else{
+                    } else {
                         $picAttendance->time_out = null;
                         $picAttendance->save();
+
+                        DB::commit();
+
+                        return response()->json([
+                            'status' => 'success',
+                            'time' => Carbon::now()->format('H:i:s'),
+                            'message' => 'Data absen karyawan sudah tersimpan!'
+                        ]);
                     }
-                }else{
+                } else {
                 // Insert into PicAttendance table
                     PicAttendance::create([
                         'pic_active_id' => $activePic->id,

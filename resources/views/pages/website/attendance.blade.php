@@ -95,7 +95,9 @@
                 e.preventDefault();
                 const action = $(this).data('value');
                 const button = $(this).closest('.dropdown').find('[data-attendance-button]');
-                if (action === 'Hadir') return requestAttendance(button.data('npk'));
+                // Ambil atribut mentah agar NPK seperti 003067 tidak pernah berubah
+                // menjadi angka dan kehilangan nol di depannya.
+                if (action === 'Hadir') return requestAttendance(button.attr('data-npk'));
                 $.get("{{ route('attendance.rollback') }}", { id: button.data('id'), status: action }).done(finish).fail(() => notif('error', 'Tidak dapat menghubungi server.'));
             });
 
