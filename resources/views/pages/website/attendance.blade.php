@@ -67,16 +67,20 @@
 @push('scripts')
     <script>
         $(function() {
+            /*
+             * Dijaga typeof: notifikasi itu hiasan, dan hiasan yang gagal tidak
+             * boleh menjatuhkan tombolnya. Di halaman Line dulu persis ini
+             * penyebabnya — satu ReferenceError di baris pertama $(document).ready
+             * membatalkan SELURUH sisa blok, termasuk pemasangan handler, dan
+             * gejalanya "tombol ditekan tidak terjadi apa-apa".
+             */
             function notif(status, message) {
+                if (typeof iziToast === 'undefined') {
+                    console.warn('iziToast tidak dimuat, notifikasi dilewati:', message);
+                    return;
+                }
                 const options = { title: status === 'success' ? 'Berhasil' : 'Gagal', message, position: 'bottomRight' };
                 (status === 'success' ? iziToast.success : iziToast.error)(options);
-            }
-
-            const savedStatus = localStorage.getItem('notifStatus');
-            const savedMessage = localStorage.getItem('notifMessage');
-            if (savedStatus && savedMessage) {
-                notif(savedStatus, savedMessage);
-                localStorage.removeItem('notifStatus'); localStorage.removeItem('notifMessage');
             }
 
             function finish(data) {
@@ -123,6 +127,21 @@
                 if (npk.length !== 6) return notif('error', 'NPK harus 6 karakter atau gunakan barcode 13 karakter.');
                 requestAttendance(npk);
             });
+
+            // Pesan sisa dari muat ulang sebelumnya — SENGAJA paling akhir, dan
+            // dibungkus try/catch: kalau ini gagal, handler di atas sudah
+            // terpasang dan tombolnya tetap hidup.
+            try {
+                const savedStatus = localStorage.getItem('notifStatus');
+                const savedMessage = localStorage.getItem('notifMessage');
+                if (savedStatus && savedMessage) {
+                    notif(savedStatus, savedMessage);
+                    localStorage.removeItem('notifStatus');
+                    localStorage.removeItem('notifMessage');
+                }
+            } catch (e) {
+                console.warn('Gagal menampilkan notifikasi tersimpan:', e);
+            }
         });
     </script>
 @endpush
