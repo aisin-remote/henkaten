@@ -40,8 +40,28 @@ class SendWhatsAppNotification implements ShouldQueue
         $url = (string) config('services.whatsapp.url');
         $apiKey = (string) config('services.whatsapp.api_key');
 
+        /*
+         * Konfigurasi kurang itu BUKAN kegagalan yang pantas dilempar.
+         *
+         * QUEUE_CONNECTION=sync, dan dispatch-nya memakai afterCommit() — job
+         * ini berjalan di dalam DB::commit() milik penyimpanan henkaten. Kalau
+         * ia melempar, lemparannya keluar lewat commit() dan mendarat di blok
+         * catch milik penyimpanan, lalu pemakai melihat "Gagal" padahal datanya
+         * sudah masuk. Orang lalu mengisi ulang, dan henkaten jadi dobel.
+         *
+         * Url/key kosong juga tidak akan membaik dengan dicoba ulang, jadi
+         * tidak ada gunanya melempar: dicatat lalu berhenti. Kegagalan yang
+         * memang sementara (gateway mati, jaringan putus) tetap dilempar di
+         * bawah supaya backoff & retry bekerja.
+         */
         if ($url === '' || $apiKey === '' || $this->phone === '') {
-            throw new RuntimeException('Konfigurasi WhatsApp belum lengkap.');
+            Log::warning('Notifikasi WhatsApp dilewati: konfigurasi belum lengkap.', [
+                'url' => $url !== '' ? 'terisi' : 'KOSONG',
+                'api_key' => $apiKey !== '' ? 'terisi' : 'KOSONG',
+                'phone' => $this->phone !== '' ? 'terisi' : 'KOSONG',
+            ]);
+
+            return;
         }
 
         $response = Http::asForm()
