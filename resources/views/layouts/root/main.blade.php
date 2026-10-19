@@ -218,7 +218,7 @@
                  * terlihat tidak sejajar. Ditempelkan ke pembungkus di dalam #app,
                  * ukurannya ikut.
                  */
-                var $wadah = $el.closest('.drawer, .modal-content, .line-lompat');
+                var $wadah = $el.closest('.drawer, .modal-content, .line-lompat, .history-filterbar');
                 var kosong = $el.find('option[value=""]').first();
                 var tersembunyi = $el.is('[hidden]') || this.style.display === 'none';
 

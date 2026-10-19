@@ -1074,6 +1074,8 @@ a { text-decoration: none; color: inherit; }
 .history-filterbar { padding: 14px 24px; border-bottom: 1px solid var(--c-line); }
 .history-filterbar .form-select,
 .history-filterbar .form-control { width: 170px; }
+.history-filterbar > .select2-container { flex: 0 0 170px; width: 170px !important; max-width: 100%; }
+.history-filterbar .select2-results__options { max-height: min(240px, 45vh); }
 .history-card { min-width: 0; overflow: hidden; }
 .history-table-wrap { max-width: 100%; overflow-x: auto; margin-inline: 24px; padding-bottom: 20px; }
 .history-detail-table { min-width: 2440px; }
@@ -1105,6 +1107,7 @@ button.approval-state { height: 32px; }
     .history-export .form-control { flex: 1 1 130px; width: auto; }
     .history-filterbar .form-select,
     .history-filterbar .form-control { flex: 1 1 140px; width: auto; }
+    .history-filterbar > .select2-container { flex: 1 1 140px; width: auto !important; }
     .history-table-wrap { margin-inline: 16px; }
 }
 
