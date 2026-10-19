@@ -60,11 +60,13 @@ class WhatsAppMessage
         $lines = [
             self::HEADER,
             '',
-            'LINE GROUP     : '.self::code($plant),
-            'DATE           : '.self::code($date->format('d-m-Y')),
-            'TOTAL HENKATEN : '.self::code((string) $total),
-            'SOLVED         : '.self::code((string) $solved),
-            'UNSOLVED       : '.self::code((string) $unsolved),
+            '```',
+            'LINE GROUP     : '.self::clean($plant),
+            'DATE           : '.self::clean($date->format('d-m-Y')),
+            'TOTAL HENKATEN : '.self::clean((string) $total),
+            'SOLVED         : '.self::clean((string) $solved),
+            'UNSOLVED       : '.self::clean((string) $unsolved),
+            '```',
             '',
             'PENDING ISSUES :',
         ];
@@ -72,16 +74,23 @@ class WhatsAppMessage
         if ($pending->isEmpty()) {
             $lines[] = '';
             $lines[] = 'Tidak ada pending issues.';
+        } else {
+            $lines[] = '';
+            $lines[] = '```';
         }
 
         foreach ($pending as $incident) {
             $status = $incident->troubleshoot ? 'Waiting Approval' : 'Waiting Troubleshoot';
 
+            $lines[] = '- Line       : '.self::clean($incident->line?->name);
+            $lines[] = '  Description: '.self::clean($incident->abnormality);
+            $lines[] = '  Status     : '.self::clean($status);
+            $lines[] = '  Date       : '.self::clean(self::eventDate($incident->date ?? $incident->created_at));
             $lines[] = '';
-            $lines[] = '- Line       : '.self::code($incident->line?->name);
-            $lines[] = '  Description: '.self::code($incident->abnormality);
-            $lines[] = '  Status     : '.self::code($status);
-            $lines[] = '  Date       : '.self::code(self::eventDate($incident->date ?? $incident->created_at));
+        }
+
+        if ($pending->isNotEmpty()) {
+            $lines[] = '```';
         }
 
         $lines[] = '';
@@ -117,11 +126,6 @@ class WhatsAppMessage
     private static function clean(mixed $value): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', str_replace(['*', '`'], '', (string) $value)));
-    }
-
-    private static function code(mixed $value): string
-    {
-        return '`'.self::clean($value).'`';
     }
 
     private static function dateTime(mixed $value): string

@@ -63,14 +63,15 @@ class WhatsAppMessageTest extends TestCase
             new Collection([$this->incident()])
         );
 
-        $this->assertStringContainsString('LINE GROUP     : `MA ASSY`', $message);
-        $this->assertStringContainsString('DATE           : `07-10-2026`', $message);
-        $this->assertStringContainsString('TOTAL HENKATEN : `3`', $message);
-        $this->assertStringContainsString('SOLVED         : `2`', $message);
-        $this->assertStringContainsString('UNSOLVED       : `1`', $message);
-        $this->assertStringContainsString('Description: `Sensor error & mesin berhenti`', $message);
-        $this->assertStringContainsString('Status     : `Waiting Troubleshoot`', $message);
-        $this->assertStringContainsString('Date       : `2026-10-08`', $message);
+        $this->assertSame(4, substr_count($message, '```'));
+        $this->assertStringContainsString(
+            "```\nLINE GROUP     : MA ASSY\nDATE           : 07-10-2026\nTOTAL HENKATEN : 3\nSOLVED         : 2\nUNSOLVED       : 1\n```",
+            $message
+        );
+        $this->assertStringContainsString(
+            "```\n- Line       : MA001\n  Description: Sensor error & mesin berhenti\n  Status     : Waiting Troubleshoot\n  Date       : 2026-10-08\n\n```",
+            $message
+        );
     }
 
     private function incident(): Henkaten
