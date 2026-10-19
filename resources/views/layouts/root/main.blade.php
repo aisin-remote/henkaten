@@ -502,31 +502,36 @@
             });
 
             /* --- Carousel: berjalan sendiri, berhenti saat disentuh --- */
-            document.querySelectorAll('.carousel').forEach(function(car) {
-                if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-                var tahan = false;
-                ['pointerenter', 'pointerdown', 'focusin'].forEach(function(ev) {
-                    car.addEventListener(ev, function() {
-                        tahan = true;
+            window.pasangCarousel = function(root) {
+                (root || document).querySelectorAll('.carousel').forEach(function(car) {
+                    if (car.dataset.carouselReady) return;
+                    car.dataset.carouselReady = 'true';
+                    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                    var tahan = false;
+                    ['pointerenter', 'pointerdown', 'focusin'].forEach(function(ev) {
+                        car.addEventListener(ev, function() {
+                            tahan = true;
+                        });
                     });
+                    ['pointerleave', 'focusout'].forEach(function(ev) {
+                        car.addEventListener(ev, function() {
+                            tahan = false;
+                        });
+                    });
+                    car._carouselTimer = setInterval(function() {
+                        if (tahan || !car.offsetParent) return;
+                        var sisa = car.scrollWidth - car.clientWidth;
+                        var kartu = car.firstElementChild;
+                        if (!kartu || sisa <= 0) return;
+                        var langkah = kartu.getBoundingClientRect().width + 16;
+                        car.scrollTo({
+                            left: car.scrollLeft >= sisa - 4 ? 0 : car.scrollLeft + langkah,
+                            behavior: 'smooth'
+                        });
+                    }, 3500);
                 });
-                ['pointerleave', 'focusout'].forEach(function(ev) {
-                    car.addEventListener(ev, function() {
-                        tahan = false;
-                    });
-                });
-                setInterval(function() {
-                    if (tahan || !car.offsetParent) return;
-                    var sisa = car.scrollWidth - car.clientWidth;
-                    var kartu = car.firstElementChild;
-                    if (!kartu || sisa <= 0) return;
-                    var langkah = kartu.getBoundingClientRect().width + 16;
-                    car.scrollTo({
-                        left: car.scrollLeft >= sisa - 4 ? 0 : car.scrollLeft + langkah,
-                        behavior: 'smooth'
-                    });
-                }, 3500);
-            });
+            };
+            window.pasangCarousel(document);
             document.addEventListener('click', function(e) {
                 var b = e.target.closest('[data-car]');
                 if (!b) return;

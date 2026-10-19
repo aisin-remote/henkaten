@@ -1,0 +1,89 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Line;
+use App\Models\Origin;
+use App\Models\User;
+use App\Services\DashboardNotifier;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class DashboardSseTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_dashboard_listens_to_sse_and_live_endpoint_only_renders_operational_status(): void
+    {
+        [$origin, $user] = $this->dashboardUser();
+
+        $dashboard = $this->actingAs($user)->get(route('dashboard.index', $origin->id));
+
+        $dashboard
+            ->assertOk()
+            ->assertSee('id="dashboardLive"', false)
+            ->assertSee('new EventSource', false)
+            ->assertDontSee('new Pusher', false)
+            ->assertDontSee('pusher.min.js', false);
+
+        $partial = $this->actingAs($user)->get(route('dashboard.live', $origin->id));
+
+        $partial
+            ->assertOk()
+            ->assertSeeText('RUNNING')
+            ->assertSeeText('Status 4M')
+            ->assertDontSeeText('Briefing shift');
+    }
+
+    public function test_dashboard_stream_is_an_authenticated_event_stream(): void
+    {
+        [$origin, $user] = $this->dashboardUser();
+
+        $this->get(route('dashboard.stream', $origin->id))->assertRedirect('/login');
+
+        $response = $this->actingAs($user)->get(route('dashboard.stream', $origin->id).'?last=stale');
+
+        $response
+            ->assertOk()
+            ->assertHeader('content-type', 'text/event-stream; charset=UTF-8')
+            ->assertHeader('x-accel-buffering', 'no');
+
+        $this->assertStringContainsString('event: DashboardUpdated', $response->streamedContent());
+    }
+
+    public function test_notifier_changes_dashboard_version_without_pusher(): void
+    {
+        $notifier = app(DashboardNotifier::class);
+        $before = $notifier->version();
+
+        $notifier->send();
+
+        $this->assertNotSame($before, $notifier->version());
+    }
+
+    private function dashboardUser(): array
+    {
+        $origin = Origin::create(['name' => 'DC']);
+
+        Line::create([
+            'name' => 'DCAA01',
+            'origin_id' => $origin->id,
+            'status_man' => 'running',
+            'status_machine' => 'running',
+            'status_method' => 'running',
+            'status_material' => 'running',
+            'photo' => 'AS1.png',
+            'total_emp' => 6,
+        ]);
+
+        $user = User::create([
+            'name' => 'Manager',
+            'npk' => '123456',
+            'role' => 'MGR',
+            'password' => bcrypt('rahasia'),
+            'origin_id' => $origin->id,
+        ]);
+
+        return [$origin, $user];
+    }
+}

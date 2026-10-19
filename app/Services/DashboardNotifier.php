@@ -2,15 +2,16 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Pusher\Pusher;
+use Illuminate\Support\Str;
 
 class DashboardNotifier
 {
     public function afterCommit(bool $updated = true): void
     {
-        $callback = fn () => app()->terminating(fn () => $this->send($updated));
+        $callback = fn () => $this->send($updated);
 
         if (DB::transactionLevel() > 0) {
             DB::afterCommit($callback);
@@ -23,31 +24,17 @@ class DashboardNotifier
 
     public function send(bool $updated = true): void
     {
-        if (config('broadcasting.default') !== 'pusher') {
-            return;
-        }
-
-        $connection = config('broadcasting.connections.pusher');
-
-        if (empty($connection['key']) || empty($connection['secret']) || empty($connection['app_id'])) {
-            Log::warning('Dashboard update was not broadcast because Pusher is not configured.');
-
-            return;
-        }
-
         try {
-            $pusher = new Pusher(
-                $connection['key'],
-                $connection['secret'],
-                $connection['app_id'],
-                $connection['options'] ?? []
-            );
-
-            $pusher->trigger('henkaten', 'DashboardUpdated', $updated);
+            Cache::forever('dashboard.version', (string) Str::uuid());
         } catch (\Throwable $exception) {
-            Log::warning('Dashboard update broadcast failed.', [
+            Log::warning('Dashboard update signal failed.', [
                 'message' => $exception->getMessage(),
             ]);
         }
+    }
+
+    public function version(): string
+    {
+        return Cache::get('dashboard.version', '0');
     }
 }

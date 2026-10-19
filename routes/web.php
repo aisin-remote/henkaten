@@ -65,6 +65,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/line/{lineId}/{originId?}', [DashboardController::class, 'dashboardLine'])->name('dashboard.line');
     Route::get('/lineDashboard/{originId?}', [DashboardController::class, 'indexLine'])->name('dashboard.indexLine');
     Route::prefix('dashboard')->group(function () {
+        Route::get('live/{originId?}', [DashboardController::class, 'live'])->name('dashboard.live');
+        Route::get('stream/{originId?}', [DashboardController::class, 'stream'])->name('dashboard.stream');
         Route::get('report/{originId?}', [DashboardController::class, 'report'])->name('dashboard.report');
         Route::get('updateStatus/{lineId}', [DashboardController::class, 'updateLineStatus'])->name('dashboard.line.status');
         Route::get('selectTheme/{theme}', [DashboardController::class, 'selectTheme'])->name('dashboard.theme');

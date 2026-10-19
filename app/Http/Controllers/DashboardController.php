@@ -104,19 +104,7 @@ class DashboardController extends Controller
 
     public function index($originId = null)
     {
-        // get origin id
-        if (json_decode(auth()->user()->origin_id)) {
-            if (count(json_decode(auth()->user()->origin_id)) == 1) {
-                $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
-                $origins = Origin::where('id', $empOrigin)->first();
-            } else {
-                $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-                $origins = Origin::where('id', $empOrigin)->first();
-            }
-        } else {
-            $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-            $origins = Origin::where('id', $empOrigin)->first();
-        }
+        [$empOrigin, $origins] = $this->dashboardOrigin($originId);
 
         if ($origins == null) {
             return $this->portal();
@@ -129,54 +117,98 @@ class DashboardController extends Controller
             ->first();
 
         // get current pivot
-        $currentDateTime = Carbon::now();
-        $current_date = $currentDateTime->toDateString();
+        $currentDate = Carbon::now()->toDateString();
         // Briefing adalah konfigurasi efektif, bukan isian harian. Setiap jabatan
         // memakai pilihan terakhirnya sampai user mengganti pilihan tersebut.
         $pivot = (object) [
-            'supervisor' => Pivot::briefingPerson($empOrigin, 'supervisor', $current_date),
-            'firstPic' => Pivot::briefingPerson($empOrigin, 'firstPic', $current_date),
-            'secondPic' => Pivot::briefingPerson($empOrigin, 'secondPic', $current_date),
+            'supervisor' => Pivot::briefingPerson($empOrigin, 'supervisor', $currentDate),
+            'firstPic' => Pivot::briefingPerson($empOrigin, 'firstPic', $currentDate),
+            'secondPic' => Pivot::briefingPerson($empOrigin, 'secondPic', $currentDate),
         ];
 
-        $currentShifts = Shift::activeAt($currentDateTime)->pluck('name')->all();
+        return view('pages.website.dashboard', array_merge($this->dashboardStatusData($empOrigin, $origins), [
+            'pivot' => $pivot,
+            'yell' => $yell,
+            'employees' => Employee::select('id', 'name')
+                ->where('origin_id', $empOrigin)
+                ->whereIn('role', ['Leader', 'JP'])
+                ->get(),
+            'supervisors' => Employee::select('id', 'name')
+                ->where('origin_id', $empOrigin)
+                ->where('role', 'SPV')
+                ->get(),
+            'bahanMeeting' => Henkaten::bahanMeeting($empOrigin),
+            'lineGroups' => $origins->name,
+            'dashboardVersion' => $this->dashboardNotifier->version(),
+        ]));
+    }
 
-        // get active employee
-        $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos', 'line'])
-                    ->plannedAt($currentDateTime)
-                    ->whereHas('shift', function ($query) use ($currentShifts) {
-                        $query->whereIn('name', $currentShifts);
-                    })
-                    ->whereHas('employee', function ($query) use ($empOrigin) {
-                        $query->where('origin_id', $empOrigin);
-                    })
-                    ->get();
+    public function live($originId = null)
+    {
+        [$empOrigin, $origin] = $this->dashboardOrigin($originId);
 
-        // get active PIC
-        $activePic = PicActive::with(['shift', 'employee', 'line'])
-                    ->plannedAt($currentDateTime)
-                    ->whereHas('shift', function ($query) use ($currentShifts) {
-                        $query->whereIn('name', $currentShifts);
-                    })
-                    ->whereHas('employee', function ($query) use ($empOrigin) {
-                        $query->where('origin_id', $empOrigin);
-                    })
-                    ->get();
+        abort_if($origin === null, 404);
 
-        // get active MH
-        $activeMh = MhActive::with(['shift', 'employee', 'line'])
-                    ->plannedAt($currentDateTime)
-                    ->whereHas('shift', function ($query) use ($currentShifts) {
-                        $query->whereIn('name', $currentShifts);
-                    })
-                    ->whereHas('employee', function ($query) use ($empOrigin) {
-                        $query->where('origin_id', $empOrigin);
-                    })
-                    ->get();
+        return view('pages.website.partials.dashboard-live', $this->dashboardStatusData($empOrigin, $origin));
+    }
 
-        // Modal 4M membutuhkan seluruh abnormality yang masih terbuka. Hasil
-        // yang sama dipakai kembali untuk ringkasan dua kejadian agar tabel
-        // henkatens tidak dipindai dua kali pada setiap membuka dashboard.
+    public function stream(Request $request)
+    {
+        $lastVersion = $request->header('Last-Event-ID')
+            ?: $request->query('last', $this->dashboardNotifier->version());
+
+        return response()->stream(function () use ($lastVersion) {
+            $currentVersion = $this->dashboardNotifier->version();
+
+            echo "retry: 2000\n\n";
+            if ($currentVersion !== $lastVersion) {
+                echo "id: {$currentVersion}\n";
+                echo "event: DashboardUpdated\n";
+                echo 'data: '.json_encode(['version' => $currentVersion])."\n\n";
+            } else {
+                echo ": unchanged\n\n";
+            }
+
+            // shortcut: koneksi singkat tidak menahan worker PHP; pakai event server khusus jika layar dashboard sudah sangat banyak.
+            @ob_flush();
+            flush();
+        }, 200, [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache, no-store',
+            'Connection' => 'keep-alive',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    private function dashboardOrigin($originId): array
+    {
+        $originIds = json_decode(auth()->user()->origin_id);
+
+        if ($originIds) {
+            $empOrigin = count($originIds) === 1
+                ? $originIds[0]
+                : ($originId ?: auth()->user()->origin_id);
+        } else {
+            $empOrigin = $originId ?: auth()->user()->origin_id;
+        }
+
+        return [$empOrigin, Origin::where('id', $empOrigin)->first()];
+    }
+
+    private function dashboardStatusData($empOrigin, Origin $origin): array
+    {
+        $now = Carbon::now();
+        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+        $employeeAtCurrentShift = function ($query) use ($now, $currentShifts, $empOrigin) {
+            return $query->plannedAt($now)
+                ->whereHas('shift', fn ($shift) => $shift->whereIn('name', $currentShifts))
+                ->whereHas('employee', fn ($employee) => $employee->where('origin_id', $empOrigin));
+        };
+
+        $activeEmployees = $employeeAtCurrentShift(EmployeeActive::with(['shift', 'employee', 'pos', 'line']))->get();
+        $activePics = $employeeAtCurrentShift(PicActive::with(['shift', 'employee', 'line']))->get();
+        $activeMhs = $employeeAtCurrentShift(MhActive::with(['shift', 'employee', 'line']))->get();
+
         $active4mProblems = Henkaten::select(
             'id',
             'line_id',
@@ -189,50 +221,28 @@ class DashboardController extends Controller
         )
             ->with(['shift', 'line.origin'])
             ->where('is_done', '0')
-            ->whereHas('line', function ($query) use ($empOrigin) {
-                $query->where('origin_id', $empOrigin);
-            })
+            ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
             ->latest()
             ->get();
-        $activeProblems = $active4mProblems->take(2);
 
-        // Ambil 2 data terakhir dari status stop dan sudah done, hanya untuk hari ini
         $latestStopDone = Henkaten::with(['shift', 'line.origin'])
             ->where('status', 'stop')
             ->where('is_done', '1')
-            ->whereDate('date', $current_date)
-            ->whereHas('line', function ($q) use ($empOrigin) {
-                $q->where('origin_id', $empOrigin);
-            })
-            ->orderBy('created_at', 'desc')
+            ->whereDate('date', $now->toDateString())
+            ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
+            ->latest()
             ->take(2)
             ->get();
 
-        // Gabungkan dan pastikan tidak duplikat
-        $activeProblems = $activeProblems->merge($latestStopDone)->unique('id')->take(2);
-
-        // in this page we will get all line status
-        return view('pages.website.dashboard', [
-            'origin' => $origins,
-            'pivot' => $pivot,
+        return [
+            'origin' => $origin,
             'activeEmployees' => $activeEmployees,
-            'activePics' => $activePic,
-            'activeMhs' => $activeMh,
-            'yell' => $yell,
-            'employees' => Employee::select('id', 'name')
-                ->where('origin_id', $empOrigin)
-                ->whereIn('role', ['Leader', 'JP'])
-                ->get(),
-            'supervisors' => Employee::select('id', 'name')
-                ->where('origin_id', $empOrigin)
-                ->where('role', 'SPV')
-                ->get(),
+            'activePics' => $activePics,
+            'activeMhs' => $activeMhs,
             'lines' => Line::with('position')->where('origin_id', $empOrigin)->get(),
-            'histories' => $activeProblems,
+            'histories' => $active4mProblems->take(2)->merge($latestStopDone)->unique('id')->take(2),
             'active4mProblems' => $active4mProblems,
-            'bahanMeeting' => Henkaten::bahanMeeting($empOrigin),
-            'lineGroups' => Origin::where('id', $empOrigin)->pluck('name')->first(),
-        ]);
+        ];
     }
 
     public function indexLine($originId = null)
@@ -268,12 +278,12 @@ class DashboardController extends Controller
             ->where('origin_id', $empOrigin)
             ->withCount('position')
             ->with(['employeeActive' => function ($query) use ($now, $activeShiftIds) {
-            $query->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
-                ->plannedAt($now)
-                ->whereIn('shift_id', $activeShiftIds)
-                ->latest('created_at')
-                ->with(['employee:id,name', 'shift:id,name']);
-        }])
+                $query->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
+                    ->plannedAt($now)
+                    ->whereIn('shift_id', $activeShiftIds)
+                    ->latest('created_at')
+                    ->with(['employee:id,name', 'shift:id,name']);
+            }])
             ->get();
 
         $activeProblems = Henkaten::select([
