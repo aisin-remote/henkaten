@@ -585,7 +585,7 @@ class HenkatenController extends Controller
                     if ($groupId) {
                         $incident = $henkatenInfo->fresh(['line.origin', 'shift', 'troubleshoot']);
                         SendWhatsAppNotification::dispatch(
-                            WhatsAppMessage::progress($incident, $firstPic, 'Troubleshoot dicatat', 'Leader'),
+                            WhatsAppMessage::progress($incident, $firstPic),
                             $groupId
                         );
                     }
@@ -662,12 +662,7 @@ class HenkatenController extends Controller
                 if ($groupId) {
                     $lockedHenkaten->load(['line.origin', 'shift', 'troubleshoot']);
                     SendWhatsAppNotification::dispatch(
-                        WhatsAppMessage::progress(
-                            $lockedHenkaten,
-                            auth()->user()->name,
-                            'Penanganan diverifikasi',
-                            'Supervisor'
-                        ),
+                        WhatsAppMessage::progress($lockedHenkaten, auth()->user()->name),
                         $groupId
                     )->afterCommit();
                 }
@@ -761,9 +756,37 @@ class HenkatenController extends Controller
                 });
         }
 
+        $historySort = in_array(request('sort'), ['date', 'status'], true) ? request('sort') : 'date';
+        $historyDirection = in_array(request('direction'), ['asc', 'desc'], true) ? request('direction') : 'desc';
+        $historyPerPage = request('per_page', '10');
+        $historyPerPage = is_string($historyPerPage)
+            && ($historyPerPage === 'all' || in_array($historyPerPage, ['10', '25', '50', '100'], true))
+                ? $historyPerPage
+                : '10';
+        $showAllHistory = $historyPerPage === 'all';
+
+        if ($historySort === 'status') {
+            $historyQuery->orderByRaw(
+                "CASE
+                    WHEN NOT EXISTS (SELECT 1 FROM troubleshoots WHERE troubleshoots.henkaten_id = henkatens.id) THEN 0
+                    WHEN EXISTS (SELECT 1 FROM approvals WHERE approvals.henkaten_id = henkatens.id AND approvals.ldr IS NOT NULL AND approvals.ldr <> '' AND approvals.ldr <> '0') THEN 2
+                    ELSE 1
+                END {$historyDirection}"
+            )->orderByDesc('henkatens.date');
+        } else {
+            $historyQuery->orderBy('henkatens.date', $historyDirection);
+        }
+        $historyQuery->orderBy('henkatens.id');
+
+        $perPage = in_array($historyPerPage, ['10', '25', '50', '100'], true)
+            ? (int) $historyPerPage
+            : 10;
+        if ($showAllHistory) {
+            $perPage = max(1, (clone $historyQuery)->count());
+        }
+
         $henkatenHistory = $historyQuery
-            ->orderByDesc('date')
-            ->paginate(10)
+            ->paginate($perPage)
             ->withQueryString();
                         
         return view('pages.website.history', [
@@ -774,6 +797,10 @@ class HenkatenController extends Controller
             'historyDistribution' => $historyDistribution,
             'recentHistory' => $recentHistory,
             'originId' => $empOrigin,
+            'historySort' => $historySort,
+            'historyDirection' => $historyDirection,
+            'historyPerPage' => $historyPerPage,
+            'showAllHistory' => $showAllHistory,
             'lines' => Line::where('origin_id', $empOrigin)->orderBy('name')->get(),
         ]);
     }

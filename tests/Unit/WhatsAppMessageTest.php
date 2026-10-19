@@ -14,21 +14,22 @@ use Tests\TestCase;
 
 class WhatsAppMessageTest extends TestCase
 {
-    public function test_incident_message_is_consistent_and_sanitized(): void
+    public function test_incident_message_uses_the_legacy_alert_format(): void
     {
         $incident = $this->incident();
 
         $message = WhatsAppMessage::incident($incident, 'MGR *Test*');
 
-        $this->assertStringContainsString('HENKATEN BARU', $message);
-        $this->assertStringContainsString('MA ASSY · MA001', $message);
-        $this->assertStringContainsString('Shift produksi : Shift 1', $message);
-        $this->assertStringContainsString('MGR Test', $message);
+        $this->assertStringContainsString('AIIA HENKATEN ALERT', $message);
+        $this->assertStringContainsString('LINE          : MA001', $message);
+        $this->assertStringContainsString('LINE STATUS   : stop', $message);
+        $this->assertStringContainsString('4M            : machine', $message);
+        $this->assertStringContainsString('PIC           : MGR Test', $message);
         $this->assertStringNotContainsString('```', $message);
-        $this->assertStringContainsString('HKT-9AC7FCDE', $message);
+        $this->assertStringContainsString('------ BY AISIN BISA ------', $message);
     }
 
-    public function test_progress_message_reflects_current_line_status(): void
+    public function test_progress_message_uses_the_legacy_troubleshoot_format(): void
     {
         $incident = $this->incident();
         $incident->is_done = '1';
@@ -40,16 +41,13 @@ class WhatsAppMessageTest extends TestCase
             'created_at' => Carbon::parse('2026-10-08 08:30:00'),
         ]));
 
-        $message = WhatsAppMessage::progress(
-            $incident,
-            'Leader A',
-            'Penanganan diverifikasi',
-            'Supervisor'
-        );
+        $message = WhatsAppMessage::progress($incident, 'Leader A');
 
-        $this->assertStringContainsString('STATUS KEJADIAN : SELESAI', strtoupper($message));
-        $this->assertStringContainsString('STOP → HENKATEN', $message);
-        $this->assertStringContainsString('Approval berikutnya: Supervisor', $message);
+        $this->assertStringContainsString('LINE STATUS   : henkaten', $message);
+        $this->assertStringContainsString('TROUBLESHOOT       : Reset sensor & cek kabel', $message);
+        $this->assertStringContainsString('RESULT CHECK       : ok', $message);
+        $this->assertStringContainsString('DONE BY            : Teknisi A', $message);
+        $this->assertStringContainsString('------ BY AISIN BISA ------', $message);
     }
 
     public function test_daily_summary_includes_totals_and_backlog(): void
@@ -63,10 +61,14 @@ class WhatsAppMessageTest extends TestCase
             new Collection([$this->incident()])
         );
 
-        $this->assertStringContainsString('RINGKASAN HARIAN HENKATEN', $message);
-        $this->assertStringContainsString('Total kejadian  : 3', $message);
-        $this->assertStringContainsString('Total backlog   : 1', $message);
-        $this->assertStringContainsString('MA001 · STOP', $message);
+        $this->assertStringContainsString('LINE GROUP     : `MA ASSY`', $message);
+        $this->assertStringContainsString('DATE           : `07-10-2026`', $message);
+        $this->assertStringContainsString('TOTAL HENKATEN : `3`', $message);
+        $this->assertStringContainsString('SOLVED         : `2`', $message);
+        $this->assertStringContainsString('UNSOLVED       : `1`', $message);
+        $this->assertStringContainsString('Description: `Sensor error & mesin berhenti`', $message);
+        $this->assertStringContainsString('Status     : `Waiting Troubleshoot`', $message);
+        $this->assertStringContainsString('Date       : `2026-10-08`', $message);
     }
 
     private function incident(): Henkaten

@@ -170,14 +170,34 @@
                 @endforeach
             </select>
             <input type="date" class="form-control form-control-sm" id="historyDate" name="date" value="{{ request('date') }}" aria-label="Filter tanggal">
+            <select class="form-select form-select-sm" id="historyPerPage" name="per_page" aria-label="Jumlah data per halaman">
+                @foreach (['10', '25', '50', '100'] as $jumlah)
+                    <option value="{{ $jumlah }}" @selected($historyPerPage === $jumlah)>{{ $jumlah }} per halaman</option>
+                @endforeach
+                <option value="all" @selected($historyPerPage === 'all')>Semua data</option>
+            </select>
             <a class="btn btn-light btn-sm" id="historyReset" href="{{ url()->current() }}#history-list"><i class="ti ti-filter-off"></i> Reset</a>
         </form>
 
         <div class="history-table-wrap" id="history-list">
+            @php
+                $historySortUrl = fn($column) => request()->fullUrlWithQuery([
+                    'sort' => $column,
+                    'direction' => $historySort === $column && $historyDirection === 'asc' ? 'desc' : 'asc',
+                    'page' => 1,
+                ]).'#history-list';
+                $historySortIcon = fn($column) => $historySort !== $column
+                    ? 'ti-arrows-sort'
+                    : ($historyDirection === 'asc' ? 'ti-sort-ascending' : 'ti-sort-descending');
+            @endphp
             <table class="table history-detail-table" id="tabelHistory">
                 <thead>
                     <tr>
-                        <th rowspan="2" class="align-middle history-sticky">Tanggal</th>
+                        <th rowspan="2" class="align-middle history-sticky" aria-sort="{{ $historySort === 'date' ? ($historyDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                            <a class="history-sort-link" href="{{ $historySortUrl('date') }}" title="Urutkan tanggal">
+                                Tanggal <i class="ti {{ $historySortIcon('date') }}" aria-hidden="true"></i>
+                            </a>
+                        </th>
                         <th rowspan="2" class="align-middle">Tipe</th>
                         <th rowspan="2" class="align-middle">Line</th>
                         <th rowspan="2" class="align-middle">Waktu</th>
@@ -188,7 +208,11 @@
                         <th rowspan="2" class="align-middle">Troubleshoot</th>
                         <th rowspan="2" class="align-middle">Dokumen Troubleshoot</th>
                         <th rowspan="2" class="align-middle">Waktu Troubleshoot</th>
-                        <th rowspan="2" class="align-middle">Status</th>
+                        <th rowspan="2" class="align-middle" aria-sort="{{ $historySort === 'status' ? ($historyDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                            <a class="history-sort-link" href="{{ $historySortUrl('status') }}" title="Urutkan status">
+                                Status <i class="ti {{ $historySortIcon('status') }}" aria-hidden="true"></i>
+                            </a>
+                        </th>
                         <th class="text-center">Safety</th>
                         <th colspan="4" class="text-center">Quality Inspection</th>
                         <th rowspan="2" class="align-middle">Dikerjakan oleh</th>
@@ -305,7 +329,9 @@
             @if ($henkatenHistory->total())
                 <div class="history-table-footer">
                     <span class="text-muted">Menampilkan {{ $henkatenHistory->firstItem() }}–{{ $henkatenHistory->lastItem() }} dari {{ number_format($henkatenHistory->total()) }} data</span>
-                    {{ $henkatenHistory->onEachSide(1)->links('pagination::bootstrap-5') }}
+                    @unless ($showAllHistory)
+                        {{ $henkatenHistory->onEachSide(1)->links('pagination::bootstrap-5') }}
+                    @endunless
                 </div>
             @endif
         </div>
@@ -350,7 +376,7 @@
         $(function() {
             const filterForm = document.getElementById('historyFilterForm');
 
-            $('#historyLine, #historyType, #historyDate').on('change', function() {
+            $('#historyLine, #historyType, #historyDate, #historyPerPage').on('change', function() {
                 filterForm.submit();
             });
             $('[data-history-date]').on('click', function() {

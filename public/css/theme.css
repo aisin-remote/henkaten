@@ -1081,6 +1081,9 @@ a { text-decoration: none; color: inherit; }
 .history-detail-table { min-width: 2440px; }
 .history-detail-table > thead > tr > th,
 .history-detail-table > tbody > tr > td { padding: 12px 14px; }
+.history-sort-link { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; white-space: nowrap; }
+.history-sort-link:hover { color: var(--c-ink); }
+.history-sort-link .ti { opacity: .55; }
 .history-detail-table .history-copy { min-width: 250px; max-width: 320px; white-space: normal; }
 .history-detail-table .history-sticky { position: sticky; left: 0; z-index: 2; background: var(--c-card); box-shadow: 1px 0 0 var(--c-line); }
 .history-detail-table thead .history-sticky { z-index: 3; }

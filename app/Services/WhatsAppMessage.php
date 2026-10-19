@@ -8,69 +8,42 @@ use Illuminate\Support\Collection;
 
 class WhatsAppMessage
 {
+    private const HEADER = '------ *AIIA HENKATEN ALERT* ------';
+
+    private const FOOTER = '------ BY AISIN BISA ------';
+
     public static function incident(Henkaten $incident, string $reportedBy): string
     {
-        $incident->loadMissing(['line.origin', 'shift']);
+        $incident->loadMissing('line');
 
-        return implode("\n", [
-            '🚨 *HENKATEN BARU*',
-            '',
-            '*'.self::clean($incident->line?->origin?->name).' · '.self::clean($incident->line?->name).'*',
-            'Shift produksi : '.self::clean($incident->shift?->name),
-            'Status          : '.self::statusIcon($incident->status).' '.strtoupper(self::clean($incident->status)),
-            '4M              : '.strtoupper(self::clean($incident->{'4M'})),
-            'Kategori        : '.self::clean($incident->category),
-            '',
-            '*Abnormality*',
-            self::clean($incident->abnormality),
-            '',
-            'Waktu           : '.self::dateTime($incident->date),
-            'Dilaporkan oleh : '.self::clean($reportedBy),
-            'ID kejadian     : '.self::reference($incident),
-        ]);
+        return implode("\n", array_merge(
+            self::incidentDetails($incident, $reportedBy),
+            ['', self::FOOTER]
+        ));
     }
 
-    public static function progress(
-        Henkaten $incident,
-        string $verifiedBy,
-        string $title,
-        string $nextApproval
-    ): string {
-        $incident->loadMissing(['line.origin', 'shift', 'troubleshoot']);
+    public static function progress(Henkaten $incident, string $pic): string
+    {
+        $incident->loadMissing(['line', 'troubleshoot']);
         $troubleshoot = $incident->troubleshoot;
-        $originalStatus = strtoupper(self::clean($incident->status));
-        $currentStatus = strtoupper(self::clean(
-            $incident->line?->getAttribute('status_'.$incident->{'4M'}) ?: $incident->status
-        ));
-        $lineStatus = $originalStatus === $currentStatus
-            ? $currentStatus
-            : $originalStatus.' → '.$currentStatus;
-        $lines = [
-            '✅ *'.strtoupper(self::clean($title)).'*',
-            '',
-            '*'.self::clean($incident->line?->origin?->name).' · '.self::clean($incident->line?->name).'*',
-            'Status kejadian : '.($incident->is_done ? 'SELESAI' : 'DALAM PENANGANAN'),
-            'Status line     : '.$lineStatus,
-            '4M              : '.strtoupper(self::clean($incident->{'4M'})),
-            '',
-            '*Troubleshoot*',
-            self::clean($troubleshoot?->troubleshoot),
-        ];
+        $lines = self::incidentDetails($incident, $pic);
 
-        self::append($lines, 'Hasil pengecekan', $troubleshoot?->result_check);
-        self::append($lines, 'Inspeksi', $troubleshoot?->inspection_report);
-        self::append($lines, 'Part', $troubleshoot?->part);
-        self::append($lines, 'Sebelum treatment', $troubleshoot?->before_treatment);
-        self::append($lines, 'Sesudah treatment', $troubleshoot?->after_treatment);
-        self::append($lines, 'PIC Safety', $troubleshoot?->pic_safety);
-        self::append($lines, 'PIC Quality', $troubleshoot?->pic_quality);
-        self::append($lines, 'Dikerjakan oleh', $troubleshoot?->done_by);
-
-        $lines[] = 'Diverifikasi oleh: '.self::clean($verifiedBy);
-        $lines[] = 'Waktu selesai   : '.self::dateTime($troubleshoot?->created_at ?? now());
         $lines[] = '';
-        $lines[] = 'Approval berikutnya: '.self::clean($nextApproval);
-        $lines[] = 'ID kejadian       : '.self::reference($incident);
+        $lines[] = 'TROUBLESHOOT';
+        $lines[] = '';
+        self::append($lines, 'TROUBLESHOOT', $troubleshoot?->troubleshoot);
+        self::append($lines, 'TIME', $troubleshoot?->created_at ? self::dateTime($troubleshoot->created_at) : null);
+        self::append($lines, 'RESULT CHECK', $troubleshoot?->result_check);
+        self::append($lines, 'PIC SAFETY', $troubleshoot?->pic_safety);
+        self::append($lines, 'INSPECTION REPORT', $troubleshoot?->inspection_report);
+        self::append($lines, 'PART', $troubleshoot?->part);
+        self::append($lines, 'BEFORE TREATMENT', $troubleshoot?->before_treatment);
+        self::append($lines, 'AFTER TREATMENT', $troubleshoot?->after_treatment);
+        self::append($lines, 'PIC QUALITY', $troubleshoot?->pic_quality);
+        self::append($lines, 'DONE BY', $troubleshoot?->done_by);
+
+        $lines[] = '';
+        $lines[] = self::FOOTER;
 
         return implode("\n", $lines);
     }
@@ -84,30 +57,53 @@ class WhatsAppMessage
         Collection $pending
     ): string {
         $lines = [
-            '📊 *RINGKASAN HARIAN HENKATEN*',
+            self::HEADER,
             '',
-            'Plant           : '.self::clean($plant),
-            'Periode         : '.self::date($date),
-            'Total kejadian  : '.$total,
-            'Selesai         : '.$solved,
-            'Belum selesai   : '.$unsolved,
-            'Total backlog   : '.$pending->count(),
+            'LINE GROUP     : '.self::code($plant),
+            'DATE           : '.self::code($date->format('d-m-Y')),
+            'TOTAL HENKATEN : '.self::code((string) $total),
+            'SOLVED         : '.self::code((string) $solved),
+            'UNSOLVED       : '.self::code((string) $unsolved),
             '',
-            '*Backlog aktif*',
+            'PENDING ISSUES :',
         ];
 
         if ($pending->isEmpty()) {
-            $lines[] = 'Tidak ada backlog aktif.';
+            $lines[] = '';
+            $lines[] = 'Tidak ada pending issues.';
         }
 
-        foreach ($pending as $index => $incident) {
-            $waiting = $incident->troubleshoot ? 'Menunggu approval' : 'Menunggu troubleshoot';
-            $lines[] = ($index + 1).'. '.self::clean($incident->line?->name).' · '.strtoupper(self::clean($incident->status));
-            $lines[] = '   '.self::clean($incident->abnormality);
-            $lines[] = '   '.$waiting.' · '.self::dateTime($incident->date ?? $incident->created_at);
+        foreach ($pending as $incident) {
+            $status = $incident->troubleshoot ? 'Waiting Approval' : 'Waiting Troubleshoot';
+
+            $lines[] = '';
+            $lines[] = '- Line       : '.self::code($incident->line?->name);
+            $lines[] = '  Description: '.self::code($incident->abnormality);
+            $lines[] = '  Status     : '.self::code($status);
+            $lines[] = '  Date       : '.self::code(self::eventDate($incident->date ?? $incident->created_at));
         }
+
+        $lines[] = '';
+        $lines[] = self::FOOTER;
 
         return implode("\n", $lines);
+    }
+
+    private static function incidentDetails(Henkaten $incident, string $pic): array
+    {
+        $status = $incident->line?->getAttribute('status_'.$incident->{'4M'}) ?: $incident->status;
+
+        return [
+            self::HEADER,
+            '',
+            'LINE          : '.self::clean($incident->line?->name),
+            'LINE STATUS   : '.self::clean($status),
+            '4M            : '.self::clean($incident->{'4M'}),
+            'Category      : '.self::clean($incident->category),
+            'ABNORMALITY   : '.self::clean($incident->abnormality),
+            'TIME          : '.self::dateTime($incident->date),
+            'PIC           : '.self::clean($pic),
+        ];
     }
 
     private static function append(array &$lines, string $label, mixed $value): void
@@ -124,26 +120,23 @@ class WhatsAppMessage
         return trim((string) preg_replace('/\s+/u', ' ', str_replace(['*', '`'], '', (string) $value)));
     }
 
-    private static function statusIcon(?string $status): string
+    private static function code(mixed $value): string
     {
-        return $status === 'stop' ? '🔴' : '🟡';
-    }
-
-    private static function reference(Henkaten $incident): string
-    {
-        return 'HKT-'.strtoupper(substr(str_replace('-', '', (string) $incident->id), 0, 8));
+        return '`'.self::clean($value).'`';
     }
 
     private static function dateTime(mixed $value): string
     {
         return Carbon::parse($value)
             ->timezone(config('app.timezone'))
-            ->locale('id')
-            ->translatedFormat('j M Y · H:i').' WIB';
+            ->locale('en')
+            ->translatedFormat('j F Y, g:i A');
     }
 
-    private static function date(Carbon $value): string
+    private static function eventDate(mixed $value): string
     {
-        return $value->copy()->locale('id')->translatedFormat('j M Y');
+        return Carbon::parse($value)
+            ->timezone(config('app.timezone'))
+            ->format('Y-m-d');
     }
 }
