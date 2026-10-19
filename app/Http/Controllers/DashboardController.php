@@ -84,7 +84,12 @@ class DashboardController extends Controller
 
     public function portal()
     {
-        $originIds = json_decode(auth()->user()->origin_id); // Decode the JSON field
+        $originIds = auth()->user()->daftarOrigin();
+
+        if (count($originIds) === 1) {
+            return redirect()->route('dashboard.index', ['originId' => $originIds[0]]);
+        }
+
         $origins = Origin::select('id', 'name')
             ->with(['line' => fn ($query) => $query->select(
                 'id',
@@ -182,17 +187,20 @@ class DashboardController extends Controller
 
     private function dashboardOrigin($originId): array
     {
-        $originIds = json_decode(auth()->user()->origin_id);
+        $user = auth()->user();
+        $originIds = array_map('strval', $user->daftarOrigin());
+        $requestedOrigin = $originId === null ? null : (string) $originId;
 
-        if ($originIds) {
-            $empOrigin = count($originIds) === 1
-                ? $originIds[0]
-                : ($originId ?: auth()->user()->origin_id);
+        if (count($originIds) === 1) {
+            $empOrigin = $originIds[0];
+        } elseif ($requestedOrigin && in_array($requestedOrigin, $originIds, true)) {
+            $empOrigin = $requestedOrigin;
         } else {
-            $empOrigin = $originId ?: auth()->user()->origin_id;
+            $cookieOrigin = (string) request()->cookie('origin', '');
+            $empOrigin = in_array($cookieOrigin, $originIds, true) ? $cookieOrigin : null;
         }
 
-        return [$empOrigin, Origin::where('id', $empOrigin)->first()];
+        return [$empOrigin, $empOrigin ? Origin::where('id', $empOrigin)->first() : null];
     }
 
     private function dashboardStatusData($empOrigin, Origin $origin): array

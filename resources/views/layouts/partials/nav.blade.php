@@ -47,6 +47,11 @@
             ->all()
         : [];
 
+    $daftarOriginBrand = auth()->user()?->daftarOrigin() ?? [];
+    $brandHref = count($daftarOriginBrand) === 1
+        ? url()->full()
+        : url('/portal');
+
     $menu = [
         'Operasional' => [
             'ti-activity',
@@ -117,10 +122,10 @@
 
 <aside class="app-sidebar" id="appSidebar">
     <div class="app-brand">
-        {{-- Logo = jalan ke Portal (pilih plant). Portal sengaja TIDAK ada di
-             daftar menu: itu layar sebelum origin dipilih, bukan satu halaman
-             setara dengan yang lain. --}}
-        <a class="app-brand-link" href="{{ url('/portal') }}" title="Pilih plant">
+        {{-- Pengguna satu origin me-refresh halaman saat ini; portal hanya
+             diperlukan bila pengguna perlu memilih di antara beberapa origin. --}}
+        <a class="app-brand-link" href="{{ $brandHref }}"
+            title="{{ count($daftarOriginBrand) === 1 ? 'Refresh halaman' : 'Pilih plant' }}">
             <span class="app-brand-mark"><i class="ti ti-activity"></i></span>
             <span class="app-brand-name">HENKATEN</span>
         </a>
