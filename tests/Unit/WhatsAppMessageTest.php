@@ -25,7 +25,8 @@ class WhatsAppMessageTest extends TestCase
         $this->assertStringContainsString('LINE STATUS   : stop', $message);
         $this->assertStringContainsString('4M            : machine', $message);
         $this->assertStringContainsString('PIC           : MGR Test', $message);
-        $this->assertStringNotContainsString('```', $message);
+        $this->assertSame(2, substr_count($message, '```'));
+        $this->assertStringContainsString("```\nLINE          : MA001", $message);
         $this->assertStringContainsString('------ BY AISIN BISA ------', $message);
     }
 
@@ -47,6 +48,7 @@ class WhatsAppMessageTest extends TestCase
         $this->assertStringContainsString('TROUBLESHOOT       : Reset sensor & cek kabel', $message);
         $this->assertStringContainsString('RESULT CHECK       : ok', $message);
         $this->assertStringContainsString('DONE BY            : Teknisi A', $message);
+        $this->assertSame(4, substr_count($message, '```'));
         $this->assertStringContainsString('------ BY AISIN BISA ------', $message);
     }
 

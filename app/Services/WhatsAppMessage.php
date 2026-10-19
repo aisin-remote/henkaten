@@ -17,8 +17,9 @@ class WhatsAppMessage
         $incident->loadMissing('line');
 
         return implode("\n", array_merge(
+            [self::HEADER, '', '```'],
             self::incidentDetails($incident, $reportedBy),
-            ['', self::FOOTER]
+            ['```', '', self::FOOTER]
         ));
     }
 
@@ -26,11 +27,10 @@ class WhatsAppMessage
     {
         $incident->loadMissing(['line', 'troubleshoot']);
         $troubleshoot = $incident->troubleshoot;
-        $lines = self::incidentDetails($incident, $pic);
+        $lines = [self::HEADER, '', '```'];
+        array_push($lines, ...self::incidentDetails($incident, $pic));
+        array_push($lines, '```', '', 'TROUBLESHOOT', '', '```');
 
-        $lines[] = '';
-        $lines[] = 'TROUBLESHOOT';
-        $lines[] = '';
         self::append($lines, 'TROUBLESHOOT', $troubleshoot?->troubleshoot);
         self::append($lines, 'TIME', $troubleshoot?->created_at ? self::dateTime($troubleshoot->created_at) : null);
         self::append($lines, 'RESULT CHECK', $troubleshoot?->result_check);
@@ -42,6 +42,7 @@ class WhatsAppMessage
         self::append($lines, 'PIC QUALITY', $troubleshoot?->pic_quality);
         self::append($lines, 'DONE BY', $troubleshoot?->done_by);
 
+        $lines[] = '```';
         $lines[] = '';
         $lines[] = self::FOOTER;
 
@@ -94,8 +95,6 @@ class WhatsAppMessage
         $status = $incident->line?->getAttribute('status_'.$incident->{'4M'}) ?: $incident->status;
 
         return [
-            self::HEADER,
-            '',
             'LINE          : '.self::clean($incident->line?->name),
             'LINE STATUS   : '.self::clean($status),
             '4M            : '.self::clean($incident->{'4M'}),
