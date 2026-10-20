@@ -72,6 +72,7 @@
             'ti-alert-triangle',
             [
                 ['History & Approval', '/history', 'history-link'],
+                ['Report', '/dashboard/report', 'report-link'],
                 ['Henkaten Management', '/henkatenManagement', 'henkatenManagement-link'],
                 ['Riwayat Yel-yel', '/safetyThemeHistory', 'safety-theme-link'],
             ],
@@ -97,7 +98,6 @@
                 ['Standard', '/standard', 'standard-link'],
                 ['OPL', '/opl', 'opl-link'],
                 ['Yel-yel', '/yell', null],
-                ['Report', '/dashboard/report', 'report-link'],
             ],
         ],
         'Sistem' => [

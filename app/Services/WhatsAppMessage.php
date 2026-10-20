@@ -55,7 +55,8 @@ class WhatsAppMessage
         int $total,
         int $solved,
         int $unsolved,
-        Collection $pending
+        Collection $pending,
+        Carbon $asOf
     ): string {
         $lines = [
             self::HEADER,
@@ -68,28 +69,31 @@ class WhatsAppMessage
             'UNSOLVED       : '.self::clean((string) $unsolved),
             '```',
             '',
-            'PENDING ISSUES :',
+            'PENGINGAT >24 JAM',
+            'Per '.$asOf->format('d-m-Y H:i').' WIB. Angka ringkasan di atas untuk tanggal DATE.',
         ];
 
-        if ($pending->isEmpty()) {
+        foreach ($pending->groupBy(fn ($item) => $item['stage'] === 'Waiting Troubleshoot'
+            ? 'MENUNGGU TROUBLESHOOT' : 'MENUNGGU APPROVAL') as $heading => $items) {
             $lines[] = '';
-            $lines[] = 'Tidak ada pending issues.';
-        } else {
-            $lines[] = '';
+            $lines[] = $heading.' : '.$items->count();
             $lines[] = '```';
-        }
 
-        foreach ($pending as $incident) {
-            $status = $incident->troubleshoot ? 'Waiting Approval' : 'Waiting Troubleshoot';
+            foreach ($items as $item) {
+                $incident = $item['incident'];
+                $minutes = $item['since']->diffInMinutes($asOf);
+                $days = intdiv($minutes, 1440);
+                $hours = intdiv($minutes % 1440, 60);
 
-            $lines[] = '- Line       : '.self::clean($incident->line?->name);
-            $lines[] = '  Description: '.self::clean($incident->abnormality);
-            $lines[] = '  Status     : '.self::clean($status);
-            $lines[] = '  Date       : '.self::clean(self::eventDate($incident->date ?? $incident->created_at));
-            $lines[] = '';
-        }
+                $lines[] = '- Line       : '.self::clean($incident->line?->name);
+                $lines[] = '  Description: '.self::clean($incident->abnormality);
+                $lines[] = '  Status     : '.self::clean($item['stage']);
+                $lines[] = '  Date       : '.self::clean(self::eventDate($incident->date ?? $incident->created_at));
+                $lines[] = '  Since      : '.$item['since']->format('d-m-Y H:i').' WIB';
+                $lines[] = '  Waiting    : '.$days.' hari '.$hours.' jam '.($minutes % 60).' menit';
+                $lines[] = '';
+            }
 
-        if ($pending->isNotEmpty()) {
             $lines[] = '```';
         }
 

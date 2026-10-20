@@ -34,7 +34,7 @@ return [
     'whatsapp' => [
         'url' => env('WHATSAPP_API_URL'),
         'api_key' => env('WHATSAPP_API_KEY'),
-        'daily_at' => env('WHATSAPP_DAILY_AT', '07:00'),
+        'daily_at' => env('WHATSAPP_DAILY_AT', '07:30'),
         'groups' => array_filter([
             (string) env('ORIGIN_MA') => env('GROUP_ID_MA') ? env('GROUP_ID_MA').'@g.us' : null,
             (string) env('ORIGIN_DC') => env('GROUP_ID_DC') ? env('GROUP_ID_DC').'@g.us' : null,

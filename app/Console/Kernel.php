@@ -19,7 +19,8 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(5);
 
         $schedule->command('send:whatsapp')
-            ->dailyAt(config('services.whatsapp.daily_at', '07:00'))
+            ->dailyAt(config('services.whatsapp.daily_at', '07:30'))
+            ->timezone('Asia/Jakarta')
             ->withoutOverlapping(30);
     }
 

@@ -60,7 +60,12 @@ class WhatsAppMessageTest extends TestCase
             3,
             2,
             1,
-            new Collection([$this->incident()])
+            new Collection([[
+                'incident' => $this->incident(),
+                'stage' => 'Waiting Troubleshoot',
+                'since' => Carbon::parse('2026-10-08 08:00:00'),
+            ]]),
+            Carbon::parse('2026-10-10 07:30:00')
         );
 
         $this->assertSame(4, substr_count($message, '```'));
@@ -69,9 +74,29 @@ class WhatsAppMessageTest extends TestCase
             $message
         );
         $this->assertStringContainsString(
-            "```\n- Line       : MA001\n  Description: Sensor error & mesin berhenti\n  Status     : Waiting Troubleshoot\n  Date       : 2026-10-08\n\n```",
+            "```\n- Line       : MA001\n  Description: Sensor error & mesin berhenti\n  Status     : Waiting Troubleshoot\n  Date       : 2026-10-08\n  Since      : 08-10-2026 08:00 WIB\n  Waiting    : 1 hari 23 jam 30 menit\n\n```",
             $message
         );
+        $this->assertStringContainsString('MENUNGGU TROUBLESHOOT : 1', $message);
+        $this->assertStringContainsString('Per 10-10-2026 07:30 WIB', $message);
+    }
+
+    public function test_reminder_groups_have_aligned_columns_inside_monospace_blocks(): void
+    {
+        $message = WhatsAppMessage::dailySummary('DC', Carbon::parse('2026-10-19'), 2, 0, 2,
+            collect([
+                ['incident' => $this->incident(), 'stage' => 'Waiting Troubleshoot', 'since' => Carbon::parse('2026-10-17 07:30')],
+                ['incident' => $this->incident(), 'stage' => 'Waiting Approval LDR', 'since' => Carbon::parse('2026-10-18 07:30')],
+            ]), Carbon::parse('2026-10-20 07:30')
+        );
+
+        $this->assertSame(6, substr_count($message, '```'));
+        $this->assertStringContainsString('MENUNGGU APPROVAL : 1', $message);
+        foreach (explode("\n", $message) as $line) {
+            if (preg_match('/^(?:- Line|  (?:Description|Status|Date|Since|Waiting))/', $line)) {
+                $this->assertSame(13, strpos($line, ':'), $line);
+            }
+        }
     }
 
     private function incident(): Henkaten

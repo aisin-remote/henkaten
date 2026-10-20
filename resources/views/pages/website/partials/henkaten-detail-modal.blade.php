@@ -125,7 +125,7 @@
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#{{ $hid }}Timeline"
                                     type="button" role="tab" aria-controls="{{ $hid }}Timeline" aria-selected="false">
-                                    <i class="ti ti-route"></i> Perjalanan
+                                    <i class="ti ti-route"></i> History
                                 </button>
                             </li>
                         @endif
