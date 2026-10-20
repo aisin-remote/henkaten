@@ -1,88 +1,198 @@
 @extends('layouts.root.main')
 
+@push('styles')
+    <style>
+        .report-bars { display: grid; gap: 14px; }
+        .report-bar-row { display: grid; grid-template-columns: minmax(90px, 150px) minmax(80px, 1fr) 42px; align-items: center; gap: 12px; color: var(--c-ink-soft); font-size: 13px; }
+        .report-bar-label { min-width: 0; overflow: hidden; color: var(--c-ink-soft); text-overflow: ellipsis; white-space: nowrap; }
+        .report-bar-label:hover { color: var(--c-ink); }
+        .report-bar-track { height: 10px; overflow: hidden; border-radius: 999px; background: var(--c-surface); }
+        .report-bar-fill { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--c-accent); }
+        .report-bar-fill.is-warn { background: var(--c-warn); }
+        .report-bar-total { color: var(--c-ink); font-weight: 800; text-align: right; }
+        .report-panel-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .report-panel-title small { color: var(--c-ink-muted); }
+        .report-daily { display: flex; align-items: flex-end; gap: 7px; min-width: 680px; height: 190px; padding: 8px 0 0; }
+        .report-day { display: flex; min-width: 14px; flex: 1 0 14px; height: 100%; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; color: var(--c-ink-muted); font-size: 10px; }
+        .report-day:hover { color: var(--c-ink); }
+        .report-day-track { display: flex; width: 100%; height: calc(100% - 20px); align-items: flex-end; border-radius: 6px 6px 0 0; background: var(--c-surface); }
+        .report-day-fill { width: 100%; border-radius: 6px 6px 0 0; background: var(--c-accent); }
+        .report-repeat-list { display: grid; gap: 0; }
+        .report-repeat { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--c-line); }
+        .report-repeat:last-child { border-bottom: 0; }
+        .report-repeat-main { min-width: 0; }
+        .report-repeat-main strong { display: block; overflow-wrap: anywhere; }
+        .report-repeat-main small { display: block; margin-top: 4px; color: var(--c-ink-muted); }
+        .report-repeat-count { flex: none; border-radius: 999px; padding: 5px 10px; background: var(--c-warn-soft); color: var(--c-warn); font-size: 12px; font-weight: 800; }
+        .report-table-link { color: inherit; text-decoration: none; }
+        .report-table-link:hover { color: var(--c-accent); }
+        @media (max-width: 575.98px) {
+            .report-bar-row { grid-template-columns: minmax(72px, 105px) minmax(60px, 1fr) 30px; gap: 8px; font-size: 12px; }
+            .report-repeat { gap: 10px; }
+        }
+    </style>
+@endpush
+
 @section('main')
     @php
-        $types = ['man' => 'MAN', 'method' => 'METHOD', 'machine' => 'MACHINE', 'material' => 'MATERIAL'];
-        $topType = $distribution->sortDesc()->keys()->first();
-        $isCurrentMonth = $start->isSameMonth(now());
-        $elapsedDays = max(1, $isCurrentMonth ? now()->day : $start->daysInMonth);
+        $types = ['man' => 'MAN', 'machine' => 'MACHINE', 'method' => 'METHOD', 'material' => 'MATERIAL'];
         $daily = collect(range(1, $start->daysInMonth))->map(function ($day) use ($dailyCounts, $start) {
             $date = $start->copy()->day($day);
-            return ['label' => $day, 'count' => $dailyCounts[$date->toDateString()] ?? 0];
+            return ['date' => $date->toDateString(), 'label' => $day, 'count' => (int) ($dailyCounts[$date->toDateString()] ?? 0)];
         });
-        $dailyPeak = max(1, $daily->max('count'));
+        $dailyPeak = max(1, (int) $daily->max('count'));
+        $max4M = max(1, (int) $pareto4M->max('total'));
+        $maxLine = max(1, (int) $paretoLines->max('total'));
+        $maxCategory = max(1, (int) $paretoCategories->max('total'));
+        $historyUrl = fn ($filters = []) => route('history', array_merge(['originId' => $origin->id], $filters));
     @endphp
 
     <div class="toolbar">
-        <div class="me-auto"><h1>Report</h1><div class="sub">Rekap abnormality bulanan · {{ $origin->name ?? 'Origin' }}</div></div>
-        <div class="weekstep">
-            <a href="{{ route('dashboard.report', ['originId' => optional($origin)->id, 'month' => $start->copy()->subMonth()->format('Y-m')]) }}" aria-label="Bulan sebelumnya"><i class="ti ti-chevron-left"></i></a>
-            <span class="range">{{ $start->translatedFormat('F Y') }}</span>
-            <a href="{{ route('dashboard.report', ['originId' => optional($origin)->id, 'month' => $start->copy()->addMonth()->format('Y-m')]) }}" aria-label="Bulan berikutnya"><i class="ti ti-chevron-right"></i></a>
+        <div class="me-auto">
+            <h1>Analitik Henkaten</h1>
+            <div class="sub">Pola kejadian dan waktu penyelesaian · {{ $origin->name }}</div>
         </div>
-        <a href="{{ route('henkaten.export', ['origin_id' => optional($origin)->id, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()]) }}" class="btn btn-light"><i class="ti ti-download"></i> Export</a>
+        <div class="weekstep" aria-label="Pilih bulan laporan">
+            <a href="{{ route('dashboard.report', ['originId' => $origin->id, 'month' => $start->copy()->subMonth()->format('Y-m')]) }}" aria-label="Bulan sebelumnya"><i class="ti ti-chevron-left"></i></a>
+            <span class="range">{{ $start->translatedFormat('F Y') }}</span>
+            <a href="{{ route('dashboard.report', ['originId' => $origin->id, 'month' => $start->copy()->addMonth()->format('Y-m')]) }}" aria-label="Bulan berikutnya"><i class="ti ti-chevron-right"></i></a>
+        </div>
+        <a href="{{ route('henkaten.export', ['origin_id' => $origin->id, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()]) }}" class="btn btn-light"><i class="ti ti-download"></i> Export</a>
     </div>
 
     <div class="kpis">
-        <div class="kpi"><div class="k">Kejadian</div><div class="v">{{ $totalRecords }}</div><div class="d">bulan ini</div></div>
-        <div class="kpi"><div class="k">Line terdampak</div><div class="v">{{ $affectedLines }}</div><div class="d">line berbeda</div></div>
-        <div class="kpi"><div class="k">Terbanyak</div><div class="v text-warning" style="font-size:24px">{{ $types[$topType] ?? '—' }}</div><div class="d">kategori 4M</div></div>
-        <div class="kpi"><div class="k">Rata-rata/hari</div><div class="v">{{ number_format($totalRecords / $elapsedDays, 1, ',', '.') }}</div><div class="d">sampai hari ini</div></div>
+        <div class="kpi"><div class="k">Total kejadian</div><div class="v">{{ number_format($totalRecords, 0, ',', '.') }}</div><div class="d">pada {{ $start->translatedFormat('F Y') }}</div></div>
+        <div class="kpi"><div class="k">Line terdampak</div><div class="v">{{ number_format($affectedLines, 0, ',', '.') }}</div><div class="d">line berbeda</div></div>
+        <div class="kpi"><div class="k">Selesai</div><div class="v">{{ number_format($resolvedRecords->count(), 0, ',', '.') }}</div><div class="d">approval selesai</div></div>
+        <div class="kpi"><div class="k">Rata-rata penyelesaian</div><div class="v" style="font-size:30px">{{ $averageResolutionHours !== null ? number_format($averageResolutionHours, 1, ',', '.') . ' jam' : '—' }}</div><div class="d">dari kejadian sampai approval terakhir</div></div>
     </div>
 
     <div class="row g-3">
-        <div class="col-12 col-xl-7">
-            <div class="card h-100">
-                <div class="card-header"><h4 class="card-title">Kejadian per hari</h4></div>
+        <div class="col-12 col-xl-6">
+            <section class="card h-100">
+                <div class="card-header report-panel-title"><div><h4 class="card-title">Pareto 4M</h4><small>Klik kategori untuk melihat riwayatnya</small></div></div>
+                <div class="card-body">
+                    @if ($pareto4M->isNotEmpty())
+                        <div class="report-bars">
+                            @foreach ($pareto4M as $item)
+                                @php $type = strtolower((string) $item->label); @endphp
+                                <div class="report-bar-row">
+                                    <a class="report-bar-label" href="{{ $historyUrl(['type' => $type]) }}">{{ $types[$type] ?? strtoupper($type ?: 'LAINNYA') }}</a>
+                                    <a class="report-bar-track" href="{{ $historyUrl(['type' => $type]) }}" aria-label="Lihat {{ $item->total }} riwayat {{ $types[$type] ?? $type }}"><span class="report-bar-fill {{ $type === 'method' ? 'is-warn' : '' }}" style="width:{{ max(2, round($item->total / $max4M * 100)) }}%"></span></a>
+                                    <span class="report-bar-total">{{ $item->total }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="empty py-4"><i class="ti ti-chart-bar"></i><p>Belum ada kejadian pada periode ini.</p></div>
+                    @endif
+                </div>
+            </section>
+        </div>
+
+        <div class="col-12 col-xl-6">
+            <section class="card h-100">
+                <div class="card-header report-panel-title"><div><h4 class="card-title">Pareto per line</h4><small>8 line dengan kejadian terbanyak</small></div></div>
+                <div class="card-body">
+                    @if ($paretoLines->isNotEmpty())
+                        <div class="report-bars">
+                            @foreach ($paretoLines as $item)
+                                <div class="report-bar-row">
+                                    <a class="report-bar-label" href="{{ $historyUrl(['line' => $item->line_id]) }}" title="{{ $item->label }}">{{ $item->label }}</a>
+                                    <a class="report-bar-track" href="{{ $historyUrl(['line' => $item->line_id]) }}" aria-label="Lihat {{ $item->total }} riwayat di {{ $item->label }}"><span class="report-bar-fill" style="width:{{ max(2, round($item->total / $maxLine * 100)) }}%"></span></a>
+                                    <span class="report-bar-total">{{ $item->total }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="empty py-4"><i class="ti ti-chart-bar"></i><p>Belum ada kejadian pada periode ini.</p></div>
+                    @endif
+                </div>
+            </section>
+        </div>
+
+        <div class="col-12 col-xl-6">
+            <section class="card h-100">
+                <div class="card-header report-panel-title"><div><h4 class="card-title">Pareto kategori</h4><small>Klik kategori untuk menelusuri kasus</small></div></div>
+                <div class="card-body">
+                    @if ($paretoCategories->isNotEmpty())
+                        <div class="report-bars">
+                            @foreach ($paretoCategories as $item)
+                                <div class="report-bar-row">
+                                    <a class="report-bar-label" href="{{ $historyUrl(['q' => $item->label]) }}" title="{{ $item->label }}">{{ $item->label }}</a>
+                                    <a class="report-bar-track" href="{{ $historyUrl(['q' => $item->label]) }}" aria-label="Lihat {{ $item->total }} kasus kategori {{ $item->label }}"><span class="report-bar-fill is-warn" style="width:{{ max(2, round($item->total / $maxCategory * 100)) }}%"></span></a>
+                                    <span class="report-bar-total">{{ $item->total }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="empty py-4"><i class="ti ti-chart-bar"></i><p>Belum ada kategori untuk periode ini.</p></div>
+                    @endif
+                </div>
+            </section>
+        </div>
+
+        <div class="col-12 col-xl-6">
+            <section class="card h-100">
+                <div class="card-header report-panel-title"><div><h4 class="card-title">Kejadian per hari</h4><small>Klik tanggal untuk membuka History</small></div></div>
                 <div class="card-body" style="overflow-x:auto">
-                    <div class="chart" style="min-width:680px">
+                    <div class="report-daily" role="list" aria-label="Grafik kejadian per tanggal">
                         @foreach ($daily as $item)
-                            <div title="Tanggal {{ $item['label'] }}: {{ $item['count'] }} kejadian">
-                                <div class="col" style="height:100%"><i style="height:{{ $item['count'] ? max(6, $item['count'] / $dailyPeak * 100) : 0 }}%"></i></div>
-                                <small>{{ $item['label'] }}</small>
-                            </div>
+                            <a class="report-day" href="{{ $historyUrl(['date' => $item['date']]) }}" role="listitem" title="{{ $item['date'] }} · {{ $item['count'] }} kejadian">
+                                <span class="report-day-track"><span class="report-day-fill" style="height:{{ $item['count'] ? max(4, round($item['count'] / $dailyPeak * 100)) : 0 }}%"></span></span>
+                                <span>{{ $item['label'] }}</span>
+                            </a>
                         @endforeach
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <div class="col-12 col-xl-5">
-            <div class="card h-100">
-                <div class="card-header"><h4 class="card-title">Komposisi 4M</h4></div>
-                <div class="card-body d-flex flex-column gap-3">
-                    @foreach ($types as $key => $label)
-                        @php $count = $distribution[$key] ?? 0; $percent = $totalRecords ? round($count / $totalRecords * 100) : 0; @endphp
-                        <div><div class="d-flex justify-content-between mb-1"><span>{{ $label }}</span><b>{{ $percent }}%</b></div><div class="bar"><span style="width:{{ $percent }}%;{{ $key === 'method' ? 'background:var(--c-warn)' : ($key === 'machine' ? 'background:var(--c-ng)' : ($key === 'material' ? 'background:var(--c-live)' : '')) }}"></span></div></div>
-                    @endforeach
-                    @if (!$totalRecords)
-                        <div class="empty py-3"><i class="ti ti-chart-donut-off"></i><p>Belum ada kejadian bulan ini.</p></div>
-                    @endif
-                </div>
-            </div>
+            </section>
         </div>
     </div>
 
-    <div class="card mt-3">
-        <div class="card-header"><div><h4 class="card-title">Rincian terbaru</h4><p class="card-subtitle">Maksimal 20 kejadian terakhir bulan ini</p></div></div>
+    <section class="card mt-3">
+        <div class="card-header report-panel-title"><div><h4 class="card-title">Masalah yang berulang</h4><small>Abnormality sama pada line dan 4M yang sama, minimal dua kali di periode ini</small></div></div>
+        <div class="card-body">
+            @if ($repeatIssues->isNotEmpty())
+                <div class="report-repeat-list">
+                    @foreach ($repeatIssues as $issue)
+                        <a class="report-table-link report-repeat" href="{{ $historyUrl(['line' => $issue->line_id, 'type' => strtolower((string) $issue->type), 'q' => $issue->abnormality]) }}">
+                            <span class="report-repeat-main"><strong>{{ $issue->abnormality }}</strong><small>{{ $issue->line_name }} · {{ $types[strtolower((string) $issue->type)] ?? strtoupper((string) $issue->type) }}</small></span>
+                            <span class="report-repeat-count">{{ $issue->total }} kali</span>
+                        </a>
+                    @endforeach
+                </div>
+            @else
+                <div class="empty py-4"><i class="ti ti-repeat-off"></i><p>Belum ditemukan abnormality berulang pada periode ini.</p></div>
+            @endif
+        </div>
+    </section>
+
+    <section class="card mt-3">
+        <div class="card-header report-panel-title"><div><h4 class="card-title">Kejadian terbaru</h4><small>20 kejadian terakhir pada periode terpilih</small></div></div>
         <div class="table-responsive">
             <table class="table">
                 <thead><tr><th>Tanggal</th><th>Line</th><th>Shift</th><th>4M</th><th>Abnormality</th><th>Status</th></tr></thead>
                 <tbody>
                     @forelse ($records as $item)
+                        @php
+                            $statusLabel = $item->approval_lengkap
+                                ? 'Selesai'
+                                : ($item->sudah_ditangani ? 'Menunggu approval' : 'Menunggu troubleshoot');
+                            $statusClass = $item->approval_lengkap ? 'bg-light-success' : ($item->sudah_ditangani ? 'bg-light-warning' : 'bg-light-danger');
+                        @endphp
                         <tr>
-                            <td class="text-nowrap">{{ \Carbon\Carbon::parse($item->date)->translatedFormat('j M Y, H:i') }}</td>
-                            <td><span class="badge bg-light-primary">{{ optional($item->line)->name ?? '—' }}</span></td>
+                            <td class="text-nowrap"><a class="report-table-link" href="{{ $historyUrl(['date' => \Carbon\Carbon::parse($item->date)->toDateString()]) }}">{{ \Carbon\Carbon::parse($item->date)->translatedFormat('j M Y, H:i') }}</a></td>
+                            <td><a class="report-table-link" href="{{ $historyUrl(['line' => $item->line_id]) }}"><span class="badge bg-light-primary">{{ optional($item->line)->name ?? '—' }}</span></a></td>
                             <td>{{ optional($item->shift)->name ?? '—' }}</td>
-                            <td><span class="badge bg-light-info">{{ $types[strtolower((string) $item->{'4M'})] ?? strtoupper((string) $item->{'4M'}) }}</span></td>
+                            <td><a class="report-table-link" href="{{ $historyUrl(['type' => strtolower((string) $item->{'4M'})]) }}"><span class="badge bg-light-info">{{ $types[strtolower((string) $item->{'4M'})] ?? strtoupper((string) $item->{'4M'}) }}</span></a></td>
                             <td>{{ $item->abnormality ?: '—' }}</td>
-                            <td><span class="badge {{ (string) $item->is_done === '1' ? 'bg-light-success' : 'bg-light-warning' }}">{{ (string) $item->is_done === '1' ? 'Selesai' : 'Proses' }}</span></td>
+                            <td><span class="badge {{ $statusClass }}">{{ $statusLabel }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6"><div class="empty"><i class="ti ti-report-off"></i><p>Belum ada data laporan bulan ini.</p></div></td></tr>
+                        <tr><td colspan="6"><div class="empty"><i class="ti ti-report-off"></i><p>Belum ada data laporan pada periode ini.</p></div></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
 @endsection

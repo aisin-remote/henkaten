@@ -1223,6 +1223,8 @@
         @include('pages.website.partials.henkaten-detail-modal', [
             'henkaten' => $history->henkaten,
             'namaLine' => $line->name,
+            'approvalRecord' => $history,
+            'showTimeline' => true,
         ])
     @endforeach
     {{-- end of modal detail --}}

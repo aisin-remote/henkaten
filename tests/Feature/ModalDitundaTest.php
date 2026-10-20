@@ -6,6 +6,7 @@ use App\Models\Approval;
 use App\Models\Henkaten;
 use App\Models\Line;
 use App\Models\Origin;
+use App\Models\Troubleshoot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -127,6 +128,37 @@ class ModalDitundaTest extends TestCase
             $this->assertStringContainsString('id="' . $id . '"', $html);
             $this->assertStringNotContainsString('data-modal-id="' . $id . '"', $html);
         }
+    }
+
+    public function test_modal_detail_line_memiliki_timeline_status_abnormality(): void
+    {
+        [$henkatenId] = $this->buatAbnormality(1);
+
+        $html = $this->halaman();
+
+        $this->assertStringContainsString('data-bs-target="#' . $henkatenId . 'Timeline"', $html);
+        $this->assertStringContainsString('Abnormality dicatat', $html);
+        $this->assertStringContainsString('Menunggu troubleshoot', $html);
+    }
+
+    public function test_timeline_menampilkan_waktu_saat_approval_sudah_lengkap(): void
+    {
+        [$henkatenId] = $this->buatAbnormality(1);
+        Approval::where('henkaten_id', $henkatenId)->update(['ldr' => 'Leader Timeline']);
+        Troubleshoot::create([
+            'henkaten_id' => $henkatenId,
+            'troubleshoot' => 'Setel ulang mesin',
+            'result_check' => 'ok',
+            'inspection_report' => 'no need',
+            'before_treatment' => 'ng',
+            'after_treatment' => 'ok',
+        ]);
+
+        $html = $this->halaman();
+
+        $this->assertStringContainsString('Penanganan dilakukan', $html);
+        $this->assertStringContainsString('Approval selesai', $html);
+        $this->assertStringContainsString('Disetujui oleh Leader Timeline.', $html);
     }
 
     public function test_handler_form_memakai_delegasi(): void

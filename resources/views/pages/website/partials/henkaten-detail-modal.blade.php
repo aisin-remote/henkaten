@@ -14,6 +14,62 @@
     $hid = $henkaten->id;
     $isHenkaten = $henkaten->status === 'henkaten';
     $troubleshoot = $henkaten->troubleshoot;
+    $approvalRecord = $approvalRecord ?? null;
+    $approvalComplete = match ($approvalRecord?->status) {
+        'Leader' => filled($approvalRecord->ldr),
+        'Supervisor' => filled($approvalRecord->ldr) && filled($approvalRecord->spv),
+        'Manager' => filled($approvalRecord->ldr) && filled($approvalRecord->spv) && filled($approvalRecord->mgr),
+        default => false,
+    };
+    $approvalColumn = match ($approvalRecord?->status) {
+        'Leader' => 'ldr',
+        'Supervisor' => 'spv',
+        'Manager' => 'mgr',
+        default => null,
+    };
+    $approvalName = $approvalColumn ? ($approvalRecord->{$approvalColumn} ?? null) : null;
+    $timelineItems = [
+        [
+            'title' => 'Abnormality dicatat',
+            'time' => $henkaten->date,
+            'description' => 'Masalah pertama kali dicatat pada line ini.',
+            'state' => 'done',
+        ],
+    ];
+
+    if ($troubleshoot) {
+        $timelineItems[] = [
+            'title' => 'Penanganan dilakukan',
+            'time' => $troubleshoot->created_at,
+            'description' => 'Ditangani oleh ' . ($troubleshoot->employee->name ?? 'petugas line') . '.',
+            'state' => 'done',
+        ];
+        $timelineItems[] = [
+            'title' => 'Menunggu approval',
+            'time' => null,
+            'timeLabel' => $approvalComplete ? 'Tahap sebelumnya' : 'Tahap saat ini',
+            'description' => $approvalComplete ? 'Kasus diteruskan ke proses approval.' : 'Penanganan sudah dicatat dan menunggu persetujuan.',
+            'state' => $approvalComplete ? 'done' : 'current',
+        ];
+
+        if ($approvalComplete) {
+            $timelineItems[] = [
+                'title' => 'Approval selesai',
+                'time' => $approvalRecord->updated_at,
+                'description' => $approvalName ? 'Disetujui oleh ' . $approvalName . '.' : 'Persetujuan sudah lengkap.',
+                'state' => 'done',
+            ];
+        }
+    } else {
+        $timelineItems[] = [
+            'title' => 'Menunggu troubleshoot',
+            'time' => null,
+            'timeLabel' => 'Tahap saat ini',
+            'description' => 'Belum ada penanganan yang tersimpan untuk masalah ini.',
+            'state' => 'current',
+        ];
+    }
+
     $detailValue = fn($value) => filled($value) ? strtoupper((string) $value) : '—';
     $tableItem = optional($henkaten->henkatenManagement)->henkaten_item;
     $tableNo = optional($henkaten->henkatenManagement)->table_no;
@@ -52,7 +108,7 @@
                         </div>
                     </div>
 
-                    <ul class="nav line-detail-tabs" role="tablist">
+                    <ul class="nav line-detail-tabs {{ ($showTimeline ?? false) ? 'has-timeline' : '' }}" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#{{ $hid }}Abnormal"
                                 type="button" role="tab" aria-controls="{{ $hid }}Abnormal" aria-selected="true">
@@ -65,6 +121,14 @@
                                 <i class="ti ti-tool"></i> Penanganan
                             </button>
                         </li>
+                        @if ($showTimeline ?? false)
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#{{ $hid }}Timeline"
+                                    type="button" role="tab" aria-controls="{{ $hid }}Timeline" aria-selected="false">
+                                    <i class="ti ti-route"></i> Perjalanan
+                                </button>
+                            </li>
+                        @endif
                     </ul>
 
                     <div class="tab-content line-detail-content">
@@ -129,6 +193,29 @@
                                 </div>
                             @endif
                         </div>
+
+                        @if ($showTimeline ?? false)
+                            <div class="tab-pane fade" id="{{ $hid }}Timeline" role="tabpanel">
+                                <ol class="line-detail-timeline">
+                                    @foreach ($timelineItems as $step)
+                                        <li class="line-detail-timeline-item is-{{ $step['state'] }}">
+                                            <span class="line-detail-timeline-mark" aria-hidden="true"></span>
+                                            <div class="line-detail-timeline-copy">
+                                                <div class="line-detail-timeline-heading">
+                                                    <strong>{{ $step['title'] }}</strong>
+                                                    @if ($step['time'])
+                                                        <time>{{ \Carbon\Carbon::parse($step['time'])->translatedFormat('j M Y, H:i') }}</time>
+                                                    @else
+                                                        <span class="line-detail-timeline-pending">{{ $step['timeLabel'] ?? '—' }}</span>
+                                                    @endif
+                                                </div>
+                                                <p>{{ $step['description'] }}</p>
+                                            </div>
+                                        </li>
+                                    @endforeach
+                                </ol>
+                            </div>
+                        @endif
                     </div>
                 </div>
 

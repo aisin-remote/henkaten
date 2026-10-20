@@ -454,16 +454,10 @@ class DashboardController extends Controller
 
     public function report(Request $request, $originId = null)
     {
-        $allowedOrigins = json_decode(auth()->user()->origin_id, true);
-        $empOrigin = $originId;
+        $empOrigin = auth()->user()->originAktif($originId);
+        abort_unless($empOrigin, 403);
 
-        if (! $empOrigin) {
-            $empOrigin = is_array($allowedOrigins)
-                ? ($allowedOrigins[0] ?? null)
-                : auth()->user()->origin_id;
-        }
-
-        $origin = Origin::find($empOrigin);
+        $origin = Origin::findOrFail($empOrigin);
         try {
             $month = Carbon::createFromFormat('!Y-m', $request->query('month', Carbon::now()->format('Y-m')));
         } catch (\Throwable) {
@@ -477,17 +471,77 @@ class DashboardController extends Controller
 
         $totalRecords = (clone $baseRecords)->count();
         $affectedLines = (clone $baseRecords)->distinct()->count('line_id');
-        $distribution = (clone $baseRecords)
-            ->select('4M')
-            ->selectRaw('COUNT(*) as total')
-            ->groupBy('4M')
-            ->pluck('total', '4M');
         $dailyCounts = (clone $baseRecords)
             ->selectRaw('DATE(date) as day, COUNT(*) as total')
             ->groupByRaw('DATE(date)')
             ->pluck('total', 'day');
+
+        $pareto4M = (clone $baseRecords)
+            ->selectRaw('`4M` as label, COUNT(*) as total')
+            ->groupBy('4M')
+            ->orderByDesc('total')
+            ->get();
+
+        $paretoLines = (clone $baseRecords)
+            ->join('lines', 'henkatens.line_id', '=', 'lines.id')
+            ->select('lines.id as line_id', 'lines.name as label')
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('lines.id', 'lines.name')
+            ->orderByDesc('total')
+            ->orderBy('lines.name')
+            ->limit(8)
+            ->get();
+
+        $paretoCategories = (clone $baseRecords)
+            ->whereNotNull('category')
+            ->select('category as label')
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('category')
+            ->orderByDesc('total')
+            ->limit(8)
+            ->get();
+
+        $repeatIssues = (clone $baseRecords)
+            ->join('lines', 'henkatens.line_id', '=', 'lines.id')
+            ->whereNotNull('henkatens.abnormality')
+            ->where('henkatens.abnormality', '<>', '')
+            ->select('lines.id as line_id', 'lines.name as line_name', 'henkatens.4M as type')
+            ->selectRaw('LOWER(TRIM(henkatens.abnormality)) as issue_key')
+            ->selectRaw('MAX(henkatens.abnormality) as abnormality, COUNT(*) as total')
+            ->groupBy('lines.id', 'lines.name', 'henkatens.4M')
+            ->groupByRaw('LOWER(TRIM(henkatens.abnormality))')
+            ->havingRaw('COUNT(*) >= 2')
+            ->orderByDesc('total')
+            ->orderBy('lines.name')
+            ->limit(10)
+            ->get();
+
+        $resolvedRecords = (clone $baseRecords)
+            ->whereHas('approval', fn ($query) => $query->lengkap())
+            ->with('approval:id,henkaten_id,updated_at')
+            ->get(['id', 'date']);
+        $resolutionSeconds = $resolvedRecords
+            ->map(function ($record) {
+                $openedAt = Carbon::parse($record->date);
+                $closedAt = $record->approval?->updated_at;
+
+                if (! $closedAt || $closedAt->lt($openedAt)) {
+                    return null;
+                }
+
+                return $openedAt->diffInSeconds($closedAt);
+            })
+            ->filter(fn ($seconds) => $seconds !== null);
+        $averageResolutionHours = $resolutionSeconds->isNotEmpty()
+            ? round($resolutionSeconds->avg() / 3600, 1)
+            : null;
+
         $records = (clone $baseRecords)
             ->with(['line:id,name', 'shift:id,name'])
+            ->withExists([
+                'troubleshoot as sudah_ditangani',
+                'approval as approval_lengkap' => fn ($query) => $query->lengkap(),
+            ])
             ->orderByDesc('date')
             ->limit(20)
             ->get();
@@ -499,8 +553,13 @@ class DashboardController extends Controller
             'end',
             'totalRecords',
             'affectedLines',
-            'distribution',
-            'dailyCounts'
+            'dailyCounts',
+            'pareto4M',
+            'paretoLines',
+            'paretoCategories',
+            'repeatIssues',
+            'resolvedRecords',
+            'averageResolutionHours'
         ));
     }
 
