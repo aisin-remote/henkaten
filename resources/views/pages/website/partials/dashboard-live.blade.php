@@ -71,7 +71,7 @@
     </section>
 
     <div class="panel-sep"></div>
-    <div class="section-head"><h2>Kejadian aktif</h2><span class="note">Henkaten dan stop yang perlu perhatian</span></div>
+    <div class="section-head"><h2>Kejadian terakhir</h2><span class="note">2 kejadian terbaru · yang selesai tampil sampai akhir shift</span></div>
     @forelse ($histories as $history)
         @php
             $historyStatus = strtolower($history->status ?? 'henkaten');
@@ -80,12 +80,12 @@
         @endphp
         <div class="d-issue">
             <span class="sh {{ $isStop ? 'sh-x' : 'sh-triangle' }}" style="--s:30px"></span>
-            <div class="me-auto"><div class="d-issue-title">{{ strtoupper($historyStatus) }} · {{ $history->line->name ?? '-' }}</div><div class="d-issue-sub">{{ $history->{'4M'} ?? '-' }} · {{ $history->abnormality ?? ($history->is_done ? 'Sudah ditangani' : 'Belum ditangani') }}</div></div>
+            <div class="me-auto"><div class="d-issue-title">{{ strtoupper($historyStatus) }} · {{ $history->line->name ?? '-' }} <span class="badge {{ $history->is_done === '1' ? 'bg-light-success' : 'bg-light-warning' }}">{{ $history->is_done === '1' ? 'Selesai' : 'Belum selesai' }}</span></div><div class="d-issue-sub">{{ $history->{'4M'} ?? '-' }} · {{ $history->abnormality ?? '-' }}</div></div>
             <div class="d-issue-dur">{{ $duration }}</div>
             <a class="btn btn-light btn-sm" href="{{ route('dashboard.line', ['lineId' => $history->line_id, 'originId' => $origin->id]) }}">Lihat</a>
         </div>
     @empty
-        <div class="empty py-4"><i class="ti ti-circle-check"></i><p>Tidak ada kejadian aktif.</p></div>
+        <div class="empty py-4"><i class="ti ti-circle-check"></i><p>Belum ada kejadian yang perlu ditampilkan.</p></div>
     @endforelse
 
     <div class="panel-sep"></div>

@@ -233,12 +233,29 @@ class DashboardController extends Controller
             ->latest()
             ->get();
 
-        $latestStopDone = Henkaten::with(['shift', 'line.origin'])
-            ->where('status', 'stop')
-            ->where('is_done', '1')
-            ->whereDate('date', $now->toDateString())
+        $productionShift = Shift::currentProductionAt($now);
+        $shiftStart = $productionShift
+            ? Carbon::parse(explode(':', $productionShift->occurrenceKey($now))[0].' '.$productionShift->time_start)
+            : $now->copy()->startOfDay();
+
+        $latestIncidents = Henkaten::with('line:id,name')
             ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
-            ->latest()
+            ->where('date', '<=', $now)
+            ->where(function ($query) use ($shiftStart, $now) {
+                $query->where('is_done', '0')
+                    ->orWhere(function ($done) use ($shiftStart, $now) {
+                        // Approval LDR mengubah is_done dan updated_at Henkaten.
+                        // Kasus lama yang baru selesai juga bertahan sampai akhir shift ini.
+                        $done->where('is_done', '1')
+                            ->where(function ($recent) use ($shiftStart, $now) {
+                                $recent->whereBetween('date', [$shiftStart, $now])
+                                    ->orWhereBetween('updated_at', [$shiftStart, $now]);
+                            });
+                    });
+            })
+            ->orderByDesc('date')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->take(2)
             ->get();
 
@@ -248,7 +265,7 @@ class DashboardController extends Controller
             'activePics' => $activePics,
             'activeMhs' => $activeMhs,
             'lines' => Line::with('position')->where('origin_id', $empOrigin)->get(),
-            'histories' => $active4mProblems->take(2)->merge($latestStopDone)->unique('id')->take(2),
+            'histories' => $latestIncidents,
             'active4mProblems' => $active4mProblems,
         ];
     }
