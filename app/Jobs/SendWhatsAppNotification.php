@@ -22,6 +22,10 @@ class SendWhatsAppNotification implements ShouldQueue
         private string $message,
         private string $phone
     ) {
+        // SyncQueue Laravel 9 menjalankan job langsung, meski afterCommit=true.
+        // WA harus lewat worker agar kegagalan gateway tidak membatalkan input.
+        $connection = config('queue.default');
+        $this->onConnection($connection === 'sync' ? 'database' : $connection);
         $this->afterCommit = true;
     }
 
@@ -40,20 +44,8 @@ class SendWhatsAppNotification implements ShouldQueue
         $url = (string) config('services.whatsapp.url');
         $apiKey = (string) config('services.whatsapp.api_key');
 
-        /*
-         * Konfigurasi kurang itu BUKAN kegagalan yang pantas dilempar.
-         *
-         * QUEUE_CONNECTION=sync, dan dispatch-nya memakai afterCommit() — job
-         * ini berjalan di dalam DB::commit() milik penyimpanan henkaten. Kalau
-         * ia melempar, lemparannya keluar lewat commit() dan mendarat di blok
-         * catch milik penyimpanan, lalu pemakai melihat "Gagal" padahal datanya
-         * sudah masuk. Orang lalu mengisi ulang, dan henkaten jadi dobel.
-         *
-         * Url/key kosong juga tidak akan membaik dengan dicoba ulang, jadi
-         * tidak ada gunanya melempar: dicatat lalu berhenti. Kegagalan yang
-         * memang sementara (gateway mati, jaringan putus) tetap dilempar di
-         * bawah supaya backoff & retry bekerja.
-         */
+        // Konfigurasi kosong tidak membaik dengan retry. Kegagalan gateway
+        // tetap dilempar di worker agar backoff dan pencatatan failed_jobs bekerja.
         if ($url === '' || $apiKey === '' || $this->phone === '') {
             Log::warning('Notifikasi WhatsApp dilewati: konfigurasi belum lengkap.', [
                 'url' => $url !== '' ? 'terisi' : 'KOSONG',

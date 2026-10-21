@@ -10,14 +10,8 @@ use Tests\TestCase;
 /**
  * Konfigurasi WhatsApp yang belum lengkap tidak boleh melempar.
  *
- * QUEUE_CONNECTION=sync dan dispatch-nya memakai afterCommit(), jadi job ini
- * berjalan DI DALAM DB::commit() milik penyimpanan henkaten. Lemparan dari sini
- * keluar lewat commit() dan mendarat di blok catch milik penyimpanan — pemakai
- * melihat "Gagal" padahal datanya sudah masuk, lalu mengisi ulang dan henkaten
- * jadi dobel.
- *
  * Url/key kosong juga tidak akan membaik dengan dicoba ulang. Kegagalan yang
- * memang sementara tetap dilempar supaya backoff & retry bekerja.
+ * memang sementara tetap dilempar di worker supaya backoff & retry bekerja.
  */
 class NotifikasiWaKonfigurasiTest extends TestCase
 {

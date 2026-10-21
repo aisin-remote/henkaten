@@ -56,7 +56,7 @@ class WhatsAppReminderTest extends TestCase
         $this->incident($other, 'BODY only', '2026-10-15 07:30:00');
         $this->incident($quiet, 'Recent ELC', '2026-10-20 07:00:00');
 
-        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->sendReminders();
         Http::assertSentCount(2);
         Http::assertSent(function ($request) {
             if ($request['phone'] !== 'dc@g.us') {
@@ -75,10 +75,10 @@ class WhatsAppReminderTest extends TestCase
             && str_contains($request['message'], 'BODY only')
             && !str_contains($request['message'], 'Oldest DC'));
 
-        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->sendReminders();
         Http::assertSentCount(2);
         Carbon::setTestNow(Carbon::parse('2026-10-21 07:30:00', 'Asia/Jakarta'));
-        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->sendReminders();
         Http::assertSentCount(5);
     }
 
@@ -99,7 +99,7 @@ class WhatsAppReminderTest extends TestCase
             'henkaten_id' => $nextStage->id, 'status' => 'Supervisor', 'ldr' => 'Leader',
             'updated_at' => '2026-10-20 06:00:00',
         ]);
-        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->sendReminders();
         Http::assertSentCount(1);
         Http::assertSent(function ($request) {
             $this->assertStringContainsString('Status     : Waiting Approval LDR', $request['message']);
@@ -114,7 +114,7 @@ class WhatsAppReminderTest extends TestCase
         $recent->update(['is_done' => '1']);
         $nextStage->update(['is_done' => '1']);
         Carbon::setTestNow(Carbon::parse('2026-10-21 07:30:00', 'Asia/Jakarta'));
-        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->sendReminders();
         Http::assertSentCount(1);
     }
 
@@ -136,12 +136,20 @@ class WhatsAppReminderTest extends TestCase
             'services.whatsapp.api_key' => '',
         ]);
         $this->incident($line, 'Overdue', '2026-10-18 07:30:00');
-        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->sendReminders();
         Http::assertNothingSent();
 
         config(['services.whatsapp.api_key' => 'test-only']);
-        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->sendReminders();
         Http::assertSentCount(1);
+    }
+
+    private function sendReminders(): void
+    {
+        $this->artisan('send:whatsapp')->assertSuccessful();
+        $this->artisan('queue:work', [
+            'connection' => 'database', '--stop-when-empty' => true, '--sleep' => 0,
+        ])->assertSuccessful();
     }
 
     private function line(string $name): Line

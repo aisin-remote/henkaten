@@ -1,0 +1,138 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\SendWhatsAppNotification;
+use App\Models\Approval;
+use App\Models\Henkaten;
+use App\Models\HenkatenManagement;
+use App\Models\Line;
+use App\Models\Origin;
+use App\Models\Shift;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class HenkatenWhatsAppQueueTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+    private Line $line;
+    private HenkatenManagement $management;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow(Carbon::parse('2026-10-21 08:00:00'));
+        $origin = Origin::create(['name' => 'DC']);
+        $this->line = Line::create([
+            'name' => 'DCAA01', 'origin_id' => $origin->id, 'photo' => 'AS1.png', 'total_emp' => 6,
+            'status_man' => 'running', 'status_machine' => 'running',
+            'status_method' => 'running', 'status_material' => 'running',
+        ]);
+        $this->management = HenkatenManagement::create(['4M' => 'machine', 'henkaten_item' => 'Mesin']);
+        Shift::create(['name' => 'Shift 1', 'time_start' => '06:00:00', 'time_end' => '14:15:00']);
+        $this->user = User::create([
+            'name' => 'Leader', 'npk' => '123456', 'role' => 'LDR',
+            'password' => bcrypt('test'), 'origin_id' => $origin->id,
+        ]);
+        config([
+            'queue.default' => 'sync',
+            'services.whatsapp.url' => 'https://wa.example.test/send',
+            'services.whatsapp.api_key' => 'test-only',
+            'services.whatsapp.groups' => [$origin->id => 'dc@g.us'],
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['*' => Http::response([
+            'message' => 'Perangkat tidak ditemukan!', 'status' => 500, 'success' => false,
+        ], 500)]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_gateway_failure_does_not_rollback_input_even_with_sync_as_default(): void
+    {
+        // MySQL memberi enum NOT NULL nilai pertama saat kolom tidak dikirim;
+        // SQLite test tidak punya default implisit tersebut.
+        Approval::creating(function (Approval $approval) {
+            $approval->status ??= 'Leader';
+        });
+        $this->actingAs($this->user)->post(route('dashboard.storeHenkaten'), [
+            'origin' => $this->line->origin_id, 'line' => $this->line->id,
+            'type' => 'machine', 'status' => 'henkaten', 'category' => 'Other',
+            'henkatenManagement' => $this->management->id, 'abnormality' => 'Sensor error',
+            'unplanned' => '10/21/2026 - 10/21/2026',
+        ])->assertRedirect();
+        $this->assertNull(session('error'), (string) session('error'));
+        $this->assertSame('Data berhasil disimpan!', session('success'));
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('henkatens', 1);
+        $this->assertDatabaseCount('approvals', 1);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertSame('henkaten', $this->line->fresh()->status_machine);
+
+        // The real worker receives the same 500 response as in the screenshot.
+        foreach ([0, 60, 300] as $delay) {
+            Carbon::setTestNow(now()->addSeconds($delay));
+            $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0])->assertSuccessful();
+        }
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 1);
+        $this->assertDatabaseHas('henkatens', ['abnormality' => 'Sensor error', 'is_done' => '0']);
+        $this->assertSame('henkaten', $this->line->fresh()->status_machine);
+    }
+
+    public function test_approval_is_saved_without_contacting_the_broken_gateway(): void
+    {
+        $incident = Henkaten::create([
+            'line_id' => $this->line->id, '4M' => 'machine', 'status' => 'henkaten',
+            'date' => now(), 'is_done' => '0', 'abnormality' => 'Sensor error',
+        ]);
+        Approval::create(['henkaten_id' => $incident->id, 'status' => 'Leader']);
+        $this->actingAs($this->user)->post(route('dashboard.troubleshootApproval'), [
+            'henkaten_id' => $incident->id, 'origin' => $this->line->origin_id,
+        ])->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('henkatens', ['id' => $incident->id, 'is_done' => '1']);
+        $this->assertDatabaseHas('approvals', ['henkaten_id' => $incident->id, 'ldr' => $this->user->name]);
+        $this->assertDatabaseCount('jobs', 1);
+    }
+
+    public function test_notification_is_not_enqueued_when_transaction_rolls_back(): void
+    {
+        DB::beginTransaction();
+        SendWhatsAppNotification::dispatch('Test', 'dc@g.us');
+        $this->assertDatabaseCount('jobs', 0);
+        DB::rollBack();
+        $this->assertDatabaseCount('jobs', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_worker_sends_successfully_after_commit(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::preventStrayRequests();
+        Http::fake(['*' => Http::response(['success' => true])]);
+        DB::beginTransaction();
+        SendWhatsAppNotification::dispatch('Test', 'dc@g.us');
+        $this->assertDatabaseCount('jobs', 0);
+        DB::commit();
+        $this->assertDatabaseCount('jobs', 1);
+        Http::assertNothingSent();
+        $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0])->assertSuccessful();
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+    }
+}
