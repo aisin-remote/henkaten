@@ -26,6 +26,12 @@ Worker harus terus berjalan dan dinyalakan kembali otomatis setelah deploy
 atau restart server. Cron `schedule:run` tetap dipakai untuk menjadwalkan
 rangkuman pukul 07.30 WIB; worker memproses pesan yang masuk ke antrean.
 
+Jika migration pencatatan WA sebelumnya gagal saat membuat foreign key
+(`errno: 150`), pasang versi migration terbaru lalu jalankan ulang perintah
+`migrate --path` di atas. Migration mengikuti charset/collation `henkatens.id`
+dan melengkapi foreign key pada tabel yang sudah terbuat sebagian, tanpa
+menghapus isinya. Tidak perlu drop tabel atau konversi database lama.
+
 ## Monitor terbatas untuk NPK 111100
 
 Di modal detail abnormality halaman Line/Dashboard, tab Abnormality menampilkan
