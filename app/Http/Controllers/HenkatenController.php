@@ -24,7 +24,7 @@ use App\Models\HenkatenMaterial;
 use App\Models\HenkatenManagement;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
-use App\Jobs\SendWhatsAppNotification;
+use App\Models\WhatsAppDelivery;
 use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
 use App\Services\WhatsAppMessage;
@@ -200,10 +200,10 @@ class HenkatenController extends Controller
 
             if ($groupId) {
                 $henkaten->load(['line.origin', 'shift']);
-                SendWhatsAppNotification::dispatch(
+                WhatsAppDelivery::enqueue($henkaten, 'incident',
                     WhatsAppMessage::incident($henkaten, auth()->user()->name),
                     $groupId
-                )->afterCommit();
+                );
             }
 
             // push to websocket
@@ -585,7 +585,7 @@ class HenkatenController extends Controller
                 if ($otherStats->contains('status', 'stop')) {
                     if ($groupId) {
                         $incident = $henkatenInfo->fresh(['line.origin', 'shift', 'troubleshoot']);
-                        SendWhatsAppNotification::dispatch(
+                        WhatsAppDelivery::enqueue($incident, 'progress',
                             WhatsAppMessage::progress($incident, $firstPic),
                             $groupId
                         );
@@ -662,10 +662,10 @@ class HenkatenController extends Controller
 
                 if ($groupId) {
                     $lockedHenkaten->load(['line.origin', 'shift', 'troubleshoot']);
-                    SendWhatsAppNotification::dispatch(
+                    WhatsAppDelivery::enqueue($lockedHenkaten, 'approval',
                         WhatsAppMessage::progress($lockedHenkaten, auth()->user()->name),
                         $groupId
-                    )->afterCommit();
+                    );
                 }
             }
 

@@ -7,10 +7,13 @@ const root = path.resolve(__dirname, '../..');
 const routes = {
     '/': ['tests/Browser/henkaten-enhancements.html', 'text/html'],
     '/css/bootstrap.min.css': ['public/css/bootstrap.min.css', 'text/css'],
+    '/css/theme.css': ['public/css/theme.css', 'text/css'],
     '/bootstrap.js': ['public/dist/libs/bootstrap/dist/js/bootstrap.bundle.min.js', 'text/javascript'],
     '/js/jquery-3.6.3.min.js': ['public/js/jquery-3.6.3.min.js', 'text/javascript'],
     '/js/henkaten-drafts.js': ['public/js/henkaten-drafts.js', 'text/javascript'],
     '/js/attachment-preview.js': ['public/js/attachment-preview.js', 'text/javascript'],
+    '/whatsapp': ['tests/Browser/whatsapp-delivery-status.html', 'text/html'],
+    '/js/whatsapp-delivery-status.js': ['public/js/whatsapp-delivery-status.js', 'text/javascript'],
 };
 function samplePdf() {
     let result = '%PDF-1.4\n';
@@ -23,8 +26,20 @@ function samplePdf() {
     result += offsets.slice(1).map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('');
     return result + `trailer\n<</Root 1 0 R/Size 4>>\nstartxref\n${xref}\n%%EOF`;
 }
+let deliveryStatus = 'failed'; // Data tiruan; tidak mengirim pesan sungguhan.
 http.createServer((request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
+    if (url.pathname === '/deliveries') {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        return response.end(JSON.stringify({ deliveries: [{ id: 'fixture', kind: 'incident', status: deliveryStatus,
+            label: deliveryStatus === 'failed' ? 'Gagal' : 'Mengantre', time: '26-10-2026 08:00', attempts: 3,
+            error: deliveryStatus === 'failed' ? 'Perangkat pengirim tidak ditemukan.' : null,
+            retry_url: deliveryStatus === 'failed' ? '/retry' : null }] }));
+    }
+    if (url.pathname === '/retry' && request.method === 'POST') {
+        deliveryStatus = 'queued'; response.writeHead(202, { 'Content-Type': 'application/json' });
+        return response.end(JSON.stringify({ message: 'Pesan dimasukkan kembali ke antrean.' }));
+    }
     if (url.pathname === '/sample.png') {
         response.writeHead(200, { 'Content-Type': 'image/png' });
         return response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9sAAAAASUVORK5CYII=', 'base64'));
@@ -35,9 +50,16 @@ http.createServer((request, response) => {
     const route = routes[url.pathname];
     if (!route) { response.writeHead(404); return response.end(); }
     let content = fs.readFileSync(path.join(root, route[0]));
+    if (url.pathname === '/whatsapp') {
+        const panel = fs.readFileSync(path.join(root, 'resources/views/pages/website/partials/whatsapp-delivery-status.blade.php'), 'utf8')
+            .replace(/^@if.*$/m, '').replace(/^@endif.*$/m, '')
+            .replace(/\{\{ route\([^\n]+?\) \}\}/, '/deliveries').replace('{{ $kind }}', 'incident');
+        content = content.toString().replace('<!--WA-MONITOR-->', panel);
+    }
     if (url.pathname === '/') {
         content = content.toString().replace('<!--PREVIEW-->', fs.readFileSync(path.join(root, 'resources/views/layouts/partials/attachment-preview.blade.php'), 'utf8'));
         if (url.searchParams.has('other')) content = content.replace('data-user-id="browser-test"', 'data-user-id="other-test"');
+        if (url.searchParams.has('dark')) content = content.replace('<html lang="id">', '<html lang="id" data-theme="dark">');
         if (url.searchParams.has('saved')) content = content.replace('data-cleared-draft=""', 'data-cleared-draft="hk-draft:browser-test:new:test-origin:test-line:machine"');
     }
     response.writeHead(200, { 'Content-Type': route[1], 'Cache-Control': 'no-store' }); response.end(content);

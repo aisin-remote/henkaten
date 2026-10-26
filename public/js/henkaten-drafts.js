@@ -13,15 +13,21 @@
         if (form._draft) return;
         const key = prefix + form.dataset.draft;
         const banner = document.createElement('div');
-        banner.className = 'alert alert-light border small d-flex flex-wrap align-items-center gap-2';
+        banner.className = 'hk-draft-notice';
         banner.setAttribute('role', 'status');
+        banner.title = 'Draft disimpan di browser ini. Lampiran perlu dipilih ulang setelah refresh.';
+        const icon = document.createElement('i');
+        icon.className = 'ti ti-device-floppy';
+        icon.setAttribute('aria-hidden', 'true');
         const message = document.createElement('span');
-        message.className = 'me-auto';
+        message.className = 'hk-draft-message';
         const restore = document.createElement('button');
-        restore.type = 'button'; restore.className = 'btn btn-light btn-sm'; restore.textContent = 'Pulihkan';
+        restore.type = 'button'; restore.className = 'hk-draft-action'; restore.textContent = 'Pulihkan';
         const discard = document.createElement('button');
-        discard.type = 'button'; discard.className = 'btn btn-light btn-sm'; discard.textContent = 'Hapus draft';
-        banner.append(message, restore, discard);
+        discard.type = 'button'; discard.className = 'hk-draft-action'; discard.textContent = 'Hapus';
+        discard.title = 'Hapus draft tanpa mengosongkan isian form';
+        discard.setAttribute('aria-label', 'Hapus draft');
+        banner.append(icon, message, restore, discard);
         (form.querySelector('.modal-body') || form).prepend(banner);
         const marker = document.createElement('input');
         marker.type = 'hidden'; marker.name = '_draft_key'; marker.value = key; form.append(marker);
@@ -32,8 +38,7 @@
         } catch (_) {}
         restore.hidden = !saved;
         discard.hidden = !saved;
-        message.textContent = saved ? 'Ada draft sebelumnya. Pulihkan untuk melanjutkan; lampiran perlu dipilih ulang.'
-            : 'Draft tersimpan otomatis di browser ini. Lampiran perlu dipilih ulang setelah refresh.';
+        message.textContent = saved ? 'Draft sebelumnya tersedia' : 'Draft otomatis aktif · lampiran tidak ikut disimpan';
 
         restore.addEventListener('click', function () {
             const current = fields(form);
@@ -56,11 +61,11 @@
             const tab = form.querySelector('[data-bs-toggle="tab"][href^="#' + period + '-"]');
             if (tab) bootstrap.Tab.getOrCreateInstance(tab).show();
             restore.hidden = true;
-            message.textContent = 'Draft dipulihkan. Periksa kembali isian dan pilih ulang lampiran sebelum menyimpan.';
+            message.textContent = 'Draft dipulihkan · pilih ulang lampiran';
         });
         discard.addEventListener('click', function () {
             try { localStorage.removeItem(key); saved = null; restore.hidden = true; discard.hidden = true;
-                message.textContent = 'Draft dihapus. Isian yang sedang terbuka tetap tersedia.';
+                message.textContent = 'Draft dihapus';
             } catch (_) { message.textContent = 'Draft tidak dapat dihapus dari browser ini.'; }
         });
         form._draft = { key, save() {
@@ -73,7 +78,7 @@
             try {
                 localStorage.setItem(key, JSON.stringify({ fields: values }));
                 discard.hidden = false;
-                message.textContent = 'Draft tersimpan otomatis. Lampiran tidak ikut disimpan.';
+                message.textContent = 'Draft tersimpan';
             } catch (_) { message.textContent = 'Draft belum bisa disimpan di browser ini. Jangan tutup form sebelum menyimpan.'; }
         }};
     }

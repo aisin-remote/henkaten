@@ -6,8 +6,12 @@ membatalkan input Henkaten. Koneksi antrean lain seperti Redis tetap dihormati.
 
 ## Saat deploy
 
-1. Pastikan tabel `jobs` dan `failed_jobs` tersedia. Migration tabel tersebut
-   sudah ada di project; tidak ada migration baru untuk perubahan ini.
+1. Pastikan tabel `jobs` dan `failed_jobs` tersedia. Jalankan migration baru
+   pencatatan status sebelum menjalankan worker versi terbaru:
+
+   ```sh
+   php81 artisan migrate --path=database/migrations/2026_10_26_000001_create_whatsapp_deliveries_table.php
+   ```
 2. Gunakan satu deklarasi `QUEUE_CONNECTION=database` di `.env` server.
 3. Jalankan `php81 artisan config:cache` dan `php81 artisan queue:restart`.
 4. Jalankan worker berikut sebagai service melalui Supervisor atau pengelola
@@ -21,6 +25,23 @@ membatalkan input Henkaten. Koneksi antrean lain seperti Redis tetap dihormati.
 Worker harus terus berjalan dan dinyalakan kembali otomatis setelah deploy
 atau restart server. Cron `schedule:run` tetap dipakai untuk menjadwalkan
 rangkuman pukul 07.30 WIB; worker memproses pesan yang masuk ke antrean.
+
+## Monitor terbatas untuk NPK 111100
+
+Di modal detail abnormality halaman Line/Dashboard, tab Abnormality menampilkan
+status alert awal; tab Penanganan menampilkan notifikasi penanganan/approval.
+Tombol Segarkan mengambil status terbaru. User lain tidak melihat bagian ini
+dan endpoint-nya menolak akses mereka. Hak akses origin tetap berlaku.
+
+Status Diterima gateway hanya muncul jika respons FastWA memberi konfirmasi
+positif; ini bukan bukti pesan dibaca atau masuk ke grup WhatsApp. Respons yang
+tidak dikenal ditandai belum terkonfirmasi dan tidak ditawari kirim ulang.
+Pengiriman gagal dapat dimasukkan kembali ke antrean lewat tombol Kirim ulang.
+Pesan dan tujuan memakai catatan asli, bukan data dari browser.
+
+Catatan dimulai setelah fitur ini dipasang. Pesan lama dan job yang sudah
+mengantre sebelum deploy tidak otomatis memiliki catatan pengiriman. Rangkuman
+harian tidak ditampilkan di monitor per abnormality ini.
 
 ## Jika gateway berkata "Perangkat tidak ditemukan"
 

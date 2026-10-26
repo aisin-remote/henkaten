@@ -15,6 +15,7 @@ use App\Http\Controllers\SkillMatrixController;
 use App\Http\Controllers\StandardController;
 use App\Http\Controllers\themeController;
 use App\Http\Controllers\YellController;
+use App\Http\Controllers\WhatsAppDeliveryController;
 use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\Yell;
@@ -184,6 +185,8 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::get('/history/{originId?}', [HenkatenController::class, 'history'])->name('history');
+    Route::get('/henkaten/{henkaten}/whatsapp', [WhatsAppDeliveryController::class, 'index'])->name('whatsapp-deliveries.index');
+    Route::post('/henkaten/whatsapp/{delivery}/retry', [WhatsAppDeliveryController::class, 'retry'])->name('whatsapp-deliveries.retry');
     Route::get('/safetyThemeHistory/{originId?}', [DashboardController::class, 'safetyThemeHistory'])->name('safety.history');
 
     // system settings

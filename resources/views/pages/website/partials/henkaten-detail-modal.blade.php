@@ -156,6 +156,7 @@
                                         <strong class="text-muted">Tidak ada dokumen</strong>
                                     @endif
                                 </div>
+                                @include('pages.website.partials.whatsapp-delivery-status', ['kind' => 'incident'])
                             </div>
                         </div>
 
@@ -190,6 +191,7 @@
                                             <strong class="text-muted">Tidak ada dokumen</strong>
                                         @endif
                                     </div>
+                                    @include('pages.website.partials.whatsapp-delivery-status', ['kind' => 'progress,approval'])
                                 </div>
                             @endif
                         </div>

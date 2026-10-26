@@ -113,4 +113,9 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Origin::class);
     }
+
+    public function canInspectWhatsApp(): bool
+    {
+        return (string) $this->npk === '111100';
+    }
 }

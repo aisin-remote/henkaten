@@ -663,6 +663,9 @@
     @include('layouts.partials.attachment-preview')
     <script src="{{ asset('js/henkaten-drafts.js') }}?v={{ filemtime(public_path('js/henkaten-drafts.js')) }}"></script>
     <script src="{{ asset('js/attachment-preview.js') }}?v={{ filemtime(public_path('js/attachment-preview.js')) }}"></script>
+    @if (auth()->user()?->canInspectWhatsApp())
+        <script src="{{ asset('js/whatsapp-delivery-status.js') }}?v={{ filemtime(public_path('js/whatsapp-delivery-status.js')) }}"></script>
+    @endif
     @stack('scripts')
 </body>
 

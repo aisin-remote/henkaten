@@ -591,6 +591,31 @@ a { text-decoration: none; color: inherit; }
 }
 
 /* --- 7. Form ------------------------------------------------------------- */
+.hk-draft-notice {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--c-line);
+    color: var(--c-ink-soft);
+    font-size: 12px;
+    line-height: 1.6;
+}
+.hk-draft-notice > i { flex: none; color: var(--c-ink-muted); font-size: 14px; }
+.hk-draft-message { flex: 1; min-width: 0; }
+.hk-draft-action {
+    flex: none;
+    padding: 3px 0;
+    border: 0;
+    background: transparent;
+    color: var(--c-ink-soft);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.hk-draft-action:hover { color: var(--c-ink); text-decoration: underline; text-underline-offset: 3px; }
+.hk-draft-action:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 3px; border-radius: 3px; }
 .form-label { font-size: 13px; font-weight: 700; color: var(--c-ink); margin-bottom: 6px; }
 
 .form-control, .form-select {
