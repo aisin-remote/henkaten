@@ -46,6 +46,24 @@ class Henkaten extends Model
         return $this->hasOne(Approval::class);
     }
 
+    public function scopeNeedsActionFor($query, string $role)
+    {
+        $missing = fn ($q, $column) => $q->where(fn ($q) => $q->whereNull($column)->orWhereIn($column, ['', '0']));
+        $signed = fn ($q, $column) => $q->whereNotNull($column)->whereNotIn($column, ['', '0']);
+
+        return match ($role) {
+            'JP' => $query->where('is_done', '0')->whereDoesntHave('troubleshoot'),
+            'LDR' => $query->where(function ($actions) use ($missing) {
+                $actions->where(fn ($q) => $q->where('is_done', '0')->whereDoesntHave('troubleshoot'))
+                    ->orWhere(fn ($q) => $q->whereHas('troubleshoot')->where(fn ($q) =>
+                        $q->whereDoesntHave('approval')->orWhereHas('approval', fn ($q) => $missing($q, 'ldr'))));
+            }),
+            'SPV' => $query->whereHas('troubleshoot')->whereHas('approval', fn ($q) => $missing($signed($q, 'ldr'), 'spv')),
+            'MGR' => $query->whereHas('troubleshoot')->whereHas('approval', fn ($q) => $missing($signed($signed($q, 'ldr'), 'spv'), 'mgr')),
+            default => $query->whereRaw('1 = 0'),
+        };
+    }
+
     /**
      * Bahan meeting pagi: abnormality sejak kemarin, dikelompokkan per shift.
      *

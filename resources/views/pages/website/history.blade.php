@@ -45,6 +45,7 @@
         </div>
 
         <div class="seg" role="group" aria-label="Saring status">
+            <button type="button" class="{{ request('status') === 'mine' ? 'on' : '' }}" data-saring="mine">Perlu tindakan saya <span class="badge bg-light-warning">{{ $myActionTotal }}</span></button>
             <button type="button" class="{{ request('status') ? '' : 'on' }}" data-saring="">Semua</button>
             <button type="button" class="{{ request('status') === 'belum' ? 'on' : '' }}" data-saring="belum">Belum selesai</button>
             <button type="button" class="{{ request('status') === 'approval' ? 'on' : '' }}" data-saring="approval">Menunggu approval</button>
@@ -233,12 +234,16 @@
                     @forelse ($henkatenHistory as $henkaten)
                         @php
                             $troubleshoot = $henkaten->troubleshoot;
-                            $approval = $henkaten->approval;
+                            $approval = $henkaten->getRelation('approval');
                             $statusText = !$troubleshoot ? 'Menunggu Troubleshoot' : ($approval?->ldr ? 'Solved' : 'Pending Approval');
                             $statusClass = !$troubleshoot ? 'bg-light-danger' : ($approval?->ldr ? 'bg-light-success' : 'bg-light-warning');
                             $isLeader = auth()->user()->role === 'LDR';
                             $isSupervisor = auth()->user()->role === 'SPV';
                             $isManager = auth()->user()->role === 'MGR';
+                            if (request('status') === 'mine' && $troubleshoot) {
+                                $statusText = 'Menunggu Approval ' . auth()->user()->role;
+                                $statusClass = 'bg-light-warning';
+                            }
                             $approvals = [
                                 'ldr' => ['approved' => $approval?->ldr, 'waiting' => null, 'canApprove' => $isLeader],
                                 'spv' => ['approved' => $approval?->spv, 'waiting' => !$approval?->ldr ? 'Waiting LDR' : null, 'canApprove' => $isSupervisor],
@@ -253,11 +258,7 @@
                             <td class="history-copy">{{ $henkaten->abnormality }}</td>
                             <td class="text-center">
                                 @if ($henkaten->photo)
-                                    @if (in_array(strtolower(pathinfo($henkaten->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
-                                        <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$henkaten->photo) }}" download><i class="ti ti-download"></i> Unduh</a>
-                                    @else
-                                        <button class="btn btn-light btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#{{ $henkaten->id }}Photo"><i class="ti ti-eye"></i> Lihat</button>
-                                    @endif
+                                    <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$henkaten->photo) }}" data-attachment="{{ $henkaten->photo }}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Lihat</a>
                                 @else
                                     <span class="text-muted">Tidak ada</span>
                                 @endif
@@ -267,11 +268,7 @@
                             <td class="history-copy">{{ $troubleshoot?->troubleshoot ?: 'N/A' }}</td>
                             <td class="text-center">
                                 @if ($troubleshoot?->photo)
-                                    @if (in_array(strtolower(pathinfo($troubleshoot->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
-                                        <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$troubleshoot->photo) }}" download><i class="ti ti-download"></i> Unduh</a>
-                                    @else
-                                        <button class="btn btn-light btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#{{ $troubleshoot->id }}Photo"><i class="ti ti-eye"></i> Lihat</button>
-                                    @endif
+                                    <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$troubleshoot->photo) }}" data-attachment="{{ $troubleshoot->photo }}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Lihat</a>
                                 @else
                                     <span class="text-muted">N/A</span>
                                 @endif
@@ -320,7 +317,7 @@
                     @empty
                         <tr>
                             <td colspan="21">
-                                <div class="empty py-4"><i class="ti ti-database-off"></i><p>Tidak ada riwayat yang sesuai dengan filter.</p></div>
+                                <div class="empty py-4"><i class="ti ti-database-off"></i><p>{{ request('status') === 'mine' ? 'Tidak ada pekerjaan yang menunggu tindakan Anda sesuai filter ini.' : 'Tidak ada riwayat yang sesuai dengan filter.' }}</p></div>
                             </td>
                         </tr>
                     @endforelse
@@ -361,13 +358,6 @@
             </div>
         </div>
 
-        @if ($henkaten->photo && !in_array(strtolower(pathinfo($henkaten->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
-            <div class="modal fade" id="{{ $henkaten->id }}Photo" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Dokumen Henkaten</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><img src="{{ asset('uploads/ts_henkaten/'.$henkaten->photo) }}" alt="Dokumen henkaten" class="img-fluid w-100"></div></div></div></div>
-        @endif
-
-        @if ($henkaten->troubleshoot?->photo && !in_array(strtolower(pathinfo($henkaten->troubleshoot->photo, PATHINFO_EXTENSION)), ['xls', 'xlsx']))
-            <div class="modal fade" id="{{ $henkaten->troubleshoot->id }}Photo" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Dokumen Troubleshoot</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><img src="{{ asset('uploads/ts_henkaten/'.$henkaten->troubleshoot->photo) }}" alt="Dokumen troubleshoot" class="img-fluid w-100"></div></div></div></div>
-        @endif
     @endforeach
 @endsection
 

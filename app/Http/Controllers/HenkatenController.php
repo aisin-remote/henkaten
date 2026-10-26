@@ -213,7 +213,8 @@ class HenkatenController extends Controller
             DB::commit();
             return redirect()
                 ->back()
-                ->with('success', 'Data berhasil disimpan!');
+                ->with('success', 'Data berhasil disimpan!')
+                ->with('draft_cleared', $request->input('_draft_key'));
         } catch (\Throwable $th) {
             DB::rollBack();
             return redirect()
@@ -578,7 +579,7 @@ class HenkatenController extends Controller
                     ->get();
 
                 if ($otherStats->isEmpty()) {
-                    return redirect()->back()->with('success', 'Data berhasil disimpan!');
+                    return redirect()->back()->with('success', 'Data berhasil disimpan!')->with('draft_cleared', $request->input('_draft_key'));
                 }
 
                 if ($otherStats->contains('status', 'stop')) {
@@ -590,11 +591,11 @@ class HenkatenController extends Controller
                         );
                     }
 
-                    return redirect()->back()->with('success', 'Data berhasil disimpan!');
+                    return redirect()->back()->with('success', 'Data berhasil disimpan!')->with('draft_cleared', $request->input('_draft_key'));
                 }
             }
 
-            return redirect()->back()->with('success', 'Data berhasil disimpan!');
+            return redirect()->back()->with('success', 'Data berhasil disimpan!')->with('draft_cleared', $request->input('_draft_key'));
         } catch (\Throwable $th) {
             DB::rollBack();
             return redirect()->back()->withInput()->with('error', $th->getMessage());
@@ -688,24 +689,14 @@ class HenkatenController extends Controller
 
     public function history($originId = null)
     {
-        // Get the origin id from the authenticated user
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
-                $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
-                $origins = Origin::where('id', $empOrigin)->first();
-            }else{
-                $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-                $origins = Origin::where('id', $empOrigin)->first();
-            }
-        }else{
-            $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-            $origins = Origin::where('id', $empOrigin)->first();
-        }
+        $empOrigin = auth()->user()->originAktif($originId);
+        abort_unless($empOrigin, 403);
 
         $baseHistory = Henkaten::query()
             ->whereHas('line', fn($query) => $query->where('origin_id', $empOrigin));
 
         $historyTotal = (clone $baseHistory)->count();
+        $myActionTotal = (clone $baseHistory)->needsActionFor(auth()->user()->role)->count();
         $historyMonthTotal = (clone $baseHistory)
             ->whereBetween('date', [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()])
             ->count();
@@ -745,7 +736,9 @@ class HenkatenController extends Controller
             $historyQuery->whereDate('date', $date);
         }
 
-        if (request('status') === 'belum') {
+        if (request('status') === 'mine') {
+            $historyQuery->needsActionFor(auth()->user()->role);
+        } elseif (request('status') === 'belum') {
             $historyQuery->whereDoesntHave('troubleshoot');
         } elseif (request('status') === 'approval') {
             $historyQuery
@@ -792,6 +785,7 @@ class HenkatenController extends Controller
         return view('pages.website.history', [
             'henkatenHistory' => $henkatenHistory,
             'historyTotal' => $historyTotal,
+            'myActionTotal' => $myActionTotal,
             'historyMonthTotal' => $historyMonthTotal,
             'historyUnfinishedTotal' => $historyUnfinishedTotal,
             'historyDistribution' => $historyDistribution,

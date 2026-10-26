@@ -70,9 +70,11 @@ class HenkatenWhatsAppQueueTest extends TestCase
             'type' => 'machine', 'status' => 'henkaten', 'category' => 'Other',
             'henkatenManagement' => $this->management->id, 'abnormality' => 'Sensor error',
             'unplanned' => '10/21/2026 - 10/21/2026',
+            '_draft_key' => 'hk-draft:test:new',
         ])->assertRedirect();
         $this->assertNull(session('error'), (string) session('error'));
         $this->assertSame('Data berhasil disimpan!', session('success'));
+        $this->assertSame('hk-draft:test:new', session('draft_cleared'));
 
         Http::assertNothingSent();
         $this->assertDatabaseCount('henkatens', 1);

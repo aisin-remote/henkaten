@@ -149,7 +149,7 @@
                                 <div class="line-detail-field">
                                     <span>Dokumen pendukung</span>
                                     @if ($henkaten->photo)
-                                        <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $henkaten->photo) }}" target="_blank" rel="noopener noreferrer">
+                                        <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $henkaten->photo) }}" data-attachment="{{ $henkaten->photo }}" target="_blank" rel="noopener noreferrer">
                                             <i class="ti ti-eye"></i> Lihat dokumen
                                         </a>
                                     @else
@@ -183,7 +183,7 @@
                                     <div class="line-detail-field">
                                         <span>Dokumen penanganan</span>
                                         @if ($troubleshoot->photo)
-                                            <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $troubleshoot->photo) }}" target="_blank" rel="noopener noreferrer">
+                                            <a class="btn btn-light-secondary btn-sm line-detail-document" href="{{ asset('uploads/ts_henkaten/' . $troubleshoot->photo) }}" data-attachment="{{ $troubleshoot->photo }}" target="_blank" rel="noopener noreferrer">
                                                 <i class="ti ti-eye"></i> Lihat dokumen
                                             </a>
                                         @else

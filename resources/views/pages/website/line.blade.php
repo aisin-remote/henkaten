@@ -139,7 +139,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <form class="mt-3 henkatenForm" action="{{ route('dashboard.storeHenkaten') }}" method="POST"
-                        enctype="multipart/form-data">
+                        enctype="multipart/form-data" data-draft="new:{{ $origin->id }}:{{ $line->id }}:{{ strtolower($modal['title']) }}">
                         @csrf
                         @method('POST')
                         <div class="modal-body">
@@ -851,7 +851,7 @@
                     </div>
 
                     <form action="{{ route('dashboard.troubleshootHenkaten') }}" method="POST"
-                        class="mt-3 henkatenTroubleshoot" enctype="multipart/form-data">
+                        class="mt-3 henkatenTroubleshoot" enctype="multipart/form-data" data-draft="troubleshoot:{{ $origin->id }}:{{ $hid }}:line">
                         @csrf
                         @method('POST')
 

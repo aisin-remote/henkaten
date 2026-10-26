@@ -5,7 +5,7 @@
     @include('layouts.partials.head')
 </head>
 
-<body>
+<body data-user-id="{{ auth()->id() }}" data-cleared-draft="{{ is_string(session('draft_cleared')) ? session('draft_cleared') : '' }}">
     <div class="app app-scale-90" id="app">
         @include('layouts.partials.nav')
         <button type="button" class="sidebar-backdrop" id="sidebarBackdrop"
@@ -660,6 +660,9 @@
         })();
     </script>
 
+    @include('layouts.partials.attachment-preview')
+    <script src="{{ asset('js/henkaten-drafts.js') }}?v={{ filemtime(public_path('js/henkaten-drafts.js')) }}"></script>
+    <script src="{{ asset('js/attachment-preview.js') }}?v={{ filemtime(public_path('js/attachment-preview.js')) }}"></script>
     @stack('scripts')
 </body>
 

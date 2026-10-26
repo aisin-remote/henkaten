@@ -7,7 +7,7 @@
 <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <form action="{{ route('dashboard.troubleshootHenkaten') }}" method="POST"
-            class="modal-content historyTroubleshoot" enctype="multipart/form-data">
+            class="modal-content historyTroubleshoot" enctype="multipart/form-data" data-draft="troubleshoot:{{ $originId }}:{{ $henkaten->id }}:history">
             @csrf
             <input type="hidden" name="origin" value="{{ $originId }}">
             <input type="hidden" name="henkaten_id" value="{{ $henkaten->id }}">

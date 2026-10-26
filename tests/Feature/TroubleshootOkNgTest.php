@@ -96,7 +96,8 @@ class TroubleshootOkNgTest extends TestCase
 
     public function test_nilai_ok_dan_ng_tersimpan(): void
     {
-        $this->kirim()->assertRedirect()->assertSessionMissing('error');
+        $this->kirim(['_draft_key' => 'hk-draft:test:handling'])->assertRedirect()->assertSessionMissing('error')
+            ->assertSessionHas('draft_cleared', 'hk-draft:test:handling');
 
         $t = Troubleshoot::where('henkaten_id', $this->henkaten->id)->sole();
         $this->assertSame('ng', $t->before_treatment);
@@ -174,8 +175,9 @@ class TroubleshootOkNgTest extends TestCase
     public function test_nilai_selain_ok_ng_tetap_ditolak(): void
     {
         // value radio datang dari halaman, tapi POST bisa dikarang siapa saja
-        $this->kirim(['resultCheck' => '0'])
-            ->assertSessionHasErrors(['resultCheck' => 'Belum memilih status Result Check!']);
+        $this->kirim(['resultCheck' => '0', '_draft_key' => 'hk-draft:test:handling'])
+            ->assertSessionHasErrors(['resultCheck' => 'Belum memilih status Result Check!'])
+            ->assertSessionMissing('draft_cleared');
     }
 
     public function test_part_dan_pic_memakai_datalist_dari_riwayat_line_ini(): void
