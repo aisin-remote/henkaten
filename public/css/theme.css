@@ -1207,16 +1207,6 @@ button.approval-state { height: 32px; }
 .map-switch { display: inline-flex; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 999px; padding: 2px; }
 .map-switch button { border: 0; background: none; color: var(--c-ink-muted); font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; transition: background-color .2s, color .2s; }
 .map-switch button.is-on { background: var(--c-card); color: var(--c-ink); box-shadow: var(--sh-lift); }
-.line-map-3d { position: relative; width: 100%; aspect-ratio: var(--rasio, 1.5); border-radius: var(--r-field); overflow: hidden; background: var(--c-surface); }
-.line-map-3d[hidden] { display: none; }
-.line-map-3d-kanvas { position: absolute; inset: 0; }
-.line-map-3d-kanvas canvas { display: block; width: 100%; height: 100%; }
-.line-map-3d-tip { position: absolute; z-index: 3; transform: translate(12px, -50%); pointer-events: none; background: var(--c-ink); color: var(--c-card); border-radius: 10px; padding: 6px 10px; font-size: 12px; line-height: 1.35; white-space: nowrap; }
-.line-map-3d-tip span { display: block; opacity: .7; font-size: 11px; }
-.line-map-3d-tip[hidden] { display: none; }
-.line-map-3d-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--c-ink-muted); font-size: 13px; }
-.line-map-3d-status[hidden] { display: none; }
-.line-map-3d-bantuan { position: absolute; left: 10px; bottom: 10px; z-index: 2; pointer-events: none; color: var(--c-ink-muted); font-size: 11px; background: color-mix(in srgb, var(--c-card) 80%, transparent); border-radius: 999px; padding: 3px 10px; }
 
 /* --- 16b. Editor posisi visual ------------------------------------------ */
 .drawer.line-drawer { width: min(920px, 96vw); }

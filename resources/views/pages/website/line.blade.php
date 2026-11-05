@@ -369,7 +369,7 @@
     @php $overallClass = ['RUNNING' => 'is-run', 'HENKATEN' => 'is-hen', 'STOP' => 'is-stop', 'OFF' => 'is-off'][$overall_status] ?? 'is-off'; @endphp
     <div class="overall {{ $overallClass }}">
         <div class="bigstate"><i class="sh sh-{{ $shape_status }}"></i><div><div class="d-label">Status line</div><div class="overall-badge">{{ $overall_status }}</div></div></div>
-        <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Pending</div><b>{{ $histories->count() }}</b></div></div>
+        <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Pending</div><b>{{ $pendingHistoryCount }}</b></div></div>
     </div>
 
     @php
@@ -388,14 +388,14 @@
         $isBody = $origin->id === env('ORIGIN_BODY');
 
         /*
-         * Data untuk peta 3D.
+         * Data untuk peta isometrik.
          *
          * Dihitung dari $pinStyle yang sama persis dengan pin 2D, lalu diubah ke
          * titik TENGAH pin (pin 2D dipasang dari sudut kiri-atas, dan CSS-nya
          * aspect-ratio:1 sehingga tingginya sama dengan lebarnya). Satu rumus,
          * dua tampilan — tidak mungkin melenceng satu sama lain.
          */
-        $peta3d = [];
+        $petaIso = [];
         foreach ($activeEmployees as $emp) {
             if (!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id)) {
                 continue;
@@ -405,20 +405,22 @@
                 continue;
             }
             $sisiPx = ($pos->size ?: 5) * $vhPx;
-            $fx = ($pos->left * $vhPx + $sisiPx / 2) / $mapW;
-            $fy = ($pos->top * $vhPx + $sisiPx / 2) / $mapH;
-            $peta3d[] = [
+            $petaIso[] = [
                 'pos' => (string) $pos->pos,
                 'nama' => optional($emp->employee)->name ?? 'Operator',
                 'npk' => optional($emp->employee)->npk ?? '',
                 'hadir' => $attendance->contains('employee_active_id', $emp->id),
                 'status' => $line->status_man,
-                'd' => round($sisiPx / $mapW, 5),
-                // lebar lantai dipatok 10 satuan di sisi JS
-                'wx' => round(($fx - 0.5) * 10, 4),
-                'wz' => round(($fy - 0.5) * 10 / ($mapW / $mapH), 4),
+                'fx' => round(($pos->left * $vhPx + $sisiPx / 2) / $mapW, 5),
+                'fy' => round(($pos->top * $vhPx + $sisiPx / 2) / $mapH, 5),
             ];
         }
+        $status4m = [
+            'man' => $line->status_man,
+            'machine' => $line->status_machine,
+            'material' => $line->status_material,
+            'method' => $line->status_method,
+        ];
     @endphp
 
     <div class="row g-3 mb-3">
@@ -432,18 +434,19 @@
             <div class="d-flex align-items-center gap-3">
                 <div class="legend"><span><i class="sh sh-circle" style="--s:13px"></i> Normal</span><span><i class="sh sh-triangle" style="--s:13px"></i> Henkaten</span></div>
                 <div class="map-switch" role="group" aria-label="Tampilan peta">
-                    <button type="button" data-map-view="2d">2D</button>
-                    <button type="button" class="is-on" data-map-view="3d">3D</button>
+                    <button type="button" data-map-view="2d">Denah</button>
+                    <button type="button" class="is-on" data-map-view="iso">Iso</button>
                 </div>
             </div>
         </div>
         <div class="card-body">
-            @include('pages.website.partials.line-map-3d', [
-                'peta3d' => $peta3d,
-                'peta3dGambar' => asset('assets/images/' . $lineMap->photo),
-                'peta3dRasio' => round($mapW / $mapH, 5),
+            @include('pages.website.partials.line-map-iso', [
+                'petaIso' => $petaIso,
+                'status4m' => $status4m,
+                'petaGambar' => is_file($mapPath) ? asset('assets/images/' . $lineMap->photo) : null,
+                'petaRasio' => round($mapW / $mapH, 5),
             ])
-            {{-- tampilan awal 3D; 2D disembunyikan dari awal supaya tidak berkedip --}}
+            {{-- tampilan awal isometrik; denah datar disembunyikan supaya tidak berkedip --}}
             <div class="line-map" hidden>
                 <img src="{{ asset('assets/images/' . $lineMap->photo) }}" class="line-map-img" alt="Denah area {{ $line->name }}" loading="lazy">
                 @foreach ($activeEmployees as $emp)
@@ -477,7 +480,8 @@
                                 $target = '#'.$modal['modalId'].$flag;
                                 $shapeClass = ['circle' => 'sh-circle', 'triangle' => 'sh-triangle', 'x' => 'sh-x', 'zzz' => 'sh-zzz'][$modal['shape']] ?? 'sh-zzz';
                                 $nada = ['success' => 'ok', 'warning' => 'warn', 'danger' => 'ng'][$modal['color']] ?? 'off';
-                                $issue = $histories->first(fn($history) => strtolower(optional($history->henkaten)->{'4M'} ?? '') === strtolower($modal['title']));
+                                $issues = $histories->filter(fn($history) => strtolower(optional($history->henkaten)->{'4M'} ?? '') === strtolower($modal['title']));
+                                $issue = $issues->first(fn($history) => $history->henkaten->is_done === '0') ?? $issues->first();
                             @endphp
                             <tr>
                                 <td style="width:110px"><b>{{ $modal['title'] }}</b></td>
@@ -492,7 +496,12 @@
                                         <span>{{ $modal['status'] }}</span>
                                     </button>
                                 </td>
-                                <td class="text-muted">{{ optional($issue?->henkaten)->abnormality ?? '—' }}</td>
+                                <td class="text-muted">
+                                    {{ optional($issue?->henkaten)->abnormality ?? '—' }}
+                                    @if ($issue?->henkaten->is_done === '1')
+                                        <small class="d-block">Selesai · tetap ditampilkan sampai akhir shift</small>
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody></table>
@@ -541,7 +550,7 @@
 
     <div class="card mt-3">
             <div class="card-header">
-                <div><h4 class="card-title">Abnormality hari ini</h4><p class="card-subtitle">Henkaten dan stop yang masih menunggu penanganan atau approval</p></div>
+                <div><h4 class="card-title">Abnormality line</h4><p class="card-subtitle">Problem terbuka dan kejadian yang selesai pada shift ini. Yang selesai tetap tampil sampai akhir shift.</p></div>
                 <div class="d-flex align-items-center gap-3 flex-wrap">
                     <span class="badge bg-light-secondary">{{ $histories->count() }} kejadian</span>
                     <a class="btn btn-light btn-sm" href="{{ route('history', ['originId' => $line->origin_id, 'line' => $line->id]) }}#history-list">
@@ -553,7 +562,7 @@
                 <table class="table" id="henkatenHistory" style="width:100%">
                     <thead>
                         <tr>
-                            <th>Line Status</th>
+                            <th>Status kejadian</th>
                             <th>4M</th>
                             <th>Abnormality</th>
                             <th class="text-center">Time</th>
@@ -701,7 +710,7 @@
                                             @endif
                                         @else
                                             <span class="mb-1 badge bg-light-success text-success">
-                                                Done Approval {{ $currentStatus }}
+                                                Selesai
                                             </span>
                                         @endif
                                     </td>
@@ -711,10 +720,12 @@
                                             <i class="ti ti-search"></i>
                                         </button>
                                         @can('JP')
-                                            <button class="btn-aksi is-tangani troubleshoot"
-                                                data-history-id="{{ $history->henkaten->id }}">
-                                                <i class="ti ti-edit"></i>
-                                            </button>
+                                            @if ($history->henkaten->is_done === '0')
+                                                <button class="btn-aksi is-tangani troubleshoot"
+                                                    data-history-id="{{ $history->henkaten->id }}">
+                                                    <i class="ti ti-edit"></i>
+                                                </button>
+                                            @endif
                                         @endcan
                                     </td>
 
@@ -1366,13 +1377,27 @@
         }
     }
 
+    /*
+     * Saklar Denah / Iso.
+     *
+     * Didelegasikan ke document, jadi tidak ikut mati kalau ada skrip lain di
+     * halaman ini yang melempar sebelum ready() selesai.
+     */
+    $(document).on('click', '.map-switch [data-map-view]', function() {
+        const iso = this.dataset.mapView === 'iso';
+        $('.map-switch [data-map-view]').removeClass('is-on');
+        this.classList.add('is-on');
+        $('.line-map-iso').prop('hidden', !iso);
+        $('.line-map').prop('hidden', iso);
+    });
+
     $(document).ready(function() {
         // ===== DataTable guard (biar ga error kalau plugin gak ada)
         if ($.fn.DataTable) {
             $('#henkatenHistory').DataTable({
                 scrollX: true,
                 language: {
-                    emptyTable: 'Tidak ada abnormality yang menunggu.',
+                    emptyTable: 'Tidak ada abnormality terbuka atau kejadian selesai pada shift ini.',
                     search: 'Cari:',
                     zeroRecords: 'Data tidak ditemukan.'
                 },

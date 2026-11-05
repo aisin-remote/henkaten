@@ -225,34 +225,20 @@ class DashboardController extends Controller
             'status',
             'abnormality',
             'date',
-            'created_at'
+            'created_at',
+            'is_done'
         )
             ->with(['shift', 'line.origin'])
-            ->where('is_done', '0')
+            ->visibleDuringShift($now)
             ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
             ->latest()
-            ->get();
-
-        $productionShift = Shift::currentProductionAt($now);
-        $shiftStart = $productionShift
-            ? Carbon::parse(explode(':', $productionShift->occurrenceKey($now))[0].' '.$productionShift->time_start)
-            : $now->copy()->startOfDay();
+            ->get()
+            ->filter(fn ($problem) => $problem->is_done === '0'
+                || in_array($problem->line->{'status_'.$problem->{'4M'}}, ['henkaten', 'stop'], true));
 
         $latestIncidents = Henkaten::with('line:id,name')
             ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
-            ->where('date', '<=', $now)
-            ->where(function ($query) use ($shiftStart, $now) {
-                $query->where('is_done', '0')
-                    ->orWhere(function ($done) use ($shiftStart, $now) {
-                        // Approval LDR mengubah is_done dan updated_at Henkaten.
-                        // Kasus lama yang baru selesai juga bertahan sampai akhir shift ini.
-                        $done->where('is_done', '1')
-                            ->where(function ($recent) use ($shiftStart, $now) {
-                                $recent->whereBetween('date', [$shiftStart, $now])
-                                    ->orWhereBetween('updated_at', [$shiftStart, $now]);
-                            });
-                    });
-            })
+            ->visibleDuringShift($now)
             ->orderByDesc('date')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -359,27 +345,21 @@ class DashboardController extends Controller
 
         $now = Carbon::now();
         $currentDate = $now->toDateString();
-        // get all history
-        $histories = Approval::with(['henkaten.troubleshoot.employee', 'henkaten.henkatenManagement'])
-                        ->where(function ($query) {
-                            $query->whereNull('ldr')
-                                ->orWhereNull('spv')
-                                ->orWhereNull('mgr');
-                        })
-                        ->whereHas('henkaten', function ($query) use ($lineId, $currentDate) {
-                            $query->where(function ($q) use ($lineId, $currentDate) {
-                                $q->where('line_id', $lineId->id)
-                                ->where('is_done', '0')
-                                ->orWhere(function ($q2) use ($lineId, $currentDate) {
-                                    $q2->where('line_id', $lineId->id)
-                                        ->whereDate('date', $currentDate);
-                                    // ->whereMonth('date', now()->month) // Current month
-                                    // ->whereYear('date', now()->year); // Current year
-                                });
-                            });
-                        })
-                        ->latest()
-                        ->get();
+        $histories = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval'])
+            ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
+            ->where('line_id', $lineId->id)
+            ->visibleDuringShift($now)
+            ->latest('date')
+            ->get()
+            ->map(function (Henkaten $incident) {
+                // View memakai baris approval; kejadian tanpa approval tetap harus terlihat.
+                $approval = $incident->getRelation('approval') ?? new Approval(['henkaten_id' => $incident->id]);
+                $incident->unsetRelation('approval');
+
+                return $approval->setRelation('henkaten', $incident);
+            });
+        $pendingHistoryCount = $histories->filter(fn ($history) => $history->henkaten->is_done === '0'
+            || !$history->henkaten->troubleshoot || !$history->henkaten->approval_lengkap)->count();
 
         $currentShifts = Shift::activeAt($now)->pluck('name')->all();
 
@@ -459,6 +439,7 @@ class DashboardController extends Controller
             'activePic' => $activePic,
             'activeMh' => $activeMh,
             'histories' => $histories,
+            'pendingHistoryCount' => $pendingHistoryCount,
             'manHenkaten' => $manHenkaten,
             'henkatenManagements' => HenkatenManagement::where('origin_id', $empOrigin)->get(),
             'daftarLine' => $daftarLine,

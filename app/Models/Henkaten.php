@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 
 class Henkaten extends Model
 {
@@ -44,6 +45,26 @@ class Henkaten extends Model
     public function approval()
     {
         return $this->hasOne(Approval::class);
+    }
+
+    public function scopeVisibleDuringShift($query, ?Carbon $at = null)
+    {
+        $at ??= Carbon::now();
+        $shift = Shift::currentProductionAt($at);
+        $start = $shift
+            ? Carbon::parse(explode(':', $shift->occurrenceKey($at))[0].' '.$shift->time_start)
+            : $at->copy()->startOfDay();
+
+        return $query->where('date', '<=', $at)
+            ->where(function ($query) use ($start, $at) {
+                $query->where('is_done', '0')
+                    ->orWhere(function ($done) use ($start, $at) {
+                        // Kasus lama yang baru selesai tetap menjadi konteks status shift ini.
+                        $done->where('is_done', '1')
+                            ->where(fn ($recent) => $recent->whereBetween('date', [$start, $at])
+                                ->orWhereBetween('updated_at', [$start, $at]));
+                    });
+            });
     }
 
     public function scopeNeedsActionFor($query, string $role)

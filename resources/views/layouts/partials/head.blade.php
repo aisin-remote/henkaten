@@ -65,10 +65,12 @@
          terkompilasi, bukan hasilnya). Itu satu stat() yang sudah di-cache OS;
          ongkosnya tidak terukur dibanding satu kueri pun di halaman ini. --}}
     @php
-        $temaCss = public_path('css/theme.css');
-        $temaVersi = is_file($temaCss) ? filemtime($temaCss) : null;
+        $gayaBerkas = fn ($nama) => asset('css/' . $nama)
+            . (is_file($p = public_path('css/' . $nama)) ? '?v=' . filemtime($p) : '');
     @endphp
-    <link rel="stylesheet" href="{{ asset('css/theme.css') . ($temaVersi ? '?v=' . $temaVersi : '') }}">
+    <link rel="stylesheet" href="{{ $gayaBerkas('theme.css') }}">
+    {{-- peta area isometrik; dibuat oleh tools/anatomy/line-floor.mjs --}}
+    <link rel="stylesheet" href="{{ $gayaBerkas('anatomy-iso.css') }}">
 
     <script src="{{ asset('js/highcharts.js') }}"></script>
 
