@@ -265,7 +265,8 @@ const O = at([0, 0, FLOOR_Z]);
 const AX = k.axisVector(P, [1, 0, 0]);
 const AY = k.axisVector(P, [0, 1, 0]);
 
-const BACK = base() + ruler() + tag("{{ $line->name }}") + inlay();
+// Akses array mencegah escape SVG mengubah operator -> dalam ekspresi Blade.
+const BACK = base() + ruler() + tag("{{ $line['name'] }}") + inlay();
 const MID = bezel() + rails();
 const FRONT = pillars();
 
