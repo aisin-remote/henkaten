@@ -106,27 +106,15 @@
 @media (max-width:560px){.iso-plate{padding:48px 12px 70px}.iso-plate-corner[data-corner="hint"]{bottom:18px}}
 @media (prefers-reduced-motion:reduce){.iso-line[data-flow],.iso-dots circle[data-pulse]{animation:none}}
 
-/* --- tempelan peta area; bukan bagian kit --- */
-.line-map-iso .iso-svg{max-height:52vh}
-.iso-denah{opacity:.82;mix-blend-mode:multiply}
-:root[data-theme='dark'] .iso-denah{opacity:.5;mix-blend-mode:screen}
-
-/* Rompi: satu-satunya bagian berwarna, dan warnanya memang datanya. */
-.iso-man .iso-vest{stroke:var(--c-ok,#30a46c);stroke-width:1.1px}
+.line-map-iso .iso-svg{width:100%;max-height:52vh;min-height:240px;overflow:hidden}
+.iso-floor{fill:var(--c-surface,#f5f5f2);stroke:var(--c-line,#d8d8d3);stroke-width:1}
+.iso-denah{opacity:.2}
+.iso-equipment-top{fill:#fff;stroke:var(--anatomy-mid);stroke-width:.65}
+.iso-equipment-side{stroke:var(--anatomy-mid);stroke-width:.4;stroke-linejoin:round}
+.iso-man .iso-vest{stroke:var(--c-ok,#30a46c);stroke-width:1.1}
 .iso-man[data-st="henkaten"] .iso-vest{stroke:var(--c-warn,#e5a000)}
-.iso-man[data-st="stop"] .iso-vest,
-.iso-man[data-st="off"] .iso-vest{stroke:var(--c-ng,#e5484d)}
-/* belum scan: tembus pandang, bukan hilang — posnya tetap terlihat terisi */
-.iso-man[data-hadir="0"]{opacity:.42}
-
-.iso-4m[data-on="0"] .iso-4m-cap>.iso-top{fill:var(--anatomy-shade-1)}
-.iso-4m[data-on="0"] .iso-4m-cap>.iso-edge{stroke:var(--anatomy-lo)}
-.iso-4m[data-on="1"] .iso-4m-cap>.iso-top{fill:var(--c-ok,#30a46c)}
-.iso-4m[data-on="1"] .iso-4m-cap>.iso-edge{stroke:var(--c-ok,#30a46c)}
-.iso-4m[data-on="1"] .iso-4m-cap{animation:iso-breathe 3.2s var(--anatomy-ease) infinite}
-@keyframes iso-breathe{0%,100%{opacity:1}50%{opacity:.68}}
-
-/* Line yang hidup bernapas; yang tidak, diam. */
-.iso-man[data-st="running"][data-hadir="1"]{animation:iso-sway 5.6s var(--anatomy-ease) infinite}
-@keyframes iso-sway{0%,100%{translate:0 0}50%{translate:0 -.7px}}
-@media (prefers-reduced-motion:reduce){.iso-4m-cap,.iso-man{animation:none!important}}
+.iso-man[data-st="stop"] .iso-vest,.iso-man[data-st="off"] .iso-vest{stroke:var(--c-ng,#e5484d)}
+.iso-man[data-hadir="0"]{opacity:.45}
+.iso-note{display:block;margin-top:8px;color:var(--c-ink-muted,#777);font-size:11px;line-height:1.5}
+.map-switch button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:560px){.line-map-iso .iso-svg{min-height:180px}}

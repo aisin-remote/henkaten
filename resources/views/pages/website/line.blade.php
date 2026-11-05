@@ -374,6 +374,7 @@
 
     @php
         $mapPath = public_path('assets/images/' . $lineMap->photo);
+        $petaLayout = \App\Services\LineMapLayout::forPhoto($lineMap->photo);
         [$mapW, $mapH] = @getimagesize($mapPath) ?: [2617, 1745];
         $vhPx = 10.8;
         $pinStyle = function ($pos) use ($vhPx, $mapW, $mapH) {
@@ -434,20 +435,21 @@
             <div class="d-flex align-items-center gap-3">
                 <div class="legend"><span><i class="sh sh-circle" style="--s:13px"></i> Normal</span><span><i class="sh sh-triangle" style="--s:13px"></i> Henkaten</span></div>
                 <div class="map-switch" role="group" aria-label="Tampilan peta">
-                    <button type="button" data-map-view="2d">Denah</button>
-                    <button type="button" class="is-on" data-map-view="iso">Iso</button>
+                    <button type="button" class="{{ $petaLayout ? '' : 'is-on' }}" data-map-view="2d">Denah</button>
+                    <button type="button" class="{{ $petaLayout ? 'is-on' : '' }}" data-map-view="iso"
+                        @disabled(!$petaLayout) title="{{ $petaLayout ? 'Denah isometrik' : 'Model ISO belum tersedia untuk gambar ini' }}">Iso</button>
                 </div>
             </div>
         </div>
         <div class="card-body">
             @include('pages.website.partials.line-map-iso', [
                 'petaIso' => $petaIso,
+                'petaLayout' => $petaLayout,
                 'status4m' => $status4m,
                 'petaGambar' => is_file($mapPath) ? asset('assets/images/' . $lineMap->photo) : null,
                 'petaRasio' => round($mapW / $mapH, 5),
             ])
-            {{-- tampilan awal isometrik; denah datar disembunyikan supaya tidak berkedip --}}
-            <div class="line-map" hidden>
+            <div class="line-map" @if ($petaLayout) hidden @endif>
                 <img src="{{ asset('assets/images/' . $lineMap->photo) }}" class="line-map-img" alt="Denah area {{ $line->name }}" loading="lazy">
                 @foreach ($activeEmployees as $emp)
                     @continue(!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id))
