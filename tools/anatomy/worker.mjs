@@ -11,10 +11,11 @@ export function worker(P) {
   for (const x of jauhDulu([-1.1, 1.1])) parts.push(S(k.cylinder(x, 0, .85, 1.2, 6.2, P, 16), { tone: 'mid' }));
   // lengan jauh di belakang badan, lengan dekat di depannya
   const [lenganJauh, lenganDekat] = jauhDulu([-2.75, 2.75]);
-  const lengan = (x) => S(k.cylinder(x, 0, .7, 8.2, 5.1, P, 14), { tone: 'mid' });
-  parts.push(lengan(lenganJauh));
+  // nama kelas lengan dipakai animasi "sedang bekerja" (lihat ISO_CSS di line-floor.mjs)
+  const lengan = (x, sisi) => S(k.cylinder(x, 0, .7, 8.2, 5.1, P, 14), { tone: 'mid', className: 'iso-lengan iso-lengan-'+sisi });
+  parts.push(lengan(lenganJauh, 'b'));
   parts.push(S(k.slabOf(torso, 7.4, 5.6, P, 6, .5), { tone: 'hi' }));
-  parts.push(lengan(lenganDekat));
+  parts.push(lengan(lenganDekat, 'a'));
   for (const z of [10.6, 11.7]) parts.push(L(k.planOutline(k.insetPlan(torso, .15), z, P, 6), { className: 'iso-vest', tone: 'lit' }));
   parts.push(S(k.slabOf({ x: -2.95, y: -1.75, w: 5.9, d: 3.5, r: 1.5 }, 13, 1, P, 6), { tone: 'mid' }));
   parts.push(S(k.cylinder(0, 0, .78, 14, .8, P, 14), { tone: 'mid' }));

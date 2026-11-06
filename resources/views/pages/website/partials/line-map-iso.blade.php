@@ -99,7 +99,8 @@
                 @php $data = $item['data']; @endphp
                 @if ($item['kind'] === 'equipment' && isset($data['svg']))
                     {{-- model mesin per jenis, dibangun offline; lihat tools/anatomy/mesin.mjs --}}
-                    <g class="iso-equipment iso-model" data-jenis="{{ $data['jenis'] }}" data-footprint="{{ $data['id'] }}">
+                    <g class="iso-equipment iso-model" data-jenis="{{ $data['jenis'] }}" data-footprint="{{ $data['id'] }}"
+                        style="--jeda:-{{ ($data['id'] % 9) * 370 }}ms">
                         @if ($data['nama'] !== '')<title>{{ $data['nama'] }}</title>@endif
                         {!! $data['svg'] !!}
                     </g>
@@ -121,11 +122,12 @@
                     <g class="iso-man" data-st="{{ $data['status'] }}" data-hadir="{{ $data['hadir'] ? '1' : '0' }}"
                         data-pos="{{ $data['pos'] }}" data-nama="{{ $data['nama'] }}" data-npk="{{ $data['npk'] }}"
                         data-foto="{{ $data['foto'] ?? '' }}"
+                        style="--jeda:-{{ ((int) $data['pos'] % 7) * 410 }}ms"
                         transform="translate({{ $data['sx'] }} {{ $data['sy'] }})">
                         <title>Pos {{ $data['pos'] }} · {{ $data['nama'] }}{{ $data['npk'] ? ' · '.$data['npk'] : '' }}{{ $data['hadir'] ? '' : ' · belum scan' }}</title>
                         {{-- patungnya kurus: kotak tembus pandang ini yang jadi sasaran klik --}}
                         <rect x="-9" y="-38" width="18" height="42" fill="transparent"/>
-                        {!! $layout['worker'] !!}
+                        <g class="iso-kerja">{!! $layout['worker'] !!}</g>
                     </g>
                 @endif
             @endforeach

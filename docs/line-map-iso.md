@@ -23,8 +23,15 @@ Peta bisa di-zoom dan diputar langsung dengan cursor: scroll = zoom, seret
 kiri/kanan = putar 90 derajat tiap ~80 px, seret saat diperbesar = geser, klik
 kanan atau Shift + seret = putar saat diperbesar, cubit dua jari = zoom, klik
 dua kali = kembali. Klik patung operator memunculkan kartu namanya (foto,
-pos, NPK, hadir); klik lagi, klik di luar, atau Esc menutupnya. Tombol di
-pojok peta tetap ada untuk papan ketik. Keempat
+pos, NPK, hadir); klik lagi, klik di luar, atau Esc menutupnya. Operator yang
+hadir di line yang jalan terlihat bekerja (lengan mengayun, badan naik-turun,
+murni CSS); yang belum scan atau line-nya berhenti diam, jadi geraknya ikut
+memberi tahu keadaan. Mesin ikut hidup selama `status_machine` jalan: ram press
+menekan lalu naik, lengan robot mengayun, layar HMI berkedip. Lampu menara
+berdenyut mengikuti statusnya, henkaten/stop lebih cepat. Semua gerak itu tegak
+atau berputar di layar, jadi benar di keempat arah; gerak menyusuri lantai
+(tote di conveyor) perlu vektor arah per sudut pandang, belum dibuat.
+Tombol di pojok peta tetap ada untuk papan ketik. Keempat
 arah dibangun offline: `AS1.json` (arah 0), `AS1@1.json` .. `AS1@3.json`, dan
 `worker@N.svg`. Halaman memuat arah `?arah=N`; tombol putar mengambil halaman
 yang sama dengan arah lain sekali, lalu menyimpannya di memori.

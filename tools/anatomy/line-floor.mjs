@@ -222,6 +222,35 @@ writeFileSync(join(ROOT, 'public/css/anatomy-iso.css'), css + `
 .iso-man[data-st="stop"] .iso-vest,.iso-man[data-st="off"] .iso-vest{stroke:var(--c-ng,#e5484d)}
 .iso-man[data-hadir="0"]{opacity:.45}
 .iso-man{cursor:pointer}
+/*
+ * Operator yang hadir di line yang jalan terlihat bekerja: lengan mengayun,
+ * badan naik-turun sedikit. Line berhenti atau orangnya belum scan = diam,
+ * jadi geraknya ikut memberi tahu keadaan, bukan cuma hiasan.
+ * --jeda (dari nomor pos) membuat mereka tidak serempak seperti robot.
+ */
+@keyframes iso-ayun{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+@keyframes iso-goyang{from{transform:translateY(-.35px)}to{transform:translateY(.35px)}}
+.iso-man[data-st="running"][data-hadir="1"] .iso-lengan{transform-box:fill-box;transform-origin:50% 10%;animation:iso-ayun 1.7s var(--jeda,0s) ease-in-out infinite alternate}
+.iso-man[data-st="running"][data-hadir="1"] .iso-lengan-b{animation-direction:alternate-reverse}
+.iso-man[data-st="running"][data-hadir="1"] .iso-kerja{animation:iso-goyang .85s var(--jeda,0s) ease-in-out infinite alternate}
+@media(prefers-reduced-motion:reduce){.iso-lengan,.iso-kerja{animation:none}}
+/*
+ * Mesin ikut hidup selama status mesin line jalan: ram press menekan lalu
+ * naik lagi, lengan robot mengayun, layar HMI berkedip. Semua geraknya tegak
+ * atau berputar di layar, jadi benar di keempat arah pandang.
+ * Lampu menara berdenyut mengikut statusnya; henkaten/stop lebih cepat dan
+ * dalam, seperti lampu alarm aslinya.
+ */
+@keyframes iso-tekan{0%,22%{transform:translateY(0)}45%,62%{transform:translateY(3px)}100%{transform:translateY(0)}}
+@keyframes iso-ayun-robot{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+@keyframes iso-denyut{0%,62%{opacity:1}82%{opacity:.4}100%{opacity:1}}
+@keyframes iso-layar-nyala{0%,70%{opacity:1}80%{opacity:.78}100%{opacity:1}}
+[data-mesin="running"] .iso-ram{animation:iso-tekan 1.8s var(--jeda,0s) ease-in-out infinite}
+[data-mesin="running"] .iso-robot-lengan{transform-box:fill-box;transform-origin:50% 92%;animation:iso-ayun-robot 2.6s var(--jeda,0s) ease-in-out infinite alternate}
+[data-mesin="running"] .iso-layar{animation:iso-layar-nyala 3.1s var(--jeda,0s) steps(1,end) infinite}
+[data-mesin="running"] .iso-lamp-g,[data-mesin="henkaten"] .iso-lamp-a,[data-mesin="stop"] .iso-lamp-r{animation:iso-denyut 2.8s var(--jeda,0s) ease-in-out infinite}
+[data-mesin="henkaten"] .iso-lamp-a,[data-mesin="stop"] .iso-lamp-r{animation-duration:1.1s}
+@media(prefers-reduced-motion:reduce){.iso-ram,.iso-robot-lengan,.iso-layar,.iso-lamp{animation:none}}
 /* Kartu "siapa operator ini" setelah patungnya diklik; isinya dari line.blade.php. */
 .iso-kartu{position:absolute;z-index:3;max-width:calc(100% - 8px);padding:8px 10px;gap:10px;border:1px solid var(--c-line,#e3e3df);border-radius:14px;background:var(--c-card,#fff);box-shadow:var(--sh-lift,0 8px 24px rgba(0,0,0,.16));cursor:pointer}
 .iso-kartu .av{width:32px;height:32px;object-fit:cover}

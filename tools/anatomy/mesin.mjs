@@ -261,7 +261,8 @@ export function pabrik(P) {
     out.push(vents(F, 1.6, 4));
     out.push(slab(F, len * 0.25, 0.2, len * 0.5, wid * 0.36, 7, 12, { tone: 'mid', bevel: 0.3 }));
     out.push(slab(F, len * 0.3, wid * 0.42, len * 0.4, wid * 0.36, 7, 1.4, { tone: 'lo', bevel: 0.2 }));
-    out.push(cyl(F, len / 2, wid * 0.6, clamp(Math.min(len, wid) * 0.12, 0.6, 1.5), 10.6, 5.4, { tone: 'hi' }));
+    // ram: satu-satunya bagian press yang bergerak; CSS menaik-turunkannya (iso-ram)
+    out.push(cyl(F, len / 2, wid * 0.6, clamp(Math.min(len, wid) * 0.12, 0.6, 1.5), 10.6, 5.4, { tone: 'hi', className: 'iso-ram' }));
     out.push(slab(F, len * 0.22, 0.2, len * 0.56, wid * 0.76, 16, 3.4, { tone: 'mid', bevel: 0.4 }));
     out.push(Ln(k.planOutline(F.R(len * 0.22 + 0.8, 1, len * 0.56 - 1.6, wid * 0.76 - 1.6), 19.4, P), { tone: 'faint' }));
     out.push(slab(F, 0.4, wid - 1, 0.6, 0.6, 7, 7, { tone: 'lo' }), slab(F, len - 1, wid - 1, 0.6, 0.6, 7, 7, { tone: 'lo' }));
@@ -286,7 +287,7 @@ export function pabrik(P) {
     // unit kerja: rel belakang, kereta, silinder tegak, meja putar
     out.push(slab(F, len * 0.15, wid * 0.22, len * 0.7, 1.1, zt, 1.2, { tone: 'lo' }));
     out.push(slab(F, len * 0.42, wid * 0.16, len * 0.18, 2.2, zt + 1.2, 1.4, { tone: 'mid', bevel: 0.2 }));
-    out.push(cyl(F, len * 0.51, wid * 0.3, 0.55, zt + 2.6, 5.2, { tone: 'hi', steps: 12 }));
+    out.push(cyl(F, len * 0.51, wid * 0.3, 0.55, zt + 2.6, 5.2, { tone: 'hi', steps: 12, className: 'iso-ram' }));
     out.push(cyl(F, len * 0.5, wid * 0.6, clamp(Math.min(len, wid) * 0.16, 1, 2.6), zt, 1.2, { tone: 'mid', steps: 22 }));
     out.push(cyl(F, len * 0.5, wid * 0.6, 0.6, zt + 1.2, 1, { tone: 'hi', steps: 12 }));
     out.push(slab(F, 0.4, wid - 0.5, len - 0.8, 0.3, zt + 0.5, H - zt - 1, { tone: 'lo', className: 'iso-kaca' }));
@@ -326,7 +327,7 @@ export function pabrik(P) {
     out.push(slab(F, len * 0.18, Math.max(1.2, wid * 0.24) + 0.2, len * 0.64, 0.2, zt + 3.4, 4.4, { tone: 'lo', className: 'iso-layar' }));
     out.push(slab(F, len * 0.25, wid * 0.5, len * 0.5, wid * 0.32, zt, 1.2, { tone: 'lo', bevel: 0.2 }));
     out.push(slab(F, len * 0.38, wid * 0.55, len * 0.24, wid * 0.2, zt + 1.2, 1, { tone: 'hi', bevel: 0.15 }));
-    out.push(cyl(F, len * 0.5, wid * 0.65, 0.5, zt + 2.2, 2.6, { tone: 'mid', steps: 12 }));
+    out.push(cyl(F, len * 0.5, wid * 0.65, 0.5, zt + 2.2, 2.6, { tone: 'mid', steps: 12, className: 'iso-ram' }));
     out.push(cyl(F, len * 0.3, wid - 1, 0.5, zt, 0.4, { tone: 'mid', className: 'iso-tombol-go', steps: 12 }));
     out.push(cyl(F, len * 0.7, wid - 1, 0.5, zt, 0.4, { tone: 'mid', className: 'iso-tombol-go', steps: 12 }));
     out.push(tower(F, len - 1.2, 0.9, zt + 8.5));
@@ -384,10 +385,13 @@ export function pabrik(P) {
       F.W(p[0] - a, p[1] - a, p[2]), F.W(p[0] + a, p[1] - a, p[2]), F.W(q[0] + a, q[1] - a, q[2]), F.W(q[0] - a, q[1] - a, q[2]),
       F.W(p[0] - a, p[1] + a, p[2] + 0.1), F.W(p[0] + a, p[1] + a, p[2] + 0.1), F.W(q[0] + a, q[1] + a, q[2] + 0.1), F.W(q[0] - a, q[1] + a, q[2] + 0.1)],
     { tone: 'mid' });
-    out.push(limb(b0, b1));
-    out.push(cyl(F, b1[0], b1[1], 1, b1[2] - 0.6, 1.4, { tone: 'hi', steps: 14 }));
-    out.push(limb(b1, b2));
-    out.push(cyl(F, b2[0], b2[1], 0.7, b2[2] - 1.6, 1.6, { tone: 'hi', steps: 12 }));
+    // alas dan turret diam; sisanya satu rakitan yang diayunkan CSS (iso-robot-lengan)
+    out.push('<g class="iso-robot-lengan">',
+      limb(b0, b1),
+      cyl(F, b1[0], b1[1], 1, b1[2] - 0.6, 1.4, { tone: 'hi', steps: 14 }),
+      limb(b1, b2),
+      cyl(F, b2[0], b2[1], 0.7, b2[2] - 1.6, 1.6, { tone: 'hi', steps: 12 }),
+      '</g>');
     return out.join('');
   }
 
