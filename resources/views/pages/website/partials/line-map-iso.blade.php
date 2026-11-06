@@ -125,7 +125,7 @@
                 @endif
             @endforeach
         </svg>
-        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · Ctrl + scroll / cubit untuk zoom, seret untuk geser</small>
+        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · seret untuk memutar · scroll untuk zoom · klik dua kali untuk kembali</small>
     </div>
 @else
     <div class="line-map-iso" hidden><p class="text-muted">Denah ISO belum tersedia untuk gambar ini. Gunakan tampilan Denah.</p></div>

@@ -237,9 +237,9 @@ writeFileSync(join(ROOT, 'public/css/anatomy-iso.css'), css + `
 [data-mesin="henkaten"] .iso-lamp-a>.iso-top,[data-mesin="henkaten"] .iso-lamp-a>.iso-shade{fill:var(--c-warn,#e5a000)}
 [data-mesin="stop"] .iso-lamp-r>.iso-top,[data-mesin="stop"] .iso-lamp-r>.iso-shade{fill:var(--c-ng,#e5484d)}
 .line-map-iso{position:relative}
-.line-map-iso .iso-svg{touch-action:pan-y;cursor:default;user-select:none}
+.line-map-iso .iso-svg{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 .line-map-iso[data-zoom] .iso-svg{touch-action:none;cursor:grab}
-.line-map-iso[data-geser] .iso-svg{cursor:grabbing}
+.line-map-iso[data-geser] .iso-svg,.line-map-iso[data-putar] .iso-svg{cursor:grabbing}
 .line-map-iso[data-memuat] .iso-svg{opacity:.45;transition:opacity .2s}
 .peta-kontrol{position:absolute;top:0;right:0;z-index:2;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--c-card,#fff) 88%,transparent);border:1px solid var(--c-line,#e3e3df);box-shadow:var(--sh-lift,none)}
 .peta-kontrol button{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:999px;background:none;color:var(--c-ink-muted,#666);font-size:16px}

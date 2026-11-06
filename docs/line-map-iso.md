@@ -19,8 +19,10 @@ kabinet dengan fixture dan monitor, meja/meja assy/meja inspeksi, conveyor,
 bin/troli, panel listrik, robot. Ukurannya mengikuti tapak; rupa persis tiap
 unit tidak tersedia di denah. Lampu menara mengikuti status mesin line.
 
-Peta bisa di-zoom (tombol, Ctrl/⌘ + scroll, cubit dua jari; seret untuk geser
-saat diperbesar, klik dua kali untuk kembali) dan diputar 90 derajat. Keempat
+Peta bisa di-zoom dan diputar langsung dengan cursor: scroll = zoom, seret
+kiri/kanan = putar 90 derajat tiap ~80 px, seret saat diperbesar = geser, klik
+kanan atau Shift + seret = putar saat diperbesar, cubit dua jari = zoom, klik
+dua kali = kembali. Tombol di pojok peta tetap ada untuk papan ketik. Keempat
 arah dibangun offline: `AS1.json` (arah 0), `AS1@1.json` .. `AS1@3.json`, dan
 `worker@N.svg`. Halaman memuat arah `?arah=N`; tombol putar mengambil halaman
 yang sama dengan arah lain sekali, lalu menyimpannya di memori.

@@ -1389,26 +1389,34 @@
     });
 
     /*
-     * Zoom, geser, dan putar peta ISO.
+     * Zoom, geser, dan putar peta ISO — langsung dengan cursor.
      *
-     * Zoom = mengubah viewBox SVG, jadi tetap tajam di perbesaran berapa pun.
-     * Roda mouse hanya me-zoom dengan Ctrl/⌘ (pinch trackpad juga mengirim
-     * ctrlKey): tanpa itu peta menelan scroll halaman. Di layar sentuh, satu
-     * jari tetap menggulir halaman sampai peta diperbesar; dua jari me-zoom.
+     *   scroll                    zoom ke titik di bawah cursor; scroll turun saat
+     *                             peta sudah paling jauh diteruskan ke halaman, jadi
+     *                             peta tidak mengurung pengguliran halaman
+     *   seret kiri/kanan          putar 90 derajat tiap SERET_PUTAR px (belum diperbesar)
+     *   seret                     geser (setelah diperbesar)
+     *   klik kanan/Shift + seret  putar, juga saat diperbesar
+     *   cubit dua jari            zoom; usap datar satu jari = putar, usap tegak = gulir
+     *   klik dua kali             kembali semula
      *
-     * Putar = 90 derajat. Gambarnya dibangun offline per arah, jadi arah lain
-     * diambil dari halaman ini sendiri dengan ?arah=N, sekali per arah, lalu
-     * disimpan di memori.
-     * ponytail: ambil satu halaman utuh per arah; endpoint khusus peta kalau
-     * ukurannya mulai terasa di jaringan pabrik.
+     * Zoom = mengubah viewBox SVG, tetap tajam di perbesaran berapa pun.
+     * Putar menempel per 90 derajat karena gambarnya dibangun offline per arah;
+     * arah lain diambil dari halaman ini sendiri (?arah=N) di latar begitu cursor
+     * pertama kali masuk ke peta, supaya seretan tidak menunggu jaringan.
+     * ponytail: satu halaman utuh per arah; endpoint khusus peta kalau ukurannya
+     * mulai terasa di jaringan pabrik.
      */
     (function() {
         const MAKS = 6;
+        const SERET_PUTAR = 80;
         const vb = (svg) => svg.getAttribute('viewBox').split(/\s+/).map(Number);
         const asal = (svg) => {
             if (!svg.dataset.vbAsal) svg.dataset.vbAsal = svg.getAttribute('viewBox');
             return svg.dataset.vbAsal.split(/\s+/).map(Number);
         };
+        const kotakDari = (el) => el.closest('.line-map-iso');
+        const diperbesar = (svg) => kotakDari(svg).hasAttribute('data-zoom');
         // skala layar->SVG, memperhitungkan letterbox preserveAspectRatio="meet"
         const skala = (svg) => {
             const [, , w, h] = vb(svg);
@@ -1422,7 +1430,7 @@
             x = Math.min(ax + aw - w, Math.max(ax, x));
             y = Math.min(ay + ah - h, Math.max(ay, y));
             svg.setAttribute('viewBox', [x, y, w, h].map((v) => +v.toFixed(2)).join(' '));
-            svg.closest('.line-map-iso').toggleAttribute('data-zoom', w < aw - 0.01);
+            kotakDari(svg).toggleAttribute('data-zoom', w < aw - 0.01);
         }
         function zoom(svg, f, cx, cy) {
             const [x, y, w, h] = vb(svg);
@@ -1437,32 +1445,110 @@
         }
         function semula(svg) {
             svg.setAttribute('viewBox', asal(svg).join(' '));
-            svg.closest('.line-map-iso').removeAttribute('data-zoom');
+            kotakDari(svg).removeAttribute('data-zoom');
         }
         const svgDari = (el) => el && el.closest ? el.closest('.line-map-iso .iso-svg') : null;
 
+        /* ---------- arah pandang ---------- */
+        const simpanan = new Map();
+        const diambil = new Map();
+        let sudahSiap = false;
+        const urlArah = (a) => { const u = new URL(location.href); u.searchParams.set('arah', a); return u; };
+        const bersih = (el) => {
+            const c = el.cloneNode(true);
+            const svg = c.querySelector('.iso-svg');
+            if (svg && svg.dataset.vbAsal) svg.setAttribute('viewBox', svg.dataset.vbAsal);
+            ['data-zoom', 'data-memuat', 'data-geser', 'data-putar'].forEach((a) => c.removeAttribute(a));
+            return c.outerHTML;
+        };
+        function ambil(a) {
+            if (simpanan.has(a)) return Promise.resolve();
+            if (!diambil.has(a)) {
+                diambil.set(a, fetch(urlArah(a), { credentials: 'same-origin' })
+                    .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+                    .then((teks) => {
+                        const el = new DOMParser().parseFromString(teks, 'text/html').querySelector('.line-map-iso[data-arah]');
+                        if (!el) throw new Error('peta tidak ada di respons');
+                        simpanan.set(a, el.outerHTML);
+                    })
+                    .finally(() => diambil.delete(a)));
+            }
+            return diambil.get(a);
+        }
+        function siapkan(kotak) {
+            const kini = Number(kotak.dataset.arah || 0);
+            if (!simpanan.has(kini)) simpanan.set(kini, bersih(kotak));
+            if (sudahSiap) return;
+            sudahSiap = true;
+            [1, 2, 3].forEach((d) => ambil((kini + d) % 4).catch(() => {}));
+        }
+        function tukar(kotak, a) {
+            const wadah = document.createElement('div');
+            wadah.innerHTML = simpanan.get(a);
+            const el = wadah.firstElementChild;
+            el.hidden = kotak.hidden;
+            kotak.replaceWith(el);
+            history.replaceState(history.state, '', urlArah(a));
+            return el;
+        }
+        async function putar(kotak, d) {
+            siapkan(kotak);
+            const a = (Number(kotak.dataset.arah || 0) + d + 4) % 4;
+            if (simpanan.has(a)) return tukar(kotak, a);
+            kotak.setAttribute('data-memuat', '');
+            try {
+                await ambil(a);
+                return kotak.isConnected ? tukar(kotak, a) : kotak;
+            } catch (err) {
+                kotak.removeAttribute('data-memuat');
+                if (typeof window.appToast === 'function') window.appToast('error', 'Gagal memutar peta. Coba lagi.');
+                return kotak;
+            }
+        }
+
+        /* ---------- cursor ---------- */
+        document.addEventListener('pointerover', function(e) {
+            const svg = svgDari(e.target);
+            if (svg) siapkan(kotakDari(svg));
+        });
+
         document.addEventListener('wheel', function(e) {
             const svg = svgDari(e.target);
-            if (!svg || !(e.ctrlKey || e.metaKey)) return;
+            if (!svg) return;
+            const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+            if (dy > 0 && !diperbesar(svg)) return;
             e.preventDefault();
-            zoom(svg, Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY);
+            zoom(svg, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY);
         }, { passive: false });
 
         const jari = new Map();
         let svgAktif = null;
+        let mode = null;
+        let akumulasi = 0;
+        let sibuk = false;
         let jarakAwal = 0;
         const jarak = () => { const [a, b] = [...jari.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+
         document.addEventListener('pointerdown', function(e) {
             const svg = svgDari(e.target);
-            if (!svg) return;
+            if (!svg || e.button === 1) return;
+            if (e.pointerType === 'mouse') e.preventDefault();
+            siapkan(kotakDari(svg));
             svgAktif = svg;
             jari.set(e.pointerId, [e.clientX, e.clientY]);
-            if (jari.size === 2) jarakAwal = jarak();
+            if (jari.size === 2) {
+                mode = 'cubit';
+                jarakAwal = jarak();
+                return;
+            }
+            mode = e.button === 2 || e.shiftKey || !diperbesar(svg) ? 'putar' : 'geser';
+            akumulasi = 0;
         });
         document.addEventListener('pointermove', function(e) {
             if (!svgAktif || !jari.has(e.pointerId)) return;
             const lama = jari.get(e.pointerId);
             jari.set(e.pointerId, [e.clientX, e.clientY]);
+            const kotak = kotakDari(svgAktif);
             if (jari.size === 2) {
                 const d = jarak();
                 const [a, b] = [...jari.values()];
@@ -1470,73 +1556,57 @@
                 jarakAwal = d;
                 return;
             }
-            const kotak = svgAktif.closest('.line-map-iso');
-            if (!kotak.hasAttribute('data-zoom')) return;
-            kotak.setAttribute('data-geser', '');
-            const [x, y, w] = vb(svgAktif);
-            const { s } = skala(svgAktif);
-            pasang(svgAktif, [x - (e.clientX - lama[0]) * s, y - (e.clientY - lama[1]) * s, w]);
+            if (mode === 'geser') {
+                kotak.setAttribute('data-geser', '');
+                const [x, y, w] = vb(svgAktif);
+                const { s } = skala(svgAktif);
+                pasang(svgAktif, [x - (e.clientX - lama[0]) * s, y - (e.clientY - lama[1]) * s, w]);
+                return;
+            }
+            if (mode !== 'putar') return;
+            akumulasi += e.clientX - lama[0];
+            if (Math.abs(akumulasi) > 4) kotak.setAttribute('data-putar', '');
+            if (sibuk || Math.abs(akumulasi) < SERET_PUTAR) return;
+            const arah = Math.sign(akumulasi);
+            akumulasi -= arah * SERET_PUTAR;
+            sibuk = true;
+            putar(kotak, arah).then((el) => {
+                sibuk = false;
+                if (svgAktif) {
+                    svgAktif = el.querySelector('.iso-svg');
+                    el.setAttribute('data-putar', '');
+                }
+            });
         });
         const lepas = function(e) {
             jari.delete(e.pointerId);
+            if (jari.size === 1 && mode === 'cubit') mode = null;
             if (!jari.size && svgAktif) {
-                svgAktif.closest('.line-map-iso')?.removeAttribute('data-geser');
+                const kotak = kotakDari(svgAktif);
+                if (kotak) { kotak.removeAttribute('data-geser'); kotak.removeAttribute('data-putar'); }
                 svgAktif = null;
+                mode = null;
             }
         };
         document.addEventListener('pointerup', lepas);
         document.addEventListener('pointercancel', lepas);
+        document.addEventListener('contextmenu', function(e) {
+            if (svgDari(e.target)) e.preventDefault();
+        });
         document.addEventListener('dblclick', function(e) {
             const svg = svgDari(e.target);
             if (svg) semula(svg);
         });
 
+        /* ---------- tombol: cadangan untuk papan ketik & pembaca layar ---------- */
         $(document).on('click', '[data-peta-zoom]', function() {
-            const svg = this.closest('.line-map-iso').querySelector('.iso-svg');
+            const svg = kotakDari(this).querySelector('.iso-svg');
             const aksi = this.dataset.petaZoom;
             if (aksi === 'reset') semula(svg);
             else zoom(svg, aksi === 'in' ? 1.4 : 1 / 1.4);
         });
-
-        const simpanan = new Map();
-        const bersih = (el) => {
-            const c = el.cloneNode(true);
-            const svg = c.querySelector('.iso-svg');
-            if (svg && svg.dataset.vbAsal) svg.setAttribute('viewBox', svg.dataset.vbAsal);
-            c.removeAttribute('data-zoom');
-            c.removeAttribute('data-memuat');
-            return c.outerHTML;
-        };
-        $(document).on('click', '[data-peta-putar]', async function() {
-            const kotak = this.closest('.line-map-iso');
-            const kini = Number(kotak.dataset.arah || 0);
-            const arah = (kini + Number(this.dataset.petaPutar) + 4) % 4;
-            const tombol = kotak.querySelectorAll('.peta-kontrol button');
-            if (!simpanan.has(kini)) simpanan.set(kini, bersih(kotak));
-            kotak.setAttribute('data-memuat', '');
-            tombol.forEach((b) => { b.disabled = true; });
-            const url = new URL(location.href);
-            url.searchParams.set('arah', arah);
-            try {
-                if (!simpanan.has(arah)) {
-                    const res = await fetch(url, { credentials: 'same-origin' });
-                    if (!res.ok) throw new Error('HTTP ' + res.status);
-                    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-                    const baru = doc.querySelector('.line-map-iso[data-arah]');
-                    if (!baru) throw new Error('peta tidak ada di respons');
-                    simpanan.set(arah, baru.outerHTML);
-                }
-                const wadah = document.createElement('div');
-                wadah.innerHTML = simpanan.get(arah);
-                const el = wadah.firstElementChild;
-                el.hidden = kotak.hidden;
-                kotak.replaceWith(el);
-                history.replaceState(history.state, '', url);
-            } catch (err) {
-                kotak.removeAttribute('data-memuat');
-                tombol.forEach((b) => { b.disabled = false; });
-                if (typeof window.appToast === 'function') window.appToast('error', 'Gagal memutar peta. Coba lagi.');
-            }
+        $(document).on('click', '[data-peta-putar]', function() {
+            putar(kotakDari(this), Number(this.dataset.petaPutar));
         });
     })();
 
