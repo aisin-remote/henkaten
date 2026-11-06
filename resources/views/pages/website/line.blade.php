@@ -422,7 +422,8 @@
                 'nama' => optional($isoOrang)->name ?? 'Operator',
                 'npk' => optional($isoOrang)->npk ?? '',
                 'foto' => $isoFoto && is_file(public_path('uploads/doc/'.$isoFoto)) ? asset('uploads/doc/'.$isoFoto) : '',
-                'hadir' => $attendance->contains('employee_active_id', $emp->id),
+                // sama dengan daftar man power: origin BODY tidak memakai scan
+                'hadir' => $isBody || $attendance->contains('employee_active_id', $emp->id),
                 'status' => $line->status_man,
                 'fx' => round(($pos->left * $vhPx + $sisiPx / 2) / $mapW, 5),
                 'fy' => round(($pos->top * $vhPx + $sisiPx / 2) / $mapH, 5),

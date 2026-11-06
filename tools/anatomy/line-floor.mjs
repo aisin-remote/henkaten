@@ -223,21 +223,22 @@ writeFileSync(join(ROOT, 'public/css/anatomy-iso.css'), css + `
 .iso-man[data-hadir="0"]{opacity:.45}
 .iso-man{cursor:pointer}
 /*
- * Operator yang hadir di line yang jalan terlihat bekerja: lengan mengayun,
- * badan naik-turun sedikit. Line berhenti atau orangnya belum scan = diam,
+ * Operator yang hadir terlihat bekerja: lengan mengayun, badan naik-turun
+ * sedikit. Henkaten TETAP bekerja (henkaten man = orangnya diganti, bukan
+ * kerjanya berhenti); yang diam cuma line stop/off dan orang yang belum scan,
  * jadi geraknya ikut memberi tahu keadaan, bukan cuma hiasan.
  * --jeda (dari nomor pos) membuat mereka tidak serempak seperti robot.
  */
 @keyframes iso-ayun{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 @keyframes iso-goyang{from{transform:translateY(-.35px)}to{transform:translateY(.35px)}}
-.iso-man[data-st="running"][data-hadir="1"] .iso-lengan{transform-box:fill-box;transform-origin:50% 10%;animation:iso-ayun 1.7s var(--jeda,0s) ease-in-out infinite alternate}
-.iso-man[data-st="running"][data-hadir="1"] .iso-lengan-b{animation-direction:alternate-reverse}
-.iso-man[data-st="running"][data-hadir="1"] .iso-kerja{animation:iso-goyang .85s var(--jeda,0s) ease-in-out infinite alternate}
+.iso-man:is([data-st="running"],[data-st="henkaten"])[data-hadir="1"] .iso-lengan{transform-box:fill-box;transform-origin:50% 10%;animation:iso-ayun 1.7s var(--jeda,0s) ease-in-out infinite alternate}
+.iso-man:is([data-st="running"],[data-st="henkaten"])[data-hadir="1"] .iso-lengan-b{animation-direction:alternate-reverse}
+.iso-man:is([data-st="running"],[data-st="henkaten"])[data-hadir="1"] .iso-kerja{animation:iso-goyang .85s var(--jeda,0s) ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.iso-lengan,.iso-kerja{animation:none}}
 /*
- * Mesin ikut hidup selama status mesin line jalan: ram press menekan lalu
- * naik lagi, lengan robot mengayun, layar HMI berkedip. Semua geraknya tegak
- * atau berputar di layar, jadi benar di keempat arah pandang.
+ * Mesin ikut hidup selama line belum berhenti (running atau henkaten): ram
+ * press menekan lalu naik lagi, lengan robot mengayun, layar HMI berkedip,
+ * tote hanyut di conveyor. Stop/off = semuanya diam.
  * Lampu menara berdenyut mengikut statusnya; henkaten/stop lebih cepat dan
  * dalam, seperti lampu alarm aslinya.
  */
@@ -246,10 +247,10 @@ writeFileSync(join(ROOT, 'public/css/anatomy-iso.css'), css + `
 @keyframes iso-denyut{0%,62%{opacity:1}82%{opacity:.4}100%{opacity:1}}
 @keyframes iso-hanyut{0%{transform:translate(0,0);opacity:0}10%,80%{opacity:1}100%{transform:translate(calc(var(--dx,0) * 1px),calc(var(--dy,0) * 1px));opacity:0}}
 @keyframes iso-layar-nyala{0%,70%{opacity:1}80%{opacity:.78}100%{opacity:1}}
-[data-mesin="running"] .iso-ram{animation:iso-tekan 1.8s var(--jeda,0s) ease-in-out infinite}
-[data-mesin="running"] .iso-robot-lengan{transform-box:fill-box;transform-origin:50% 92%;animation:iso-ayun-robot 2.6s var(--jeda,0s) ease-in-out infinite alternate}
-[data-mesin="running"] .iso-layar{animation:iso-layar-nyala 3.1s var(--jeda,0s) steps(1,end) infinite}
-[data-mesin="running"] .iso-hanyut{animation:iso-hanyut 5.2s var(--jeda,0s) linear infinite}
+:is([data-mesin="running"],[data-mesin="henkaten"]) .iso-ram{animation:iso-tekan 1.8s var(--jeda,0s) ease-in-out infinite}
+:is([data-mesin="running"],[data-mesin="henkaten"]) .iso-robot-lengan{transform-box:fill-box;transform-origin:50% 92%;animation:iso-ayun-robot 2.6s var(--jeda,0s) ease-in-out infinite alternate}
+:is([data-mesin="running"],[data-mesin="henkaten"]) .iso-layar{animation:iso-layar-nyala 3.1s var(--jeda,0s) steps(1,end) infinite}
+:is([data-mesin="running"],[data-mesin="henkaten"]) .iso-hanyut{animation:iso-hanyut 5.2s var(--jeda,0s) linear infinite}
 [data-mesin="running"] .iso-lamp-g,[data-mesin="henkaten"] .iso-lamp-a,[data-mesin="stop"] .iso-lamp-r{animation:iso-denyut 2.8s var(--jeda,0s) ease-in-out infinite}
 [data-mesin="henkaten"] .iso-lamp-a,[data-mesin="stop"] .iso-lamp-r{animation-duration:1.1s}
 @media(prefers-reduced-motion:reduce){.iso-ram,.iso-robot-lengan,.iso-layar,.iso-lamp,.iso-hanyut{animation:none}}
