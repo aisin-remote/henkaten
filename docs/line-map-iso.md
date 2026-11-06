@@ -22,7 +22,9 @@ unit tidak tersedia di denah. Lampu menara mengikuti status mesin line.
 Peta bisa di-zoom dan diputar langsung dengan cursor: scroll = zoom, seret
 kiri/kanan = putar 90 derajat tiap ~80 px, seret saat diperbesar = geser, klik
 kanan atau Shift + seret = putar saat diperbesar, cubit dua jari = zoom, klik
-dua kali = kembali. Tombol di pojok peta tetap ada untuk papan ketik. Keempat
+dua kali = kembali. Klik patung operator memunculkan kartu namanya (foto,
+pos, NPK, hadir); klik lagi, klik di luar, atau Esc menutupnya. Tombol di
+pojok peta tetap ada untuk papan ketik. Keempat
 arah dibangun offline: `AS1.json` (arah 0), `AS1@1.json` .. `AS1@3.json`, dan
 `worker@N.svg`. Halaman memuat arah `?arah=N`; tombol putar mengambil halaman
 yang sama dengan arah lain sekali, lalu menyimpannya di memori.

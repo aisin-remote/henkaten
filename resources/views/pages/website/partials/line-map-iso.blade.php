@@ -117,15 +117,20 @@
                         @endif
                     </g>
                 @else
+                    {{-- data-* dibaca kartu "siapa ini" saat patungnya diklik; lihat line.blade.php --}}
                     <g class="iso-man" data-st="{{ $data['status'] }}" data-hadir="{{ $data['hadir'] ? '1' : '0' }}"
+                        data-pos="{{ $data['pos'] }}" data-nama="{{ $data['nama'] }}" data-npk="{{ $data['npk'] }}"
+                        data-foto="{{ $data['foto'] ?? '' }}"
                         transform="translate({{ $data['sx'] }} {{ $data['sy'] }})">
                         <title>Pos {{ $data['pos'] }} · {{ $data['nama'] }}{{ $data['npk'] ? ' · '.$data['npk'] : '' }}{{ $data['hadir'] ? '' : ' · belum scan' }}</title>
+                        {{-- patungnya kurus: kotak tembus pandang ini yang jadi sasaran klik --}}
+                        <rect x="-9" y="-38" width="18" height="42" fill="transparent"/>
                         {!! $layout['worker'] !!}
                     </g>
                 @endif
             @endforeach
         </svg>
-        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · seret untuk memutar · scroll untuk zoom · klik dua kali untuk kembali</small>
+        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · seret untuk memutar · scroll untuk zoom · klik operator untuk melihat namanya · klik dua kali untuk kembali</small>
     </div>
 @else
     <div class="line-map-iso" hidden><p class="text-muted">Denah ISO belum tersedia untuk gambar ini. Gunakan tampilan Denah.</p></div>

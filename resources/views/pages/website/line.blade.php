@@ -388,6 +388,7 @@
             );
         };
         $photoMap = $manHenkaten->where('henkaten.is_done', '1')->filter(fn($man) => $man->manAfter)->pluck('manAfter.photo', 'employee_before_id')->all();
+        $manAfterMap = $manHenkaten->where('henkaten.is_done', '1')->filter(fn($man) => $man->manAfter)->pluck('manAfter', 'employee_before_id')->all();
         $isBody = $origin->id === env('ORIGIN_BODY');
 
         /*
@@ -408,10 +409,19 @@
                 continue;
             }
             $sisiPx = ($pos->size ?: 5) * $vhPx;
+            /*
+             * Patung ISO seragam semua, jadi kartu "siapa ini" yang mengenali orangnya.
+             * Nama, NPK, dan fotonya dari orang yang SEKARANG di pos itu — sama dengan
+             * daftar man power, supaya kartu dan daftar tidak menyebut dua orang berbeda
+             * setelah henkaten man selesai.
+             */
+            $isoOrang = $manAfterMap[$emp->employee_id] ?? $emp->employee;
+            $isoFoto = optional($isoOrang)->photo;
             $petaIso[] = [
                 'pos' => (string) $pos->pos,
-                'nama' => optional($emp->employee)->name ?? 'Operator',
-                'npk' => optional($emp->employee)->npk ?? '',
+                'nama' => optional($isoOrang)->name ?? 'Operator',
+                'npk' => optional($isoOrang)->npk ?? '',
+                'foto' => $isoFoto && is_file(public_path('uploads/doc/'.$isoFoto)) ? asset('uploads/doc/'.$isoFoto) : '',
                 'hadir' => $attendance->contains('employee_active_id', $emp->id),
                 'status' => $line->status_man,
                 'fx' => round(($pos->left * $vhPx + $sisiPx / 2) / $mapW, 5),
@@ -1398,6 +1408,7 @@
      *   seret                     geser (setelah diperbesar)
      *   klik kanan/Shift + seret  putar, juga saat diperbesar
      *   cubit dua jari            zoom; usap datar satu jari = putar, usap tegak = gulir
+     *   klik operator             kartu nama operator (lihat IIFE berikutnya)
      *   klik dua kali             kembali semula
      *
      * Zoom = mengubah viewBox SVG, tetap tajam di perbesaran berapa pun.
@@ -1607,6 +1618,79 @@
         });
         $(document).on('click', '[data-peta-putar]', function() {
             putar(kotakDari(this), Number(this.dataset.petaPutar));
+        });
+    })();
+
+    /*
+     * Klik operator di peta ISO.
+     *
+     * Patungnya seragam semua, jadi klik memunculkan kartu siapa dia: foto,
+     * nama, pos, NPK, hadir/belum scan. Datanya sudah ada di atribut grup
+     * .iso-man, tidak ada panggilan jaringan.
+     *
+     * Seret bukan klik: lebih dari GESER px (memutar/menggeser peta) tidak
+     * membuka kartu. Klik di mana saja, Esc, atau memutar peta menutupnya.
+     * ponytail: kartu dibuat sekali pakai, tanpa state yang perlu disinkronkan.
+     */
+    (function() {
+        const GESER = 6;
+        let turun = null;
+        const tutup = () => document.querySelectorAll('.iso-kartu').forEach((el) => el.remove());
+        const inisial = (nama) => (nama.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
+
+        function buka(g) {
+            const kotak = g.closest('.line-map-iso');
+            const d = g.dataset;
+            const hadir = d.hadir === '1';
+            // .person: tata letak dan tipografi kartu operator dipakai ulang dari daftar man power
+            const kartu = document.createElement('div');
+            kartu.className = 'iso-kartu person';
+            kartu.title = 'Klik untuk menutup';
+            if (d.foto) {
+                const foto = document.createElement('img');
+                foto.className = 'av';
+                foto.src = d.foto;
+                foto.alt = d.nama;
+                kartu.append(foto);
+            } else {
+                const av = document.createElement('span');
+                av.className = 'av';
+                av.textContent = inisial(d.nama);
+                kartu.append(av);
+            }
+            const teks = document.createElement('div');
+            teks.className = 'me-auto';
+            const nama = document.createElement('b');
+            nama.textContent = d.nama;
+            const sub = document.createElement('small');
+            sub.textContent = ['Pos ' + d.pos, d.npk].filter(Boolean).join(' · ');
+            teks.append(nama, sub);
+            const lencana = document.createElement('span');
+            lencana.className = 'badge ' + (hadir ? 'bg-light-success' : 'bg-light-warning');
+            lencana.textContent = hadir ? 'Hadir' : 'Belum scan';
+            kartu.append(teks, lencana);
+            kotak.append(kartu);
+            // di atas kepala operatornya, tetap di dalam kotak peta
+            const r = g.getBoundingClientRect();
+            const k = kotak.getBoundingClientRect();
+            const x = r.left + r.width / 2 - k.left - kartu.offsetWidth / 2;
+            kartu.style.left = Math.max(4, Math.min(k.width - kartu.offsetWidth - 4, x)) + 'px';
+            kartu.style.top = Math.max(4, r.top - k.top - kartu.offsetHeight - 8) + 'px';
+        }
+
+        document.addEventListener('pointerdown', function(e) {
+            const g = e.target.closest ? e.target.closest('.iso-man') : null;
+            turun = g ? [g, e.clientX, e.clientY] : null;
+            tutup();
+        });
+        document.addEventListener('pointerup', function(e) {
+            if (!turun) return;
+            const [g, x, y] = turun;
+            turun = null;
+            if (Math.hypot(e.clientX - x, e.clientY - y) <= GESER && g.isConnected) buka(g);
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') tutup();
         });
     })();
 

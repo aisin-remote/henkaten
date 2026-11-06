@@ -122,6 +122,11 @@
 .iso-man[data-st="henkaten"] .iso-vest{stroke:var(--c-warn,#e5a000)}
 .iso-man[data-st="stop"] .iso-vest,.iso-man[data-st="off"] .iso-vest{stroke:var(--c-ng,#e5484d)}
 .iso-man[data-hadir="0"]{opacity:.45}
+.iso-man{cursor:pointer}
+/* Kartu "siapa operator ini" setelah patungnya diklik; isinya dari line.blade.php. */
+.iso-kartu{position:absolute;z-index:3;max-width:calc(100% - 8px);padding:8px 10px;gap:10px;border:1px solid var(--c-line,#e3e3df);border-radius:14px;background:var(--c-card,#fff);box-shadow:var(--sh-lift,0 8px 24px rgba(0,0,0,.16));cursor:pointer}
+.iso-kartu .av{width:32px;height:32px;object-fit:cover}
+.iso-kartu b,.iso-kartu small{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Model mesin. Warna hanya di tempat warnanya berarti: lampu menara, tombol, layar. */
 .iso-kaca>.iso-shade,.iso-kaca>.iso-top{fill:#9cc7e6;fill-opacity:.28}
 .iso-kaca>.iso-edge{stroke-opacity:.6}
