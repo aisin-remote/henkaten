@@ -416,12 +416,6 @@
                 'fy' => round(($pos->top * $vhPx + $sisiPx / 2) / $mapH, 5),
             ];
         }
-        $status4m = [
-            'man' => $line->status_man,
-            'machine' => $line->status_machine,
-            'material' => $line->status_material,
-            'method' => $line->status_method,
-        ];
     @endphp
 
     <div class="row g-3 mb-3">
@@ -445,9 +439,7 @@
             @include('pages.website.partials.line-map-iso', [
                 'petaIso' => $petaIso,
                 'petaLayout' => $petaLayout,
-                'status4m' => $status4m,
                 'petaGambar' => is_file($mapPath) ? asset('assets/images/' . $lineMap->photo) : null,
-                'petaRasio' => round($mapW / $mapH, 5),
             ])
             <div class="line-map" @if ($petaLayout) hidden @endif>
                 <img src="{{ asset('assets/images/' . $lineMap->photo) }}" class="line-map-img" alt="Denah area {{ $line->name }}" loading="lazy">

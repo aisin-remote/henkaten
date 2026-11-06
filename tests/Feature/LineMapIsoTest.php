@@ -42,7 +42,7 @@ class LineMapIsoTest extends TestCase
         $dc = LineMapLayout::forPhoto('DC-line.png');
         $body = LineMapLayout::forPhoto('AS600.png');
         $this->assertNotSame($dc['objects'], $body['objects']);
-        $this->assertSame(18, count($dc['objects']));
+        $this->assertSame(16, count($dc['objects']));
         foreach (['AS600.png', 'DC-line.png', 'ASAN-line.png'] as $photo) {
             $html = $this->renderMap(['line' => new Line(['name' => $photo, 'photo' => $photo]),
                 'petaIso' => [['fx' => .5, 'fy' => .5, 'pos' => '1', 'nama' => 'Operator',
@@ -62,11 +62,42 @@ class LineMapIsoTest extends TestCase
         $this->assertStringNotContainsString('iso-equipment', $html);
     }
 
+    public function test_all_built_floorplans_match_their_sources_and_render_without_invalid_coordinates(): void
+    {
+        $files = glob(resource_path('maps/*.json'));
+        $this->assertCount(28, $files);
+        foreach ($files as $file) {
+            $photo = pathinfo($file, PATHINFO_FILENAME).'.png';
+            $this->assertNotNull(LineMapLayout::forPhoto($photo), $photo);
+            $html = $this->renderMap(['line' => new Line(['name' => $photo, 'photo' => $photo])]);
+            $this->assertStringContainsString('class="iso-equipment"', $html, $photo);
+            $this->assertStringNotContainsString('NaN', $html, $photo);
+            $this->assertStringNotContainsString('INF', $html, $photo);
+        }
+    }
+
+    public function test_a_replaced_image_with_the_same_filename_rejects_the_stale_geometry(): void
+    {
+        $original = public_path();
+        $temporary = sys_get_temp_dir().'/henkaten-iso-'.bin2hex(random_bytes(6));
+        mkdir($temporary.'/assets/images', 0777, true);
+        file_put_contents($temporary.'/assets/images/AS600.png', 'different floorplan');
+        try {
+            $this->app->instance('path.public', $temporary);
+            $this->assertNull(LineMapLayout::forPhoto('AS600.png'));
+        } finally {
+            $this->app->instance('path.public', $original);
+            unlink($temporary.'/assets/images/AS600.png');
+            rmdir($temporary.'/assets/images');
+            rmdir($temporary.'/assets');
+            rmdir($temporary);
+        }
+    }
+
     private function renderMap(array $data = []): string
     {
         return view('pages.website.partials.line-map-iso', array_replace([
-            'line' => new Line(['name' => 'DCAA01', 'photo' => 'AS1.png']), 'petaGambar' => null, 'petaRasio' => 1.5, 'petaIso' => [],
-            'status4m' => ['man' => 'running', 'machine' => 'henkaten', 'method' => 'stop', 'material' => 'off'],
+            'line' => new Line(['name' => 'DCAA01', 'photo' => 'AS1.png']), 'petaGambar' => null, 'petaIso' => [],
         ], $data))->render();
     }
 }

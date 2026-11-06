@@ -10,7 +10,8 @@ class LineMapLayout
             return null;
         }
         $manifestPath = resource_path('maps/'.pathinfo($photo, PATHINFO_FILENAME).'.json');
-        if (!is_file($manifestPath)) {
+        $workerPath = resource_path('maps/worker.svg');
+        if (!is_file($manifestPath) || !is_file($workerPath)) {
             return null;
         }
         $layout = json_decode(file_get_contents($manifestPath), true);
@@ -20,7 +21,7 @@ class LineMapLayout
             || !hash_equals($layout['sha256'], hash_file('sha256', $sourcePath))) {
             return null;
         }
-        $layout['worker'] = file_get_contents(resource_path('maps/worker.svg'));
+        $layout['worker'] = file_get_contents($workerPath);
 
         return $layout;
     }

@@ -58,13 +58,40 @@ for (const [photo, layout] of Object.entries(output)) {
   writeFileSync(join(ROOT, 'resources/maps', photo.replace(/\.png$/i, '.json')), JSON.stringify(layout));
 }
 writeFileSync(join(ROOT, 'resources/maps/worker.svg'), worker(P));
-const css = k.ISO_CSS.replace('.iso[data-theme="light"]{', '.iso{').replace(/^\.iso\{/, ":root[data-theme='dark'] .iso{");
+/*
+ * Tema kit kebalikan dari tema app: kit GELAP secara bawaan dan terangnya
+ * opt-in, app sebaliknya. Dua tukar ini membaliknya — blok gelap dipindah ke
+ * belakang :root[data-theme='dark'], blok terang jadi bawaan.
+ *
+ * Urutannya penting: blok gelap diganti DULU, selagi blok terang masih
+ * bernama .iso[data-theme="light"] dan tidak mungkin ikut tertangkap.
+ */
+const DARK_AT = '\n.iso{';
+const LIGHT_AT = '.iso[data-theme="light"]{';
+for (const needle of [DARK_AT, LIGHT_AT]) {
+  if (!k.ISO_CSS.includes(needle)) {
+    throw new Error(`ISO_CSS tidak lagi memuat ${JSON.stringify(needle)} — tukar tema gagal, periksa kit/iso-kit.mjs`);
+  }
+}
+const css = k.ISO_CSS
+  .replace(DARK_AT, "\n:root[data-theme='dark'] .iso{")
+  .replace(LIGHT_AT, '.iso{');
+if (!/^\s*:root\[data-theme='dark'\] \.iso\{/.test(css) || !/\n\.iso\{/.test(css)) {
+  throw new Error('tukar tema tidak menghasilkan dua blok yang diharapkan');
+}
 writeFileSync(join(ROOT, 'public/css/anatomy-iso.css'), css + `
 .line-map-iso .iso-svg{width:100%;max-height:52vh;min-height:240px;overflow:hidden}
 .iso-floor{fill:var(--c-surface,#f5f5f2);stroke:var(--c-line,#d8d8d3);stroke-width:1}
 .iso-denah{opacity:.2}
-.iso-equipment-top{fill:#fff;stroke:var(--anatomy-mid);stroke-width:.65}
+.iso-equipment-top{fill:var(--anatomy-top);stroke:var(--anatomy-mid);stroke-width:.65}
 .iso-equipment-side{stroke:var(--anatomy-mid);stroke-width:.4;stroke-linejoin:round}
+/*
+ * Nama stasiun datang dari foto denahnya sendiri — tulisan hitam di atas
+ * putih, dipotong mengikuti tapak mesinnya. Di tema gelap putihnya menyala;
+ * dibalik lalu di-screen: putih jadi hitam lalu hilang, tulisannya jadi putih
+ * di atas permukaan mesin itu sendiri.
+ */
+:root[data-theme='dark'] .iso-equipment-labels{filter:invert(1);mix-blend-mode:screen}
 .iso-man .iso-vest{stroke:var(--c-ok,#30a46c);stroke-width:1.1}
 .iso-man[data-st="henkaten"] .iso-vest{stroke:var(--c-warn,#e5a000)}
 .iso-man[data-st="stop"] .iso-vest,.iso-man[data-st="off"] .iso-vest{stroke:var(--c-ng,#e5484d)}

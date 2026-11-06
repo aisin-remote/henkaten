@@ -1,4 +1,4 @@
-"""Trace equipment footprints from the existing floorplans; no images are modified.
+"""Extract equipment footprints from the existing floorplans; no images are modified.
 
 Build-only dependency: Pillow. Run before line-floor.mjs when a floorplan changes.
 Heights are illustrative; the source plans specify only horizontal footprints.
@@ -10,7 +10,7 @@ import colorsys
 import json
 import re
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "public/assets/images"
@@ -23,8 +23,16 @@ def trace(image_path):
     sample = white.convert("RGB")
     sample.thumbnail((720, 480), Image.Resampling.NEAREST)
     width, height = sample.size
+    # Keep one-pixel plan boundaries when reducing large images; otherwise
+    # an enclosed chute can merge into the white background and disappear.
+    barriers = white.convert("L").point(lambda p: 0 if p < 65 else 255)
+    barriers = barriers.filter(ImageFilter.MinFilter(5)).resize(sample.size, Image.Resampling.NEAREST).tobytes()
+    colors = sample.tobytes()
     categories = bytearray(width * height)
-    for index, (r, g, b) in enumerate(sample.getdata()):
+    for index in range(width * height):
+        if barriers[index] == 0:
+            continue
+        r, g, b = colors[index * 3:index * 3 + 3]
         hi, lo = max(r, g, b), min(r, g, b)
         if lo >= 238:
             categories[index] = 22
@@ -96,18 +104,20 @@ def trace(image_path):
             continue
         rings.sort(key=lambda r: abs(r[0]), reverse=True)
         # A conveyor's closed white interior is floor space, not another machine.
-        holes = [r for area, r in rings[1:] if abs(area) > abs(rings[0][0]) * .05]
+        # Printed arrows/text are not physical holes. Only the grey conveyor
+        # frame has a hollow middle in these plans.
+        holes = [r for area, r in rings[1:] if category == 21 and abs(area) > abs(rings[0][0]) * .05]
         components.append({"kind": "outlined" if category == 22 else "filled", "category": category,
                            "bounds": [x0 / width, y0 / height, (x1 + 1) / width, (y1 + 1) / height],
                            "rings": [[[round(x / width, 5), round(y / height, 5)] for x, y in ring]
                                      for ring in [rings[0][1], *holes]]})
     for component in components:
-        if component["category"] == 22:
-            cx = (component["bounds"][0] + component["bounds"][2]) / 2
-            cy = (component["bounds"][1] + component["bounds"][3]) / 2
-            component["floor"] = any(other["category"] == 21 and len(other["rings"]) > 1
-                                     and other["bounds"][0] < cx < other["bounds"][2]
-                                     and other["bounds"][1] < cy < other["bounds"][3] for other in components)
+        component["floor"] = any(
+            other is not component and (component["category"] == 22 or component["category"] == other["category"] != 21)
+            and other["category"] != 22
+            and all([other["bounds"][0] < component["bounds"][0], other["bounds"][1] < component["bounds"][1],
+                     other["bounds"][2] > component["bounds"][2], other["bounds"][3] > component["bounds"][3]])
+            for other in components)
     components = [c for c in components if not c.get("floor")]
     return {"sha256": sha256(image_path.read_bytes()).hexdigest(), "width": image.width,
             "height": image.height, "objects": components}
