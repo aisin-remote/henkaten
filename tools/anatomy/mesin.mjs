@@ -61,8 +61,16 @@ export function pabrik(P) {
     const alongX = w >= d;
     const len = alongX ? w : d;
     const wid = alongX ? d : w;
-    const W = (u, v, z = 0) => (alongX ? [x + u, y + v, z] : [x + v, y + u, z]);
-    const R = (u, v, lu, lv, r = 0) => (alongX ? { x: x + u, y: y + v, w: lu, d: lv, r } : { x: x + v, y: y + u, w: lv, d: lu, r });
+    // u dan v selalu bertambah ke arah penonton, di arah kamera mana pun:
+    // urutan gambar tiap builder (jauh dulu) tetap benar setelah diputar.
+    const gx = (t) => (cam.cosA > 0 ? x + t : x + w - t);
+    const gy = (t) => (cam.sinA > 0 ? y + t : y + d - t);
+    const W = (u, v, z = 0) => (alongX ? [gx(u), gy(v), z] : [gx(v), gy(u), z]);
+    const R = (u, v, lu, lv, r = 0) => {
+      const [ax, ay] = W(u, v);
+      const [bx, by] = W(u + lu, v + lv);
+      return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), d: Math.abs(by - ay), r };
+    };
     const T = (u, v, z) => at(W(u, v, z));
     return { len, wid, alongX, W, R, T };
   }
@@ -111,8 +119,15 @@ export function pabrik(P) {
     if (!text) return '';
     const size = Math.min(2.6, (F.len * 0.85) / (text.length * 0.62));
     if (size < 1.3) return '';
-    const [cx, cy] = F.W(F.len / 2, F.wid);
-    const m = k.sideMatrix([cx, cy], z, P, F.alongX ? 'left' : 'right');
+    // Teks menyusuri muka depan, selalu dibaca dari kiri ke kanan di layar.
+    const c = F.W(F.len / 2, F.wid, z);
+    const e = sub(F.W(F.len / 2 + 1, F.wid, z), c);
+    let sv = k.axisVector(P, e);
+    if (sv[0] < 0) sv = sv.map((v) => -v);
+    const dn = k.axisVector(P, [0, 0, -1]);
+    const o = at(c);
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    const m = `matrix(${[sv[0], sv[1], dn[0], dn[1], o[0], o[1]].map(r3).join(' ')})`;
     return k.faceTextSvg(m, text, { size: Math.round(size * 10) / 10, tone: 'hi', anchor: 'middle' });
   }
 

@@ -117,4 +117,22 @@ class LineMapIsoHalamanTest extends TestCase
         $this->assertStringContainsString("\$('.line-map-iso').prop('hidden', !iso)", $html);
         $this->assertStringContainsString("\$('.line-map').prop('hidden', iso)", $html);
     }
+
+    public function test_parameter_arah_memilih_arah_pandang_peta(): void
+    {
+        // tombol putar mengambil halaman ini dengan ?arah=N lalu mengganti petanya
+        $line = Line::create([
+            'name' => 'DCAA02', 'origin_id' => $this->origin->id, 'status_man' => 'running',
+            'status_method' => 'running', 'status_machine' => 'running', 'status_material' => 'running',
+            'photo' => 'AS1.png', 'total_emp' => 6,
+        ]);
+        $user = User::create(['name' => 'P', 'npk' => substr(uniqid(), -6), 'role' => 'JP',
+            'password' => bcrypt('x'), 'origin_id' => $this->origin->id]);
+
+        $html = $this->actingAs($user)->get('/line/'.$line->id.'/'.$this->origin->id.'?arah=3')->assertOk()->getContent();
+        $this->assertStringContainsString('class="iso line-map-iso" data-arah="3"', $html);
+
+        $html = $this->actingAs($user)->get('/line/'.$line->id.'/'.$this->origin->id.'?arah=99')->assertOk()->getContent();
+        $this->assertStringContainsString('data-arah="3"', $html, 'di luar rentang dijepit ke 0..3');
+    }
 }

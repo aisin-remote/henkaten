@@ -374,7 +374,9 @@
 
     @php
         $mapPath = public_path('assets/images/' . $lineMap->photo);
-        $petaLayout = \App\Services\LineMapLayout::forPhoto($lineMap->photo);
+        // ?arah=0..3: arah pandang peta ISO (tombol putar mengambil halaman ini dengan arah lain)
+        $petaArah = max(0, min(3, (int) request('arah', 0)));
+        $petaLayout = \App\Services\LineMapLayout::forPhoto($lineMap->photo, $petaArah);
         [$mapW, $mapH] = @getimagesize($mapPath) ?: [2617, 1745];
         $vhPx = 10.8;
         $pinStyle = function ($pos) use ($vhPx, $mapW, $mapH) {
@@ -439,6 +441,7 @@
             @include('pages.website.partials.line-map-iso', [
                 'petaIso' => $petaIso,
                 'petaLayout' => $petaLayout,
+                'petaArah' => $petaArah,
                 'petaGambar' => is_file($mapPath) ? asset('assets/images/' . $lineMap->photo) : null,
             ])
             <div class="line-map" @if ($petaLayout) hidden @endif>
@@ -1384,6 +1387,158 @@
         $('.line-map-iso').prop('hidden', !iso);
         $('.line-map').prop('hidden', iso);
     });
+
+    /*
+     * Zoom, geser, dan putar peta ISO.
+     *
+     * Zoom = mengubah viewBox SVG, jadi tetap tajam di perbesaran berapa pun.
+     * Roda mouse hanya me-zoom dengan Ctrl/⌘ (pinch trackpad juga mengirim
+     * ctrlKey): tanpa itu peta menelan scroll halaman. Di layar sentuh, satu
+     * jari tetap menggulir halaman sampai peta diperbesar; dua jari me-zoom.
+     *
+     * Putar = 90 derajat. Gambarnya dibangun offline per arah, jadi arah lain
+     * diambil dari halaman ini sendiri dengan ?arah=N, sekali per arah, lalu
+     * disimpan di memori.
+     * ponytail: ambil satu halaman utuh per arah; endpoint khusus peta kalau
+     * ukurannya mulai terasa di jaringan pabrik.
+     */
+    (function() {
+        const MAKS = 6;
+        const vb = (svg) => svg.getAttribute('viewBox').split(/\s+/).map(Number);
+        const asal = (svg) => {
+            if (!svg.dataset.vbAsal) svg.dataset.vbAsal = svg.getAttribute('viewBox');
+            return svg.dataset.vbAsal.split(/\s+/).map(Number);
+        };
+        // skala layar->SVG, memperhitungkan letterbox preserveAspectRatio="meet"
+        const skala = (svg) => {
+            const [, , w, h] = vb(svg);
+            const r = svg.getBoundingClientRect();
+            return { s: Math.max(w / r.width, h / r.height), r, w, h };
+        };
+        function pasang(svg, [x, y, w]) {
+            const [ax, ay, aw, ah] = asal(svg);
+            w = Math.min(aw, Math.max(aw / MAKS, w));
+            const h = w * ah / aw;
+            x = Math.min(ax + aw - w, Math.max(ax, x));
+            y = Math.min(ay + ah - h, Math.max(ay, y));
+            svg.setAttribute('viewBox', [x, y, w, h].map((v) => +v.toFixed(2)).join(' '));
+            svg.closest('.line-map-iso').toggleAttribute('data-zoom', w < aw - 0.01);
+        }
+        function zoom(svg, f, cx, cy) {
+            const [x, y, w, h] = vb(svg);
+            let px = x + w / 2;
+            let py = y + h / 2;
+            if (cx != null) {
+                const { s, r } = skala(svg);
+                px = x + (cx - r.left - (r.width - w / s) / 2) * s;
+                py = y + (cy - r.top - (r.height - h / s) / 2) * s;
+            }
+            pasang(svg, [px - (px - x) / f, py - (py - y) / f, w / f]);
+        }
+        function semula(svg) {
+            svg.setAttribute('viewBox', asal(svg).join(' '));
+            svg.closest('.line-map-iso').removeAttribute('data-zoom');
+        }
+        const svgDari = (el) => el && el.closest ? el.closest('.line-map-iso .iso-svg') : null;
+
+        document.addEventListener('wheel', function(e) {
+            const svg = svgDari(e.target);
+            if (!svg || !(e.ctrlKey || e.metaKey)) return;
+            e.preventDefault();
+            zoom(svg, Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY);
+        }, { passive: false });
+
+        const jari = new Map();
+        let svgAktif = null;
+        let jarakAwal = 0;
+        const jarak = () => { const [a, b] = [...jari.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+        document.addEventListener('pointerdown', function(e) {
+            const svg = svgDari(e.target);
+            if (!svg) return;
+            svgAktif = svg;
+            jari.set(e.pointerId, [e.clientX, e.clientY]);
+            if (jari.size === 2) jarakAwal = jarak();
+        });
+        document.addEventListener('pointermove', function(e) {
+            if (!svgAktif || !jari.has(e.pointerId)) return;
+            const lama = jari.get(e.pointerId);
+            jari.set(e.pointerId, [e.clientX, e.clientY]);
+            if (jari.size === 2) {
+                const d = jarak();
+                const [a, b] = [...jari.values()];
+                zoom(svgAktif, d / jarakAwal, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+                jarakAwal = d;
+                return;
+            }
+            const kotak = svgAktif.closest('.line-map-iso');
+            if (!kotak.hasAttribute('data-zoom')) return;
+            kotak.setAttribute('data-geser', '');
+            const [x, y, w] = vb(svgAktif);
+            const { s } = skala(svgAktif);
+            pasang(svgAktif, [x - (e.clientX - lama[0]) * s, y - (e.clientY - lama[1]) * s, w]);
+        });
+        const lepas = function(e) {
+            jari.delete(e.pointerId);
+            if (!jari.size && svgAktif) {
+                svgAktif.closest('.line-map-iso')?.removeAttribute('data-geser');
+                svgAktif = null;
+            }
+        };
+        document.addEventListener('pointerup', lepas);
+        document.addEventListener('pointercancel', lepas);
+        document.addEventListener('dblclick', function(e) {
+            const svg = svgDari(e.target);
+            if (svg) semula(svg);
+        });
+
+        $(document).on('click', '[data-peta-zoom]', function() {
+            const svg = this.closest('.line-map-iso').querySelector('.iso-svg');
+            const aksi = this.dataset.petaZoom;
+            if (aksi === 'reset') semula(svg);
+            else zoom(svg, aksi === 'in' ? 1.4 : 1 / 1.4);
+        });
+
+        const simpanan = new Map();
+        const bersih = (el) => {
+            const c = el.cloneNode(true);
+            const svg = c.querySelector('.iso-svg');
+            if (svg && svg.dataset.vbAsal) svg.setAttribute('viewBox', svg.dataset.vbAsal);
+            c.removeAttribute('data-zoom');
+            c.removeAttribute('data-memuat');
+            return c.outerHTML;
+        };
+        $(document).on('click', '[data-peta-putar]', async function() {
+            const kotak = this.closest('.line-map-iso');
+            const kini = Number(kotak.dataset.arah || 0);
+            const arah = (kini + Number(this.dataset.petaPutar) + 4) % 4;
+            const tombol = kotak.querySelectorAll('.peta-kontrol button');
+            if (!simpanan.has(kini)) simpanan.set(kini, bersih(kotak));
+            kotak.setAttribute('data-memuat', '');
+            tombol.forEach((b) => { b.disabled = true; });
+            const url = new URL(location.href);
+            url.searchParams.set('arah', arah);
+            try {
+                if (!simpanan.has(arah)) {
+                    const res = await fetch(url, { credentials: 'same-origin' });
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+                    const baru = doc.querySelector('.line-map-iso[data-arah]');
+                    if (!baru) throw new Error('peta tidak ada di respons');
+                    simpanan.set(arah, baru.outerHTML);
+                }
+                const wadah = document.createElement('div');
+                wadah.innerHTML = simpanan.get(arah);
+                const el = wadah.firstElementChild;
+                el.hidden = kotak.hidden;
+                kotak.replaceWith(el);
+                history.replaceState(history.state, '', url);
+            } catch (err) {
+                kotak.removeAttribute('data-memuat');
+                tombol.forEach((b) => { b.disabled = false; });
+                if (typeof window.appToast === 'function') window.appToast('error', 'Gagal memutar peta. Coba lagi.');
+            }
+        });
+    })();
 
     $(document).ready(function() {
         // ===== DataTable guard (biar ga error kalau plugin gak ada)

@@ -19,6 +19,12 @@ kabinet dengan fixture dan monitor, meja/meja assy/meja inspeksi, conveyor,
 bin/troli, panel listrik, robot. Ukurannya mengikuti tapak; rupa persis tiap
 unit tidak tersedia di denah. Lampu menara mengikuti status mesin line.
 
+Peta bisa di-zoom (tombol, Ctrl/⌘ + scroll, cubit dua jari; seret untuk geser
+saat diperbesar, klik dua kali untuk kembali) dan diputar 90 derajat. Keempat
+arah dibangun offline: `AS1.json` (arah 0), `AS1@1.json` .. `AS1@3.json`, dan
+`worker@N.svg`. Halaman memuat arah `?arah=N`; tombol putar mengambil halaman
+yang sama dengan arah lain sekali, lalu menyimpannya di memori.
+
 Jenis dan nama tiap tapak ada di `tools/anatomy/jenis.json`, dibaca dari
 denahnya (bukan OCR) dan dikunci ke sha256 gambar. Tapak tanpa bacaan, atau
 yang bentuknya bukan persegi (conveyor U, chute miring), tetap digambar sebagai

@@ -67,7 +67,7 @@ class LineMapIsoTest extends TestCase
 
     public function test_all_built_floorplans_match_their_sources_and_render_without_invalid_coordinates(): void
     {
-        $files = glob(resource_path('maps/*.json'));
+        $files = preg_grep('/@\d\.json$/', glob(resource_path('maps/*.json')), PREG_GREP_INVERT);
         $this->assertCount(28, $files);
         foreach ($files as $file) {
             $photo = pathinfo($file, PATHINFO_FILENAME).'.png';
@@ -113,7 +113,7 @@ class LineMapIsoTest extends TestCase
          */
         $jenis = json_decode(file_get_contents(base_path('tools/anatomy/jenis.json')), true);
         $model = 0;
-        foreach (glob(resource_path('maps/*.json')) as $file) {
+        foreach (preg_grep('/@\d\.json$/', glob(resource_path('maps/*.json')), PREG_GREP_INVERT) as $file) {
             $layout = json_decode(file_get_contents($file), true);
             $photo = pathinfo($file, PATHINFO_FILENAME).'.png';
             $this->assertSame($jenis[$photo]['sha256'] ?? null, $layout['sha256'], $photo);
@@ -133,5 +133,32 @@ class LineMapIsoTest extends TestCase
 
         $this->assertStringContainsString('data-mesin="stop"', $html);
         $this->assertStringContainsString('iso-lamp iso-lamp-r', $html);
+    }
+
+    public function test_empat_arah_pandang_tersedia_dan_saling_berbeda(): void
+    {
+        $views = array_map(fn ($a) => LineMapLayout::forPhoto('AS600.png', $a), [0, 1, 2, 3]);
+
+        foreach ($views as $a => $v) {
+            $this->assertNotNull($v, 'arah '.$a);
+            $this->assertSame($a, $v['arah']);
+            $this->assertCount(28, $v['objects']);
+        }
+        // arah kamera ke penonton berputar 90 derajat tiap langkah
+        $this->assertSame([[1, 1], [-1, 1], [-1, -1], [1, -1]], array_column($views, 'view'));
+        $this->assertNotSame($views[0]['objects'][0]['svg'], $views[1]['objects'][0]['svg']);
+        // arah di luar 0..3 jatuh ke arah 0, tidak membaca berkas sembarangan
+        $this->assertSame(0, LineMapLayout::forPhoto('AS600.png', 7)['arah']);
+    }
+
+    public function test_kontrol_zoom_dan_putar_ada_di_peta(): void
+    {
+        $html = $this->renderMap(['line' => new Line(['name' => 'X', 'photo' => 'AS600.png']), 'petaArah' => 2,
+            'petaLayout' => LineMapLayout::forPhoto('AS600.png', 2)]);
+
+        $this->assertStringContainsString('data-arah="2"', $html);
+        foreach (['data-peta-putar="-1"', 'data-peta-putar="1"', 'data-peta-zoom="in"', 'data-peta-zoom="out"', 'data-peta-zoom="reset"'] as $tombol) {
+            $this->assertStringContainsString($tombol, $html);
+        }
     }
 }

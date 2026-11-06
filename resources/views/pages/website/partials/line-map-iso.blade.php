@@ -14,6 +14,7 @@
          * tengah, yang salah untuk conveyor panjang.
          */
         $objek = array_values($layout['objects']);
+        [$vx, $vy] = $layout['view'] ?? [1, 1];
         $slot = array_fill(0, count($objek) + 1, []);
         $bounds = collect($layout['objects'])->pluck('sourceBounds');
         $screen = collect($layout['objects'])->flatMap(fn($object) => $object['screenPoints'])->all();
@@ -25,16 +26,20 @@
             $posisi = 0;
             foreach ($objek as $i => $o) {
                 [$rx, $ry, $rw, $rd] = $o['rect'];
-                $belakang = $rx + $rw <= $x - 1.5 || $ry + $rd <= $y - 1.5;
-                $depan = $x + 1.5 <= $rx || $y + 1.5 <= $ry;
-                if ($belakang === $depan) {
-                    $belakang = $rx + $rw / 2 + $ry + $rd / 2 < $x + $y;
+                // "jauh" mengikuti arah kamera ($vx, $vy = arah ke penonton)
+                $jauhX = $vx > 0 ? $rx + $rw <= $x - 1.5 : $rx >= $x + 1.5;
+                $jauhY = $vy > 0 ? $ry + $rd <= $y - 1.5 : $ry >= $y + 1.5;
+                $dekatX = $vx > 0 ? $x + 1.5 <= $rx : $x - 1.5 >= $rx + $rw;
+                $dekatY = $vy > 0 ? $y + 1.5 <= $ry : $y - 1.5 >= $ry + $rd;
+                $belakang = $jauhX || $jauhY;
+                if ($belakang === ($dekatX || $dekatY)) {
+                    $belakang = ($rx + $rw / 2) * $vx + ($ry + $rd / 2) * $vy < $x * $vx + $y * $vy;
                 }
                 if ($belakang) {
                     $posisi = $i + 1;
                 }
             }
-            $slot[$posisi][] = ['kind' => 'operator', 'depth' => $x + $y, 'data' => $person + ['sx' => $sx, 'sy' => $sy]];
+            $slot[$posisi][] = ['kind' => 'operator', 'depth' => $x * $vx + $y * $vy, 'data' => $person + ['sx' => $sx, 'sy' => $sy]];
             $bounds->push([$person['fx'] - .035, $person['fy'] - .035, $person['fx'] + .035, $person['fy'] + .035]);
             $screen[] = [$sx - 14, $sy + 8];
             $screen[] = [$sx + 14, $sy + 18 * $layout['z']];
@@ -66,7 +71,15 @@
         $floorPath = 'M'.implode('L', array_map(fn($p) => round($p[0], 2).' '.round($p[1], 2), $floorCorners)).'Z';
         $key = 'iso-'.substr(hash('sha256', (string) ($line->id ?? $line->name)), 0, 12);
     @endphp
-    <div class="iso line-map-iso">
+    <div class="iso line-map-iso" data-arah="{{ $petaArah ?? 0 }}">
+        <div class="peta-kontrol" role="group" aria-label="Kontrol peta">
+            <button type="button" data-peta-putar="-1" title="Putar ke kiri" aria-label="Putar ke kiri"><i class="ti ti-rotate"></i></button>
+            <button type="button" data-peta-putar="1" title="Putar ke kanan" aria-label="Putar ke kanan"><i class="ti ti-rotate-clockwise"></i></button>
+            <span class="peta-kontrol-sekat" aria-hidden="true"></span>
+            <button type="button" data-peta-zoom="out" title="Perkecil" aria-label="Perkecil"><i class="ti ti-minus"></i></button>
+            <button type="button" data-peta-zoom="in" title="Perbesar" aria-label="Perbesar"><i class="ti ti-plus"></i></button>
+            <button type="button" data-peta-zoom="reset" title="Kembali ke semula" aria-label="Kembali ke semula"><i class="ti ti-focus-centered"></i></button>
+        </div>
         <svg xmlns="http://www.w3.org/2000/svg" data-mesin="{{ $line->status_machine ?? '' }}" class="iso-svg" viewBox="{{ $left }} {{ $top }} {{ $width }} {{ $height }}"
             role="img" aria-label="Denah isometrik {{ $line->name }}, mengikuti tapak pada denah asli">
             <defs>
@@ -112,7 +125,7 @@
                 @endif
             @endforeach
         </svg>
-        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif</small>
+        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · Ctrl + scroll / cubit untuk zoom, seret untuk geser</small>
     </div>
 @else
     <div class="line-map-iso" hidden><p class="text-muted">Denah ISO belum tersedia untuk gambar ini. Gunakan tampilan Denah.</p></div>

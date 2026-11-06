@@ -4,13 +4,17 @@ namespace App\Services;
 
 class LineMapLayout
 {
-    public static function forPhoto(?string $photo): ?array
+    /**
+     * @param int $arah arah pandang 0..3 (diputar 90 derajat); 0 = berkas tanpa akhiran
+     */
+    public static function forPhoto(?string $photo, int $arah = 0): ?array
     {
+        $akhiran = $arah > 0 && $arah < 4 ? '@'.$arah : '';
         if (!$photo || basename($photo) !== $photo) {
             return null;
         }
-        $manifestPath = resource_path('maps/'.pathinfo($photo, PATHINFO_FILENAME).'.json');
-        $workerPath = resource_path('maps/worker.svg');
+        $manifestPath = resource_path('maps/'.pathinfo($photo, PATHINFO_FILENAME).$akhiran.'.json');
+        $workerPath = resource_path('maps/worker'.$akhiran.'.svg');
         if (!is_file($manifestPath) || !is_file($workerPath)) {
             return null;
         }

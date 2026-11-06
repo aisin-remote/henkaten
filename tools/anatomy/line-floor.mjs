@@ -8,18 +8,24 @@ import { pabrik } from './mesin.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
-const P = { origin: [0, 0], scale: 2, azimuth: 45, elevation: 38 };
-const AX = k.axisVector(P, [1, 0, 0]);
-const AY = k.axisVector(P, [0, 1, 0]);
-const Z = k.iso([0, 0, 1], P)[1];
+/*
+ * Empat arah pandang (diputar 90 derajat) dibangun sekaligus. Arah 0 = 45 derajat,
+ * berkasnya tanpa akhiran; arah 1..3 berakhiran @1..@3. Halaman cuma memuat
+ * arah yang sedang dilihat; arah lain diambil saat tombol putar ditekan.
+ */
+const ARAH = [45, 135, 225, 315];
+let P = { origin: [0, 0], scale: 2, azimuth: ARAH[0], elevation: 38 };
+let AX = k.axisVector(P, [1, 0, 0]);
+let AY = k.axisVector(P, [0, 1, 0]);
+let Z = k.iso([0, 0, 1], P)[1];
 const at = point => k.iso(point, P);
 const round = number => Math.round(number * 1000) / 1000;
 const layouts = JSON.parse(readFileSync(join(HERE, 'layouts.json'), 'utf8'));
-const output = {};
+let output = {};
 // Jenis + nama tiap tapak, dibaca manusia dari denahnya (lihat docs/line-map-iso.md).
 // Kalau denahnya berubah (sha256 lain), bacaan lama tidak dipakai: tapaknya jatuh ke balok.
 const jenisSemua = JSON.parse(readFileSync(join(HERE, 'jenis.json'), 'utf8'));
-const fab = pabrik(P);
+let fab = pabrik(P);
 const KODE = /^(?:[A-Z]{2,5}\d{2,4}|MM)$/;
 // Label di muka mesin cuma kode pendek; nama lengkap ada di tooltip (<title>).
 const kodeDari = (nama) => {
@@ -27,6 +33,14 @@ const kodeDari = (nama) => {
   return KODE.test(kode) || kode.length <= 11 ? kode : '';
 };
 
+mkdirSync(join(ROOT, 'resources/maps'), { recursive: true });
+for (const [arah, azimuth] of ARAH.entries()) {
+P = { ...P, azimuth };
+AX = k.axisVector(P, [1, 0, 0]);
+AY = k.axisVector(P, [0, 1, 0]);
+Z = k.iso([0, 0, 1], P)[1];
+fab = pabrik(P);
+output = {};
 for (const [photo, layout] of Object.entries(layouts)) {
   const worldWidth = 200, worldDepth = worldWidth * layout.height / layout.width;
   const floor = ([x, y], z = 0) => [(x - .5) * worldWidth, (y - .5) * worldDepth, z];
@@ -110,7 +124,9 @@ for (const [photo, layout] of Object.entries(layouts)) {
   }
   urutkan(objects);
   output[photo] = { sha256: layout.sha256, width: layout.width, height: layout.height,
-    worldWidth, worldDepth, ax: AX, ay: AY, z: Z,
+    worldWidth, worldDepth, ax: AX, ay: AY, z: Z, arah,
+    // arah pandang ke penonton: dipakai Blade untuk menyisipkan operator
+    view: [Math.sign(camera.cosA), Math.sign(camera.sinA)],
     textureMatrix: [AX[0] * worldWidth / layout.width, AX[1] * worldWidth / layout.width,
       AY[0] * worldDepth / layout.height, AY[1] * worldDepth / layout.height,
       ...at([-worldWidth / 2, -worldDepth / 2, 0])].map(round), objects };
@@ -122,7 +138,7 @@ for (const [photo, layout] of Object.entries(layouts)) {
  * Titik tengah saja tidak cukup: conveyor 20 m di belakang sebuah mesin bisa
  * punya titik tengah yang LEBIH dekat dari mesin itu, lalu tergambar menimpa
  * atapnya. Aturannya: A digambar sebelum B kalau A seluruhnya berada di sisi
- * jauh B (x atau y lebih kecil — kamera melihat dari +x,+y), hanya untuk
+ * jauh B (menurut arah kamera), hanya untuk
  * pasangan yang bertumpuk di layar. Sisanya diurutkan dengan kedalaman tengah.
  */
 function urutkan(objects) {
@@ -134,7 +150,12 @@ function urutkan(objects) {
   const n = objects.length;
   const masuk = new Array(n).fill(0);
   const keluar = objects.map(() => []);
-  const dibelakang = (a, c) => a.rect[0] + a.rect[2] <= c.rect[0] + 0.05 || a.rect[1] + a.rect[3] <= c.rect[1] + 0.05;
+  // "jauh" bergantung arah kamera: sisi x/y yang menjauhi penonton
+  const cam = k.cameraOf(P);
+  const lewat = (a0, a1, c0, c1, tanda) => (tanda > 0 ? a1 <= c0 + 0.05 : a0 >= c1 - 0.05);
+  const dibelakang = (a, c) =>
+    lewat(a.rect[0], a.rect[0] + a.rect[2], c.rect[0], c.rect[0] + c.rect[2], cam.cosA)
+    || lewat(a.rect[1], a.rect[1] + a.rect[3], c.rect[1], c.rect[1] + c.rect[3], cam.sinA);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const [p, q] = [b[i], b[j]];
     if (p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1]) continue;
@@ -156,11 +177,12 @@ function urutkan(objects) {
   objects.splice(0, n, ...hasil, ...sisa);
 }
 
-mkdirSync(join(ROOT, 'resources/maps'), { recursive: true });
+const akhiran = arah ? `@${arah}` : '';
 for (const [photo, layout] of Object.entries(output)) {
-  writeFileSync(join(ROOT, 'resources/maps', photo.replace(/\.png$/i, '.json')), JSON.stringify(layout));
+  writeFileSync(join(ROOT, 'resources/maps', photo.replace(/\.png$/i, `${akhiran}.json`)), JSON.stringify(layout));
 }
-writeFileSync(join(ROOT, 'resources/maps/worker.svg'), worker(P));
+writeFileSync(join(ROOT, `resources/maps/worker${akhiran}.svg`), worker(P));
+}
 /*
  * Tema kit kebalikan dari tema app: kit GELAP secara bawaan dan terangnya
  * opt-in, app sebaliknya. Dua tukar ini membaliknya — blok gelap dipindah ke
@@ -214,6 +236,16 @@ writeFileSync(join(ROOT, 'public/css/anatomy-iso.css'), css + `
 [data-mesin="running"] .iso-lamp-g>.iso-top,[data-mesin="running"] .iso-lamp-g>.iso-shade{fill:var(--c-ok,#30a46c)}
 [data-mesin="henkaten"] .iso-lamp-a>.iso-top,[data-mesin="henkaten"] .iso-lamp-a>.iso-shade{fill:var(--c-warn,#e5a000)}
 [data-mesin="stop"] .iso-lamp-r>.iso-top,[data-mesin="stop"] .iso-lamp-r>.iso-shade{fill:var(--c-ng,#e5484d)}
+.line-map-iso{position:relative}
+.line-map-iso .iso-svg{touch-action:pan-y;cursor:default;user-select:none}
+.line-map-iso[data-zoom] .iso-svg{touch-action:none;cursor:grab}
+.line-map-iso[data-geser] .iso-svg{cursor:grabbing}
+.line-map-iso[data-memuat] .iso-svg{opacity:.45;transition:opacity .2s}
+.peta-kontrol{position:absolute;top:0;right:0;z-index:2;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--c-card,#fff) 88%,transparent);border:1px solid var(--c-line,#e3e3df);box-shadow:var(--sh-lift,none)}
+.peta-kontrol button{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:999px;background:none;color:var(--c-ink-muted,#666);font-size:16px}
+.peta-kontrol button:hover{background:var(--c-surface,#f2f2ef);color:var(--c-ink,#111)}
+.peta-kontrol button:disabled{opacity:.4}
+.peta-kontrol-sekat{width:1px;height:18px;background:var(--c-line,#e3e3df);margin:0 2px}
 .iso-note{display:block;margin-top:8px;color:var(--c-ink-muted,#777);font-size:11px;line-height:1.5}
 .map-switch button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:560px){.line-map-iso .iso-svg{min-height:180px}}
