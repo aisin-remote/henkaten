@@ -7,8 +7,11 @@ export function worker(P) {
   const parts = [];
   // pasangan kiri/kanan: yang jauh dari kamera digambar dulu (berlaku di 4 arah)
   const jauhDulu = (xs) => [...xs].sort((a, b) => k.depthOf([a, 0, 0], P) - k.depthOf([b, 0, 0], P));
-  for (const x of jauhDulu([-1.9, .3])) parts.push(S(k.slabOf({ x, y: -1.2, w: 1.6, d: 2.8, r: .7 }, 0, 1.2, P, 3), { tone: 'lo' }));
-  for (const x of jauhDulu([-1.1, 1.1])) parts.push(S(k.cylinder(x, 0, .85, 1.2, 6.2, P, 16), { tone: 'mid' }));
+  // Sepatu + tungkainya satu rakitan per sisi (iso-kaki): langkahnya diangkat
+  // CSS, dan sepatu tidak boleh ketinggalan di lantai saat kakinya naik.
+  const sepatu = (x) => S(k.slabOf({ x: x - .8, y: -1.2, w: 1.6, d: 2.8, r: .7 }, 0, 1.2, P, 3), { tone: 'lo' });
+  const tungkai = (x) => S(k.cylinder(x, 0, .85, 1.2, 6.2, P, 16), { tone: 'mid' });
+  jauhDulu([-1.1, 1.1]).forEach((x, i) => parts.push(`<g class="iso-kaki iso-kaki-${i ? 'a' : 'b'}">${sepatu(x)}${tungkai(x)}</g>`));
   // lengan jauh di belakang badan, lengan dekat di depannya
   const [lenganJauh, lenganDekat] = jauhDulu([-2.75, 2.75]);
   // nama kelas lengan dipakai animasi "sedang bekerja" (lihat ISO_CSS di line-floor.mjs)

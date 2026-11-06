@@ -24,7 +24,15 @@ kiri/kanan = putar 90 derajat tiap ~80 px, seret saat diperbesar = geser, klik
 kanan atau Shift + seret = putar saat diperbesar, cubit dua jari = zoom, klik
 dua kali = kembali. Klik patung operator memunculkan kartu namanya (foto,
 pos, NPK, hadir); klik lagi, klik di luar, atau Esc menutupnya. Operator yang
-ada di peta terlihat bekerja (lengan mengayun, badan naik-turun, murni CSS);
+ada di peta terlihat bekerja: lengan mengayun, kaki melangkah, badan
+naik-turun, dan sesekali berjalan ke tapak terdekat lalu KEMBALI ke posnya.
+Titik diamnya tetap pos aslinya, jadi peta tidak berbohong soal siapa di pos
+mana. Urutan gambar dikunci di pos itu, jadi tujuannya dibatasi: berdiri 40 cm
+di LUAR tepi tapak (bukan di tengahnya), jalan 60 cm - 2,5 m, jalurnya tidak
+memotong tapak lain, dan hanya ke arah penonton atau menyamping -- kalau
+menjauh, patungnya tetap tergambar di atas mesin yang dilewatinya dan terlihat
+seperti naik ke atas mesin. Operator yang tidak punya tujuan bersih tetap
+bekerja di posnya. Semua murni CSS;
 yang diam cuma kalau line stop/off. Yang belum scan ikut bergerak, tandanya
 tetap dari patungnya yang redup. Mesin ikut hidup selama `status_machine` jalan: ram press
 menekan lalu naik, lengan robot mengayun, layar HMI berkedip. Lampu menara

@@ -18,14 +18,84 @@
         $slot = array_fill(0, count($objek) + 1, []);
         $bounds = collect($layout['objects'])->pluck('sourceBounds');
         $screen = collect($layout['objects'])->flatMap(fn($object) => $object['screenPoints'])->all();
+        /*
+         * Ruas jalan memotong tapak? (metode slab pada ruas garis) Dipakai supaya
+         * operator tidak berjalan menembus mesin lain di tengah jalan -- dari atas
+         * itu terlihat seperti naik ke atas mesinnya.
+         */
+        $lewat = function ($x0, $y0, $x1, $y1, $r) {
+            [$rx, $ry, $rw, $rd] = $r;
+            $t0 = 0;
+            $t1 = 1;
+            foreach ([[$x1 - $x0, $x0, $rx, $rx + $rw], [$y1 - $y0, $y0, $ry, $ry + $rd]] as [$d, $p, $lo, $hi]) {
+                if (abs($d) < 0.01) {
+                    if ($p < $lo || $p > $hi) {
+                        return false;
+                    }
+                    continue;
+                }
+                [$a, $b] = [($lo - $p) / $d, ($hi - $p) / $d];
+                $t0 = max($t0, min($a, $b));
+                $t1 = min($t1, max($a, $b));
+                if ($t0 > $t1) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
         foreach ($petaIso ?? [] as $person) {
             [$x, $y] = $floorPoint($person['fx'], $person['fy']);
             [$sx, $sy] = $project($x, $y);
             // Operator punya tapak +-1,5. Benda di belakangnya kalau terpisah di
             // sisi jauh (x atau y lebih kecil); kalau tidak tegas, kedalaman tengah.
             $posisi = 0;
+            /*
+             * Tujuan "ke mesin lain": berdiri di LANTAI 4 (40 cm) dari tepi tapak
+             * terdekat, bukan di titik tengahnya -- kalau ke tengah, operatornya
+             * kelihatan naik ke atas mesin. Jalannya 6..25 (60 cm .. 2,5 m) dan
+             * jalurnya tidak boleh memotong tapak mana pun.
+             *
+             * Hanya ke arah penonton atau menyamping: urutan gambar dikunci di
+             * posisi pos, jadi kalau dia berjalan MENJAUH dia tetap tergambar di
+             * atas mesin yang dilewatinya -- persis yang mau dihindari. Ke arah
+             * penonton, paling jauh dia hilang di balik mesin, dan itu wajar.
+             */
+            $jarak = INF;
+            $tujuan = null;
+            $dalam = $x * $vx + $y * $vy;
             foreach ($objek as $i => $o) {
                 [$rx, $ry, $rw, $rd] = $o['rect'];
+                $dx = $rx + $rw / 2 - $x;
+                $dy = $ry + $rd / 2 - $y;
+                $panjang = hypot($dx, $dy);
+                if ($panjang > 0.01) {
+                    // t saat garis pos->tengah menyentuh tepi tapak (metode slab)
+                    $tx = abs($dx) < 0.01 ? -INF : (($dx > 0 ? $rx : $rx + $rw) - $x) / $dx;
+                    $ty = abs($dy) < 0.01 ? -INF : (($dy > 0 ? $ry : $ry + $rd) - $y) / $dy;
+                    $t = max($tx, $ty) - 4 / $panjang;
+                    $langkah = $t * $panjang;
+                    [$px, $py] = [$x + $dx * $t, $y + $dy * $t];
+                    if ($langkah >= 6 && $langkah <= 25 && $langkah < $jarak
+                        && $px * $vx + $py * $vy >= $dalam - 1) {
+                        $bersih = true;
+                        foreach ($objek as $lain) {
+                            [$lx, $ly, $lw, $ld] = $lain['rect'];
+                            // tapak tempat dia berdiri sekarang tidak dihitung
+                            if ($x >= $lx && $x <= $lx + $lw && $y >= $ly && $y <= $ly + $ld) {
+                                continue;
+                            }
+                            if ($lewat($x, $y, $px, $py, $lain['rect'])) {
+                                $bersih = false;
+                                break;
+                            }
+                        }
+                        if ($bersih) {
+                            $jarak = $langkah;
+                            $tujuan = [$px, $py];
+                        }
+                    }
+                }
                 // "jauh" mengikuti arah kamera ($vx, $vy = arah ke penonton)
                 $jauhX = $vx > 0 ? $rx + $rw <= $x - 1.5 : $rx >= $x + 1.5;
                 $jauhY = $vy > 0 ? $ry + $rd <= $y - 1.5 : $ry >= $y + 1.5;
@@ -39,10 +109,20 @@
                     $posisi = $i + 1;
                 }
             }
-            $slot[$posisi][] = ['kind' => 'operator', 'depth' => $x * $vx + $y * $vy, 'data' => $person + ['sx' => $sx, 'sy' => $sy]];
+            $wx = $wy = 0;
+            if ($tujuan) {
+                [$tsx, $tsy] = $project($tujuan[0], $tujuan[1]);
+                $wx = round($tsx - $sx, 2);
+                $wy = round($tsy - $sy, 2);
+            }
+            $slot[$posisi][] = ['kind' => 'operator', 'depth' => $x * $vx + $y * $vy,
+                'data' => $person + ['sx' => $sx, 'sy' => $sy, 'wx' => $wx, 'wy' => $wy]];
             $bounds->push([$person['fx'] - .035, $person['fy'] - .035, $person['fx'] + .035, $person['fy'] + .035]);
-            $screen[] = [$sx - 14, $sy + 8];
-            $screen[] = [$sx + 14, $sy + 18 * $layout['z']];
+            // kotak gambar ikut menampung ujung jalannya, supaya tidak terpotong di tepi
+            foreach ([[0, 0], [$wx, $wy]] as [$ox, $oy]) {
+                $screen[] = [$sx + $ox - 14, $sy + $oy + 8];
+                $screen[] = [$sx + $ox + 14, $sy + $oy + 18 * $layout['z']];
+            }
         }
         $scene = collect();
         foreach ($objek as $i => $o) {
@@ -125,9 +205,14 @@
                         style="--jeda:-{{ ((int) $data['pos'] % 7) * 410 }}ms"
                         transform="translate({{ $data['sx'] }} {{ $data['sy'] }})">
                         <title>Pos {{ $data['pos'] }} · {{ $data['nama'] }}{{ $data['npk'] ? ' · '.$data['npk'] : '' }}{{ $data['hadir'] ? '' : ' · belum scan' }}</title>
-                        {{-- patungnya kurus: kotak tembus pandang ini yang jadi sasaran klik --}}
-                        <rect x="-9" y="-38" width="18" height="42" fill="transparent"/>
-                        <g class="iso-kerja">{!! $layout['worker'] !!}</g>
+                        {{-- --wx/--wy: pergeseran layar ke mesin tujuan, dihitung di atas --}}
+                        {{-- tanpa tujuan yang bersih, tidak ada kelas jalan: tidak ada animasi kosong --}}
+                        <g @class(['iso-jalan' => ($data['wx'] ?? 0) || ($data['wy'] ?? 0)])
+                            style="--wx:{{ $data['wx'] ?? 0 }};--wy:{{ $data['wy'] ?? 0 }}">
+                            {{-- patungnya kurus: kotak tembus pandang ini yang jadi sasaran klik, ikut jalan --}}
+                            <rect x="-9" y="-38" width="18" height="42" fill="transparent"/>
+                            <g class="iso-kerja">{!! $layout['worker'] !!}</g>
+                        </g>
                     </g>
                 @endif
             @endforeach

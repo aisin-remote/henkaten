@@ -132,10 +132,16 @@
  */
 @keyframes iso-ayun{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 @keyframes iso-goyang{from{transform:translateY(-.35px)}to{transform:translateY(.35px)}}
+@keyframes iso-langkah{from{transform:translateY(0)}to{transform:translateY(-1.2px)}}
+/* pergi ke mesin tujuan, kerja di sana, lalu pulang ke posnya sendiri */
+@keyframes iso-jalan{0%,9%{transform:translate(0,0)}33%,59%{transform:translate(calc(var(--wx,0) * 1px),calc(var(--wy,0) * 1px))}83%,100%{transform:translate(0,0)}}
 .iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-lengan{transform-box:fill-box;transform-origin:50% 10%;animation:iso-ayun 1.7s var(--jeda,0s) ease-in-out infinite alternate}
 .iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-lengan-b{animation-direction:alternate-reverse}
 .iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-kerja{animation:iso-goyang .85s var(--jeda,0s) ease-in-out infinite alternate}
-@media(prefers-reduced-motion:reduce){.iso-lengan,.iso-kerja{animation:none}}
+.iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-kaki{animation:iso-langkah 1.7s var(--jeda,0s) ease-in-out infinite alternate}
+.iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-kaki-a{animation-direction:alternate-reverse}
+.iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-jalan{animation:iso-jalan 17s calc(var(--jeda,0s) * 7) ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.iso-lengan,.iso-kerja,.iso-kaki,.iso-jalan{animation:none}}
 /*
  * Mesin ikut hidup selama line belum berhenti (running atau henkaten): ram
  * press menekan lalu naik lagi, lengan robot mengayun, layar HMI berkedip,
