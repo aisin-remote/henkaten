@@ -28,9 +28,9 @@ hadir di line yang jalan terlihat bekerja (lengan mengayun, badan naik-turun,
 murni CSS); yang belum scan atau line-nya berhenti diam, jadi geraknya ikut
 memberi tahu keadaan. Mesin ikut hidup selama `status_machine` jalan: ram press
 menekan lalu naik, lengan robot mengayun, layar HMI berkedip. Lampu menara
-berdenyut mengikuti statusnya, henkaten/stop lebih cepat. Semua gerak itu tegak
-atau berputar di layar, jadi benar di keempat arah; gerak menyusuri lantai
-(tote di conveyor) perlu vektor arah per sudut pandang, belum dibuat.
+berdenyut mengikuti statusnya, henkaten/stop lebih cepat. Tote di conveyor
+hanyut mengikuti sabuk: arah layarnya beda tiap sudut pandang, jadi
+pergeserannya dihitung saat build dan ditaruh di `--dx`/`--dy` tiap tote.
 Tombol di pojok peta tetap ada untuk papan ketik. Keempat
 arah dibangun offline: `AS1.json` (arah 0), `AS1@1.json` .. `AS1@3.json`, dan
 `worker@N.svg`. Halaman memuat arah `?arah=N`; tombol putar mengambil halaman

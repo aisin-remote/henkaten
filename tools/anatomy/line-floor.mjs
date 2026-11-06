@@ -244,13 +244,15 @@ writeFileSync(join(ROOT, 'public/css/anatomy-iso.css'), css + `
 @keyframes iso-tekan{0%,22%{transform:translateY(0)}45%,62%{transform:translateY(3px)}100%{transform:translateY(0)}}
 @keyframes iso-ayun-robot{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
 @keyframes iso-denyut{0%,62%{opacity:1}82%{opacity:.4}100%{opacity:1}}
+@keyframes iso-hanyut{0%{transform:translate(0,0);opacity:0}10%,80%{opacity:1}100%{transform:translate(calc(var(--dx,0) * 1px),calc(var(--dy,0) * 1px));opacity:0}}
 @keyframes iso-layar-nyala{0%,70%{opacity:1}80%{opacity:.78}100%{opacity:1}}
 [data-mesin="running"] .iso-ram{animation:iso-tekan 1.8s var(--jeda,0s) ease-in-out infinite}
 [data-mesin="running"] .iso-robot-lengan{transform-box:fill-box;transform-origin:50% 92%;animation:iso-ayun-robot 2.6s var(--jeda,0s) ease-in-out infinite alternate}
 [data-mesin="running"] .iso-layar{animation:iso-layar-nyala 3.1s var(--jeda,0s) steps(1,end) infinite}
+[data-mesin="running"] .iso-hanyut{animation:iso-hanyut 5.2s var(--jeda,0s) linear infinite}
 [data-mesin="running"] .iso-lamp-g,[data-mesin="henkaten"] .iso-lamp-a,[data-mesin="stop"] .iso-lamp-r{animation:iso-denyut 2.8s var(--jeda,0s) ease-in-out infinite}
 [data-mesin="henkaten"] .iso-lamp-a,[data-mesin="stop"] .iso-lamp-r{animation-duration:1.1s}
-@media(prefers-reduced-motion:reduce){.iso-ram,.iso-robot-lengan,.iso-layar,.iso-lamp{animation:none}}
+@media(prefers-reduced-motion:reduce){.iso-ram,.iso-robot-lengan,.iso-layar,.iso-lamp,.iso-hanyut{animation:none}}
 /* Kartu "siapa operator ini" setelah patungnya diklik; isinya dari line.blade.php. */
 .iso-kartu{position:absolute;z-index:3;max-width:calc(100% - 8px);padding:8px 10px;gap:10px;border:1px solid var(--c-line,#e3e3df);border-radius:14px;background:var(--c-card,#fff);box-shadow:var(--sh-lift,0 8px 24px rgba(0,0,0,.16));cursor:pointer}
 .iso-kartu .av{width:32px;height:32px;object-fit:cover}

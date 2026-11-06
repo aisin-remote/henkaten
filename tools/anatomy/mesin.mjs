@@ -246,7 +246,21 @@ export function pabrik(P) {
     for (let u = 0.9; u < len - 0.4; u += 2) roll.push(k.pathOf([F.T(u, 0.6, zb + 0.3), F.T(u, wid - 0.6, zb + 0.3)]));
     out.push(Ln(roll.join(''), { tone: 'faint' }));
     if (!o.kosong && wid > 2.6) {
-      for (let u = len * 0.25; u < len - 3; u += Math.max(12, len * 0.4)) out.push(tote(F, u, 0.9, Math.min(3.4, wid * 1.2), wid - 1.8, zb + 0.3, 2));
+      /*
+       * Tote hanyut mengikuti sabuk. Gerak menyusuri lantai arah layarnya beda
+       * tiap sudut pandang, jadi pergeseran layar untuk sepanjang jalurnya
+       * dihitung di sini (--dx/--dy) dan CSS tinggal memakainya; satu aturan
+       * animasi tetap benar di keempat arah. Jaraknya berhenti sebelum ujung
+       * sabuk supaya tote tidak melayang keluar.
+       */
+      const [ux, uy] = k.axisVector(P, sub(F.W(1, 0, 0), F.W(0, 0, 0)));
+      const r2 = (v) => Math.round(v * 100) / 100;
+      for (let u = len * 0.25; u < len - 3; u += Math.max(12, len * 0.4)) {
+        const tl = Math.min(3.4, wid * 1.2);
+        const jalan = Math.min(10, len - 1.2 - u - tl);
+        const g = tote(F, u, 0.9, tl, wid - 1.8, zb + 0.3, 2);
+        out.push(jalan > 1.5 ? `<g class="iso-hanyut" style="--dx:${r2(ux * jalan)};--dy:${r2(uy * jalan)}">${g}</g>` : g);
+      }
     }
     for (const u of stations) out.push(slab(F, u, wid - 1.1, 0.8, 0.8, 0, zb - 0.4, { tone: 'mid' }));
     out.push(slab(F, 0, wid - 0.6, len, 0.6, zb - 0.6, 1.9, { tone: 'mid' }));
