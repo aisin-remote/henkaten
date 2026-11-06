@@ -124,17 +124,17 @@
 .iso-man[data-hadir="0"]{opacity:.45}
 .iso-man{cursor:pointer}
 /*
- * Operator yang hadir terlihat bekerja: lengan mengayun, badan naik-turun
- * sedikit. Henkaten TETAP bekerja (henkaten man = orangnya diganti, bukan
- * kerjanya berhenti); yang diam cuma line stop/off dan orang yang belum scan,
- * jadi geraknya ikut memberi tahu keadaan, bukan cuma hiasan.
+ * Operator terlihat bekerja: lengan mengayun, badan naik-turun sedikit.
+ * Henkaten TETAP bekerja (henkaten man = orangnya diganti, bukan kerjanya
+ * berhenti); yang diam cuma line stop/off. Yang belum scan ikut bergerak,
+ * tandanya tetap dari redupnya (data-hadir="0").
  * --jeda (dari nomor pos) membuat mereka tidak serempak seperti robot.
  */
 @keyframes iso-ayun{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 @keyframes iso-goyang{from{transform:translateY(-.35px)}to{transform:translateY(.35px)}}
-.iso-man:is([data-st="running"],[data-st="henkaten"])[data-hadir="1"] .iso-lengan{transform-box:fill-box;transform-origin:50% 10%;animation:iso-ayun 1.7s var(--jeda,0s) ease-in-out infinite alternate}
-.iso-man:is([data-st="running"],[data-st="henkaten"])[data-hadir="1"] .iso-lengan-b{animation-direction:alternate-reverse}
-.iso-man:is([data-st="running"],[data-st="henkaten"])[data-hadir="1"] .iso-kerja{animation:iso-goyang .85s var(--jeda,0s) ease-in-out infinite alternate}
+.iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-lengan{transform-box:fill-box;transform-origin:50% 10%;animation:iso-ayun 1.7s var(--jeda,0s) ease-in-out infinite alternate}
+.iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-lengan-b{animation-direction:alternate-reverse}
+.iso-man:is([data-st="running"],[data-st="henkaten"]) .iso-kerja{animation:iso-goyang .85s var(--jeda,0s) ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.iso-lengan,.iso-kerja{animation:none}}
 /*
  * Mesin ikut hidup selama line belum berhenti (running atau henkaten): ram

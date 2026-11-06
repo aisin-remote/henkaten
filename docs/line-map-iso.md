@@ -24,9 +24,9 @@ kiri/kanan = putar 90 derajat tiap ~80 px, seret saat diperbesar = geser, klik
 kanan atau Shift + seret = putar saat diperbesar, cubit dua jari = zoom, klik
 dua kali = kembali. Klik patung operator memunculkan kartu namanya (foto,
 pos, NPK, hadir); klik lagi, klik di luar, atau Esc menutupnya. Operator yang
-hadir di line yang jalan terlihat bekerja (lengan mengayun, badan naik-turun,
-murni CSS); yang belum scan atau line-nya berhenti diam, jadi geraknya ikut
-memberi tahu keadaan. Mesin ikut hidup selama `status_machine` jalan: ram press
+ada di peta terlihat bekerja (lengan mengayun, badan naik-turun, murni CSS);
+yang diam cuma kalau line stop/off. Yang belum scan ikut bergerak, tandanya
+tetap dari patungnya yang redup. Mesin ikut hidup selama `status_machine` jalan: ram press
 menekan lalu naik, lengan robot mengayun, layar HMI berkedip. Lampu menara
 berdenyut mengikuti statusnya, henkaten/stop lebih cepat. Tote di conveyor
 hanyut mengikuti sabuk: arah layarnya beda tiap sudut pandang, jadi
