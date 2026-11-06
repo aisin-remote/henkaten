@@ -9,12 +9,31 @@ Model mengikuti 28 gambar denah yang tersedia. Gambar yang belum dimodelkan,
 hilang, atau berubah setelah build memakai tampilan Denah. Hash gambar diperiksa
 agar model lama tidak ditampilkan untuk gambar baru dengan nama yang sama.
 
+## Model mesin
+
+Denah hanya menyimpan tapak dan nama. Tiap tapak dibangun menjadi model khas
+jenisnya (`tools/anatomy/mesin.mjs`): chute = rak alir miring berroller dan
+tote, press = rangka C dengan ram dan tombol dua tangan, CNC = kabin berpintu
+jendela dengan panel kontrol, mesin = sel otomasi berkaca dengan HMI, tester =
+kabinet dengan fixture dan monitor, meja/meja assy/meja inspeksi, conveyor,
+bin/troli, panel listrik, robot. Ukurannya mengikuti tapak; rupa persis tiap
+unit tidak tersedia di denah. Lampu menara mengikuti status mesin line.
+
+Jenis dan nama tiap tapak ada di `tools/anatomy/jenis.json`, dibaca dari
+denahnya (bukan OCR) dan dikunci ke sha256 gambar. Tapak tanpa bacaan, atau
+yang bentuknya bukan persegi (conveyor U, chute miring), tetap digambar sebagai
+balok bertekstur denah.
+
 Jika gambar denah diperbarui, jalankan di komputer pengembangan:
 
 ```sh
 python tools/anatomy/extract_layouts.py
 node tools/anatomy/line-floor.mjs
 ```
+
+Lalu perbarui entri gambar itu di `jenis.json` (urutan sesuai `objects` di
+`layouts.json`; lembar bernomor bisa dibuat dengan menggambar `bounds` tiap
+objek di atas denahnya). Selama belum diperbarui, denah itu tampil sebagai balok.
 
 Extractor memerlukan Pillow (`python -m pip install Pillow`). Node memakai kit
 Anatomy lokal dan modul bawaan, tanpa paket npm tambahan. Commit hasil di

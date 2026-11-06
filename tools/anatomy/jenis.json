@@ -1,0 +1,1654 @@
+{
+ "AS1.png": {
+  "sha256": "877c24a3c3f979d082a4c564373cb418f45be1c8691439634aaa21058d9fda2d",
+  "items": [
+   [
+    "tester",
+    "Check Gear Height"
+   ],
+   [
+    "mesin",
+    "ZMJE007"
+   ],
+   [
+    "press",
+    "PRJE006"
+   ],
+   [
+    "chute",
+    "Cover"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "chute",
+    "Box FG Kosong"
+   ],
+   [
+    "mesin",
+    "ZMJE008"
+   ],
+   [
+    "chute",
+    "Box FG Isi"
+   ],
+   [
+    "chute",
+    "Gear"
+   ],
+   [
+    "chute",
+    "Driven"
+   ],
+   [
+    "chute",
+    "Drive"
+   ],
+   [
+    "chute",
+    "Shaft"
+   ]
+  ]
+ },
+ "AS2.png": {
+  "sha256": "9eb2d76f3ba4465a33a1023c14b9bc5a82717b07b7295a7934be973a5bee9766",
+  "items": [
+   [
+    "press",
+    "PRJE002"
+   ],
+   [
+    "press",
+    "PRJE001"
+   ],
+   [
+    "mesin",
+    "HEJE001"
+   ],
+   [
+    "press",
+    "PRJE005"
+   ],
+   [
+    "chute",
+    "Pulley"
+   ],
+   [
+    "chute",
+    "Body"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "tester",
+    "TMJE004"
+   ],
+   [
+    "chute",
+    "Box FG Kosong"
+   ],
+   [
+    "tester",
+    "TMJE005"
+   ],
+   [
+    "chute",
+    "Box Kosong FG"
+   ],
+   [
+    "chute",
+    "Bearing"
+   ],
+   [
+    "chute",
+    "Rotor"
+   ],
+   [
+    "chute",
+    "Seal Set"
+   ]
+  ]
+ },
+ "AS3.png": {
+  "sha256": "685505993cdba99968572f4a83b6a771ca7ef921c4e8f6556e8b1528b3703c41",
+  "items": [
+   [
+    "chute",
+    "Chute Box Kosong"
+   ],
+   [
+    "chute",
+    "Chute Screw"
+   ],
+   [
+    "chute",
+    "Chute Rotor"
+   ],
+   [
+    "chute",
+    "Chute Screw"
+   ],
+   [
+    "chute",
+    "Chute TCC"
+   ],
+   [
+    "chute",
+    "Chute Valve"
+   ],
+   [
+    "chute",
+    "Chute Spring"
+   ],
+   [
+    "chute",
+    "Chute Plug"
+   ],
+   [
+    "chute",
+    "Chute COP"
+   ],
+   [
+    "mesin",
+    "ZMJE006"
+   ],
+   [
+    "mesin",
+    "ZMJE002"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "mesin",
+    "ZMJE001"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "conveyor",
+    "Chute Tray"
+   ],
+   [
+    "inspeksi",
+    "Check"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "conveyor",
+    "Chute Tray"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "meja",
+    "Meja Lastman"
+   ],
+   [
+    "chute",
+    "Chute Box Kosong"
+   ],
+   [
+    "chute",
+    "Chute Out Box FG"
+   ],
+   [
+    "tester",
+    "TMJE003"
+   ],
+   [
+    "chute",
+    "Chute Gasket"
+   ],
+   [
+    "mesin",
+    "ZMJE004"
+   ],
+   [
+    "mesin",
+    "ZMJE004"
+   ],
+   [
+    "chute",
+    "Chute WP"
+   ],
+   [
+    "chute",
+    "Chute Baut"
+   ]
+  ]
+ },
+ "AS4.png": {
+  "sha256": "9d3fbda27f0fcd0f798a0f57de5ad290c06fcf2adcf3590768a85e7a10a10768",
+  "items": [
+   [
+    "chute",
+    "Chute Box Kosong"
+   ],
+   [
+    "chute",
+    "Chute Rotor"
+   ],
+   [
+    "chute",
+    "Chute Screw"
+   ],
+   [
+    "chute",
+    "Chute TCC"
+   ],
+   [
+    "chute",
+    "Chute Body Cop"
+   ],
+   [
+    "chute",
+    "Chute Plug"
+   ],
+   [
+    "chute",
+    "Chute Valve"
+   ],
+   [
+    "chute",
+    "Chute Valve"
+   ],
+   [
+    "chute",
+    "Chute Spring"
+   ],
+   [
+    "mesin",
+    "ZMJE002"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "mesin",
+    "ZMJE001"
+   ],
+   [
+    "inspeksi",
+    "Check"
+   ],
+   [
+    "press",
+    "PRJE008"
+   ],
+   [
+    "mesin",
+    "SPJE005"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "conveyor",
+    "Chute Tray"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "conveyor",
+    "Chute Tray"
+   ],
+   [
+    "meja",
+    "Meja Transfer"
+   ],
+   [
+    "meja",
+    "Meja Lastman"
+   ],
+   [
+    "chute",
+    "Chute Box Kosong"
+   ],
+   [
+    "chute",
+    "Chute Out Box FG"
+   ],
+   [
+    "tester",
+    "TMJE003"
+   ],
+   [
+    "chute",
+    "Chute Gasket"
+   ],
+   [
+    "mesin",
+    "ZMJE004"
+   ],
+   [
+    "mesin",
+    "ZMJE004"
+   ],
+   [
+    "chute",
+    "Chute WP"
+   ],
+   [
+    "chute",
+    "Chute Baut"
+   ]
+  ]
+ },
+ "AS501.png": {
+  "sha256": "c1e5158e2558dbdc761af6e3e8be8014e56ca45c30ef41f7cc55e9349349fbf6",
+  "items": [
+   [
+    "chute",
+    "FG"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "chute",
+    "Empty Box Part"
+   ],
+   [
+    "meja",
+    "Meja Kerja"
+   ],
+   [
+    "abaikan",
+    ""
+   ],
+   [
+    "chute",
+    "Empty Box FG"
+   ]
+  ]
+ },
+ "AS521.png": {
+  "sha256": "ca44e10fe07b9764a2c958dc1d461c175d2624fac563338796247dff8bac16fd",
+  "items": [
+   [
+    "chute",
+    "Empty Box Part"
+   ],
+   [
+    "chute",
+    "Empty Box FG"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "mesin",
+    "SMJE037"
+   ],
+   [
+    "panel",
+    "Panel"
+   ]
+  ]
+ },
+ "AS522.png": {
+  "sha256": "fc731bdfbd0b8740b15e30701b9f09b7fea5a821b33a2a9f274bd91db2ec5dd2",
+  "items": [
+   [
+    "chute",
+    "Empty Box FG"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "mesin",
+    "SMJE038"
+   ],
+   [
+    "panel",
+    "Panel"
+   ]
+  ]
+ },
+ "AS523.png": {
+  "sha256": "28faa75cc47f9681f3c0eea9b0103f00909a113ae1ccfef56efe9d51bbf076a3",
+  "items": [
+   [
+    "chute",
+    "F/G"
+   ],
+   [
+    "chute",
+    "Chute"
+   ],
+   [
+    "tester",
+    "Tester 1"
+   ],
+   [
+    "tester",
+    "Tester 2"
+   ],
+   [
+    "chute",
+    "Hdl No.1"
+   ],
+   [
+    "chute",
+    "Chute"
+   ],
+   [
+    "chute",
+    "Hdl No.2"
+   ],
+   [
+    "box",
+    "NG Box"
+   ],
+   [
+    "panel",
+    "Interlock"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "meja",
+    "Meja Proses"
+   ],
+   [
+    "assy",
+    "Meja Screw Tightening"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "abaikan",
+    ""
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "chute",
+    "S/A"
+   ],
+   [
+    "meja",
+    "Meja JIG & Sample Part"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "chute",
+    "Antena"
+   ]
+  ]
+ },
+ "AS525.png": {
+  "sha256": "ed8d2f3173c4cc47cd8c6334d0859c42a88414afdbd3062e788d959f3ed67f70",
+  "items": [
+   [
+    "chute",
+    "Empty Box FG"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "meja",
+    "Meja Kerja"
+   ],
+   [
+    "abaikan",
+    ""
+   ],
+   [
+    "panel",
+    "Panel"
+   ]
+  ]
+ },
+ "AS526.png": {
+  "sha256": "9974230cbb7ebc3f0aeeba6aa66d5e69586f84a562a193f29ee55ef266827e0f",
+  "items": [
+   [
+    "chute",
+    "Empty Box FG"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "mesin",
+    "SPJE502"
+   ],
+   [
+    "panel",
+    "Panel"
+   ]
+  ]
+ },
+ "AS527.png": {
+  "sha256": "3b7d4e05d6fc61c38259198fd7122ae7e1528ec20068a9d4ae3a74e8ef538276",
+  "items": [
+   [
+    "chute",
+    "FG"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "chute",
+    "Part"
+   ],
+   [
+    "chute",
+    "FG"
+   ],
+   [
+    "chute",
+    "FG"
+   ],
+   [
+    "meja",
+    "Meja Kerja"
+   ]
+  ]
+ },
+ "AS528.png": {
+  "sha256": "ed388291783f22b1ed030340b5586623fadd3c80f927edcb1f47a805a26677fb",
+  "items": [
+   [
+    "mesin",
+    "ENB9224"
+   ],
+   [
+    "chute",
+    "Empty Box FG"
+   ],
+   [
+    "chute",
+    "FG"
+   ],
+   [
+    "chute",
+    "Material"
+   ],
+   [
+    "chute",
+    "Material"
+   ],
+   [
+    "chute",
+    "Empty Box"
+   ]
+  ]
+ },
+ "AS546.png": {
+  "sha256": "7cd3fe0573baba776448022580584bce7a432caae05a5b4734d759140b845667",
+  "items": [
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute FG"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "mesin",
+    "Apply Grease Frame · TFJE008"
+   ],
+   [
+    "tester",
+    "Camera Tester · TMJE020"
+   ],
+   [
+    "mesin",
+    "Install Screw & Grease · TFJE009"
+   ],
+   [
+    "mesin",
+    "Install Screw & Grease · TFJE009"
+   ],
+   [
+    "mesin",
+    "Screw Bolt Protector · SMJE548"
+   ]
+  ]
+ },
+ "AS547.png": {
+  "sha256": "15d23fa9c61e320555f3216b17f722a2d8978e5818604897dee1d593d8b54a87",
+  "items": [
+   [
+    "chute",
+    "Chute FG"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "tester",
+    "Camera Tester · TMJE018"
+   ],
+   [
+    "mesin",
+    "Apply Grease Frame · SMJE543"
+   ],
+   [
+    "mesin",
+    "Auto Screw · SMJE541"
+   ],
+   [
+    "mesin",
+    "Screw Bolt Protector · SMJE537"
+   ],
+   [
+    "mesin",
+    "Apply Grease Komponen · SMJE542"
+   ]
+  ]
+ },
+ "AS548.png": {
+  "sha256": "71de610a2cdb1bb80891688c4645ff1320266e9538d0005a42208651056c5a2b",
+  "items": [
+   [
+    "chute",
+    "Chute Base S/A Pad RR"
+   ],
+   [
+    "chute",
+    "Chute Pin Cushion"
+   ],
+   [
+    "chute",
+    "Chute Handle No.1"
+   ],
+   [
+    "chute",
+    "Chute F/G"
+   ],
+   [
+    "chute",
+    "Chute"
+   ],
+   [
+    "chute",
+    "Chute Spring Snap"
+   ],
+   [
+    "chute",
+    "Chute Cap S/A Pad FR"
+   ],
+   [
+    "chute",
+    "Chute"
+   ],
+   [
+    "tester",
+    "TMJE509"
+   ],
+   [
+    "assy",
+    "Table Handle Assy"
+   ],
+   [
+    "mesin",
+    "SMJE003"
+   ],
+   [
+    "meja",
+    "Meja"
+   ],
+   [
+    "assy",
+    "Table Handle S/A"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "assy",
+    "Table Antena S/A"
+   ],
+   [
+    "mesin",
+    "SMJE004"
+   ],
+   [
+    "chute",
+    "Chute Handle No.2 Guide"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "chute",
+    "Chute Cable 2 Seal Tape"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "chute",
+    "Chute Cable 1"
+   ]
+  ]
+ },
+ "AS549.png": {
+  "sha256": "fac0b8199aa7f4e4ae374c829881388e91a2f56be279b1e8b8e72e492633cea3",
+  "items": [
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute FG"
+   ],
+   [
+    "tester",
+    "MC Tester · ENB9222"
+   ],
+   [
+    "mesin",
+    "Apply Grease Frame · ENB9211"
+   ],
+   [
+    "mesin",
+    "Apply Grease Komponen · ENB9211"
+   ],
+   [
+    "press",
+    "Insert Bush Nut & Press Tube · ENB9219"
+   ]
+  ]
+ },
+ "AS561.png": {
+  "sha256": "187ae4d2ca3191c28733c719d6f3326f46c5476ab1ff4447d57d5a0bd6d1aa62",
+  "items": [
+   [
+    "chute",
+    "Chute Komponen & Tape"
+   ],
+   [
+    "meja",
+    "Meja"
+   ],
+   [
+    "meja",
+    "Meja"
+   ],
+   [
+    "meja",
+    "Meja Kerja"
+   ],
+   [
+    "conveyor",
+    "Karakuri Part F/G"
+   ],
+   [
+    "conveyor",
+    "Karakuri Material Garnish"
+   ]
+  ]
+ },
+ "AS600.png": {
+  "sha256": "79b45e90fbfa96c2639ce335cb1c3c06318ed805515f5abf348d1f75f1f2be06",
+  "items": [
+   [
+    "chute",
+    "Chute F/G"
+   ],
+   [
+    "chute",
+    "Chute F/G"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "chute",
+    "Chute Komponen"
+   ],
+   [
+    "tester",
+    "TMJE10"
+   ],
+   [
+    "mesin",
+    "SMJE551"
+   ],
+   [
+    "mesin",
+    "SMJE550"
+   ],
+   [
+    "mesin",
+    "SMJE548"
+   ],
+   [
+    "mesin",
+    "SMJE547"
+   ],
+   [
+    "mesin",
+    "SMJE546"
+   ],
+   [
+    "mesin",
+    "SMJE500"
+   ],
+   [
+    "mesin",
+    "SMJE552"
+   ],
+   [
+    "mesin",
+    "SMJE549"
+   ],
+   [
+    "mesin",
+    "SMJE506"
+   ],
+   [
+    "mesin",
+    "SMJE505"
+   ],
+   [
+    "mesin",
+    "SMJE545"
+   ]
+  ]
+ },
+ "ASAN-line.png": {
+  "sha256": "f03e47acaa5563691d45ea5c016820e8f8dcb1bae9b2cfaf933da6eb7b0831f5",
+  "items": [
+   [
+    "chute",
+    "Chute"
+   ],
+   [
+    "press",
+    "Harness & Terminal Crimp"
+   ],
+   [
+    "press",
+    "SW Lead Cut & Forming"
+   ],
+   [
+    "mesin",
+    "Harness & Terminal Spot Fusing"
+   ],
+   [
+    "chute",
+    "Chute (Paletting Proses)"
+   ],
+   [
+    "mesin",
+    "Soldering Proses"
+   ],
+   [
+    "mesin",
+    "Harness Bobbin Coiling"
+   ],
+   [
+    "chute",
+    "Chute"
+   ],
+   [
+    "press",
+    "Terminal Cut"
+   ],
+   [
+    "assy",
+    "Cap, Case & Protector Assy"
+   ],
+   [
+    "assy",
+    "Capacitor Assy"
+   ],
+   [
+    "assy",
+    "Bobbin Terminal Assy"
+   ],
+   [
+    "mesin",
+    "Harness Cut & Strip"
+   ],
+   [
+    "chute",
+    "Chute"
+   ],
+   [
+    "assy",
+    "SW Harness Layout & Tube Assy"
+   ],
+   [
+    "assy",
+    "Seal Assy & Harness Strip"
+   ],
+   [
+    "press",
+    "Terminal Crimping"
+   ],
+   [
+    "assy",
+    "Connector Assy"
+   ],
+   [
+    "assy",
+    "Tube Tapping"
+   ],
+   [
+    "tester",
+    "Leak Test"
+   ],
+   [
+    "tester",
+    "Function Test"
+   ],
+   [
+    "inspeksi",
+    "Final Visual Check"
+   ],
+   [
+    "chute",
+    "Chute"
+   ]
+  ]
+ },
+ "ASIP-line.png": {
+  "sha256": "bac92c93341c7e2f4531f8301e25d027136b235b00a423b3f14b781ce5282514",
+  "items": [
+   [
+    "mesin",
+    "Splitting Machine · SDJE701"
+   ],
+   [
+    "tester",
+    "Inspection Machine · PFJE701"
+   ],
+   [
+    "mesin",
+    "Coating Machine · SGJE701"
+   ],
+   [
+    "chute",
+    "Magazine Chute"
+   ],
+   [
+    "chute",
+    "Finish Good (Tray)"
+   ]
+  ]
+ },
+ "ASMP-line.png": {
+  "sha256": "94fd87993e42a32481bd7b0866d5e74f974c85ca9883d12233e22ba9a944f38a",
+  "items": [
+   [
+    "mesin",
+    "COJE704"
+   ],
+   [
+    "tester",
+    "TMJE702"
+   ],
+   [
+    "tester",
+    "TMJE701"
+   ],
+   [
+    "mesin",
+    "COJE702"
+   ],
+   [
+    "mesin",
+    "MTJE701"
+   ],
+   [
+    "mesin",
+    "MTJE701"
+   ],
+   [
+    "mesin",
+    "MTJE701"
+   ],
+   [
+    "mesin",
+    "MTJE701"
+   ],
+   [
+    "mesin",
+    "MTJE701"
+   ],
+   [
+    "press",
+    "PNJE701"
+   ],
+   [
+    "mesin",
+    "WSJE701"
+   ],
+   [
+    "mesin",
+    "CAJE702"
+   ],
+   [
+    "mesin",
+    "COJE706"
+   ],
+   [
+    "mesin",
+    "COJE705"
+   ],
+   [
+    "mesin",
+    "COJE703"
+   ],
+   [
+    "press",
+    "PNJE702"
+   ],
+   [
+    "mesin",
+    "MSJE701"
+   ],
+   [
+    "mesin",
+    "CAJE701"
+   ]
+  ]
+ },
+ "ASVP-line.png": {
+  "sha256": "37e73a3210110314d322f2350bfc1d5f9d185333270947c2d56ef4dd7342283e",
+  "items": [
+   [
+    "mesin",
+    "Vacuum Packing · PKJE702"
+   ],
+   [
+    "meja",
+    "Preparation Table"
+   ],
+   [
+    "chute",
+    "Magazine Chute After Vacuum"
+   ],
+   [
+    "chute",
+    "Magazine Chute Before Vacuum"
+   ]
+  ]
+ },
+ "DC-line.png": {
+  "sha256": "39049f913bd03b8528467ce42329ce5b3989beed3a8336b9b0e8202805e556d8",
+  "items": [
+   [
+    "mesin",
+    "Die Casting Machine"
+   ],
+   [
+    "robot",
+    "Robot Unload"
+   ],
+   [
+    "mesin",
+    "Laser Marking"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "press",
+    "Trimming Press"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "mesin",
+    "Auto Baritori"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "inspeksi",
+    "Final Check"
+   ],
+   [
+    "box",
+    "Trolly NG"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "chute",
+    "Middle Storage"
+   ],
+   [
+    "chute",
+    "Middle Storage"
+   ],
+   [
+    "chute",
+    "Middle Storage"
+   ],
+   [
+    "chute",
+    "Middle Storage"
+   ]
+  ]
+ },
+ "MA12.png": {
+  "sha256": "6b9d90f51bbf4c5c4d5eec2e9d4b4b9d80ca170a16e95485b74150789440778b",
+  "items": [
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "mesin",
+    "Washing 5CL"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "tester",
+    "Leak Tester"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "chute",
+    "Box FG Kosong"
+   ],
+   [
+    "chute",
+    "Box FG Isi"
+   ],
+   [
+    "chute",
+    "Box Kosong"
+   ],
+   [
+    "chute",
+    "Box Isi Before MA"
+   ]
+  ]
+ },
+ "MA3.png": {
+  "sha256": "2c4a9643e0b48db0b9b51dcbbe17166f8105957a550c4c6c0b562115a793847b",
+  "items": [
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "mesin",
+    "Washing 6CL"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "tester",
+    "Leak Tester"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "chute",
+    "Box FG Kosong"
+   ],
+   [
+    "chute",
+    "Box FG Isi"
+   ],
+   [
+    "chute",
+    "Box Kosong"
+   ],
+   [
+    "chute",
+    "Box Isi Before MA"
+   ]
+  ]
+ },
+ "MA4.png": {
+  "sha256": "7e102e18a528af008ca54104a76ccde6984eb984ce1166e1f782684b9416322a",
+  "items": [
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "mesin",
+    "6SP"
+   ],
+   [
+    "mesin",
+    "Washing 5CL"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "tester",
+    "Leak Tester"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "chute",
+    "Box FG Kosong"
+   ],
+   [
+    "chute",
+    "Box FG Isi"
+   ],
+   [
+    "chute",
+    "Box Kosong"
+   ],
+   [
+    "chute",
+    "Box Isi Before MA"
+   ]
+  ]
+ },
+ "MA67.png": {
+  "sha256": "735cec06e7ca7dae966d582445a9edbcfb9534161fb319e796f3646a9da553b1",
+  "items": [
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "mesin",
+    "Washing 5CL"
+   ],
+   [
+    "mesin",
+    "Burritory"
+   ],
+   [
+    "mesin",
+    "8SP"
+   ],
+   [
+    "mesin",
+    "7ZM"
+   ],
+   [
+    "press",
+    "6PR"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "tester",
+    "Leak Tester"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "chute",
+    "Box FG Kosong"
+   ],
+   [
+    "chute",
+    "Box FG Isi"
+   ],
+   [
+    "chute",
+    "Box Kosong"
+   ],
+   [
+    "chute",
+    "Box Isi Before MA"
+   ]
+  ]
+ },
+ "MA8.png": {
+  "sha256": "96ca80b4301cf51abd166440824f5fe2168bc0401fc3f427d376bbddb63c1a00",
+  "items": [
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "chute",
+    "Shut Part"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "mesin",
+    "Washing 5CL"
+   ],
+   [
+    "mesin",
+    "Burritory"
+   ],
+   [
+    "mesin",
+    "8SP"
+   ],
+   [
+    "mesin",
+    "7ZM"
+   ],
+   [
+    "press",
+    "6PR"
+   ],
+   [
+    "conveyor",
+    "Conveyor"
+   ],
+   [
+    "tester",
+    "Leak Tester"
+   ],
+   [
+    "box",
+    "Bin"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "cnc",
+    "MM"
+   ],
+   [
+    "chute",
+    "Box FG Kosong"
+   ],
+   [
+    "chute",
+    "Box FG Isi"
+   ],
+   [
+    "chute",
+    "Box Kosong"
+   ],
+   [
+    "chute",
+    "Box Isi Before MA"
+   ]
+  ]
+ }
+}

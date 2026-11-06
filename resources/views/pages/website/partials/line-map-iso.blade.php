@@ -7,17 +7,47 @@
         $ay = $layout['ay'];
         $project = fn($x, $y, $z = 0) => [$x * $ax[0] + $y * $ay[0], $x * $ax[1] + $y * $ay[1] + $z * $layout['z']];
         $floorPoint = fn($fx, $fy) => [($fx - .5) * $layout['worldWidth'], ($fy - .5) * $layout['worldDepth']];
-        $scene = collect($layout['objects'])->map(fn($object) => ['kind' => 'equipment', 'depth' => $object['depth'], 'data' => $object]);
+        /*
+         * Objek sudah datang dalam urutan gambar dari build (topologis, lihat
+         * urutkan() di line-floor.mjs). Operator disisipkan tepat setelah benda
+         * terakhir yang seluruhnya berada di sisi jauhnya — bukan menurut titik
+         * tengah, yang salah untuk conveyor panjang.
+         */
+        $objek = array_values($layout['objects']);
+        $slot = array_fill(0, count($objek) + 1, []);
         $bounds = collect($layout['objects'])->pluck('sourceBounds');
         $screen = collect($layout['objects'])->flatMap(fn($object) => $object['screenPoints'])->all();
         foreach ($petaIso ?? [] as $person) {
             [$x, $y] = $floorPoint($person['fx'], $person['fy']);
             [$sx, $sy] = $project($x, $y);
-            $scene->push(['kind' => 'operator', 'depth' => ($x + $y) * cos(deg2rad(45)) * cos(deg2rad(38)),
-                'data' => $person + ['sx' => $sx, 'sy' => $sy]]);
+            // Operator punya tapak +-1,5. Benda di belakangnya kalau terpisah di
+            // sisi jauh (x atau y lebih kecil); kalau tidak tegas, kedalaman tengah.
+            $posisi = 0;
+            foreach ($objek as $i => $o) {
+                [$rx, $ry, $rw, $rd] = $o['rect'];
+                $belakang = $rx + $rw <= $x - 1.5 || $ry + $rd <= $y - 1.5;
+                $depan = $x + 1.5 <= $rx || $y + 1.5 <= $ry;
+                if ($belakang === $depan) {
+                    $belakang = $rx + $rw / 2 + $ry + $rd / 2 < $x + $y;
+                }
+                if ($belakang) {
+                    $posisi = $i + 1;
+                }
+            }
+            $slot[$posisi][] = ['kind' => 'operator', 'depth' => $x + $y, 'data' => $person + ['sx' => $sx, 'sy' => $sy]];
             $bounds->push([$person['fx'] - .035, $person['fy'] - .035, $person['fx'] + .035, $person['fy'] + .035]);
             $screen[] = [$sx - 14, $sy + 8];
             $screen[] = [$sx + 14, $sy + 18 * $layout['z']];
+        }
+        $scene = collect();
+        foreach ($objek as $i => $o) {
+            foreach (collect($slot[$i])->sortBy('depth') as $op) {
+                $scene->push($op);
+            }
+            $scene->push(['kind' => 'equipment', 'data' => $o]);
+        }
+        foreach (collect($slot[count($objek)])->sortBy('depth') as $op) {
+            $scene->push($op);
         }
         $x0 = max(0, $bounds->min(fn($b) => $b[0]) - .025);
         $y0 = max(0, $bounds->min(fn($b) => $b[1]) - .025);
@@ -37,11 +67,12 @@
         $key = 'iso-'.substr(hash('sha256', (string) ($line->id ?? $line->name)), 0, 12);
     @endphp
     <div class="iso line-map-iso">
-        <svg xmlns="http://www.w3.org/2000/svg" class="iso-svg" viewBox="{{ $left }} {{ $top }} {{ $width }} {{ $height }}"
+        <svg xmlns="http://www.w3.org/2000/svg" data-mesin="{{ $line->status_machine ?? '' }}" class="iso-svg" viewBox="{{ $left }} {{ $top }} {{ $width }} {{ $height }}"
             role="img" aria-label="Denah isometrik {{ $line->name }}, mengikuti tapak pada denah asli">
             <defs>
                 <clipPath id="{{ $key }}-floor"><path d="{{ $floorPath }}"/></clipPath>
                 @foreach ($layout['objects'] as $object)
+                    @continue(!isset($object['topPath']))
                     <clipPath id="{{ $key }}-{{ $object['id'] }}"><path d="{{ $object['topPath'] }}" clip-rule="evenodd"/></clipPath>
                 @endforeach
             </defs>
@@ -51,9 +82,15 @@
                 <g clip-path="url(#{{ $key }}-floor)"><image class="iso-denah" href="{{ $petaGambar }}" width="{{ $layout['width'] }}" height="{{ $layout['height'] }}"
                     transform="matrix({{ implode(' ', $layout['textureMatrix']) }})"/></g>
             @endif
-            @foreach ($scene->sortBy('depth') as $item)
+            @foreach ($scene as $item)
                 @php $data = $item['data']; @endphp
-                @if ($item['kind'] === 'equipment')
+                @if ($item['kind'] === 'equipment' && isset($data['svg']))
+                    {{-- model mesin per jenis, dibangun offline; lihat tools/anatomy/mesin.mjs --}}
+                    <g class="iso-equipment iso-model" data-jenis="{{ $data['jenis'] }}" data-footprint="{{ $data['id'] }}">
+                        @if ($data['nama'] !== '')<title>{{ $data['nama'] }}</title>@endif
+                        {!! $data['svg'] !!}
+                    </g>
+                @elseif ($item['kind'] === 'equipment')
                     <g class="iso-equipment" data-footprint="{{ $data['id'] }}" data-source-bounds="{{ implode(',', $data['sourceBounds']) }}">
                         @foreach ($data['sides'] as $side)
                             <path class="iso-shade iso-equipment-side" data-shade="{{ $side['shade'] }}" d="{{ $side['path'] }}"/>

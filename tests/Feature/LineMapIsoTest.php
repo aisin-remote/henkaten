@@ -22,8 +22,11 @@ class LineMapIsoTest extends TestCase
         $this->assertStringNotContainsString('<script>bad()', $html);
         $this->assertStringNotContainsString('{{', $html);
         $this->assertStringContainsString('class="iso-denah"', $html);
-        $this->assertSame(28, substr_count($html, 'class="iso-equipment"'));
-        $this->assertStringContainsString('class="iso-equipment-labels"', $html);
+        $this->assertSame(28, preg_match_all('/class="iso-equipment(?: iso-model)?"/', $html));
+        // tapak dibangun jadi model mesin menurut jenisnya, bukan balok
+        $this->assertStringContainsString('data-jenis="chute"', $html);
+        $this->assertStringContainsString('data-jenis="mesin"', $html);
+        $this->assertStringContainsString('<title>SMJE551</title>', $html);
         $this->assertStringContainsString('data-st="henkaten" data-hadir="1"', $html);
     }
 
@@ -70,7 +73,7 @@ class LineMapIsoTest extends TestCase
             $photo = pathinfo($file, PATHINFO_FILENAME).'.png';
             $this->assertNotNull(LineMapLayout::forPhoto($photo), $photo);
             $html = $this->renderMap(['line' => new Line(['name' => $photo, 'photo' => $photo])]);
-            $this->assertStringContainsString('class="iso-equipment"', $html, $photo);
+            $this->assertStringContainsString('class="iso-equipment', $html, $photo);
             $this->assertStringNotContainsString('NaN', $html, $photo);
             $this->assertStringNotContainsString('INF', $html, $photo);
         }
@@ -99,5 +102,36 @@ class LineMapIsoTest extends TestCase
         return view('pages.website.partials.line-map-iso', array_replace([
             'line' => new Line(['name' => 'DCAA01', 'photo' => 'AS1.png']), 'petaGambar' => null, 'petaIso' => [],
         ], $data))->render();
+    }
+
+    public function test_setiap_tapak_jadi_model_atau_balok_dan_bacaan_jenisnya_cocok_dengan_denah(): void
+    {
+        /*
+         * jenis.json dibaca manusia dari denah. Kalau denahnya diganti, sha256-nya
+         * beda dan bacaan lama harus diabaikan — jangan sampai rak tergambar di
+         * tempat yang sekarang press.
+         */
+        $jenis = json_decode(file_get_contents(base_path('tools/anatomy/jenis.json')), true);
+        $model = 0;
+        foreach (glob(resource_path('maps/*.json')) as $file) {
+            $layout = json_decode(file_get_contents($file), true);
+            $photo = pathinfo($file, PATHINFO_FILENAME).'.png';
+            $this->assertSame($jenis[$photo]['sha256'] ?? null, $layout['sha256'], $photo);
+            foreach ($layout['objects'] as $o) {
+                $this->assertTrue(isset($o['svg']) || isset($o['topPath']), $photo.'#'.$o['id']);
+                $this->assertCount(4, $o['rect'], $photo.'#'.$o['id']);
+                $model += isset($o['svg']) ? 1 : 0;
+            }
+        }
+        // 365 dari 375 tapak; sisanya bentuknya bukan persegi (conveyor U, chute miring)
+        $this->assertGreaterThanOrEqual(360, $model);
+    }
+
+    public function test_lampu_menara_mengikuti_status_mesin_line(): void
+    {
+        $html = $this->renderMap(['line' => new Line(['name' => 'X', 'photo' => 'AS600.png', 'status_machine' => 'stop'])]);
+
+        $this->assertStringContainsString('data-mesin="stop"', $html);
+        $this->assertStringContainsString('iso-lamp iso-lamp-r', $html);
     }
 }

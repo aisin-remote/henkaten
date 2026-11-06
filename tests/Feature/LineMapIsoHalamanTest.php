@@ -69,7 +69,7 @@ class LineMapIsoHalamanTest extends TestCase
 
         // figure-nya benar-benar tergambar, bukan pesan "belum tersedia"
         $this->assertStringContainsString('class="iso line-map-iso"', $html);
-        $this->assertStringContainsString('class="iso-equipment"', $html);
+        $this->assertStringContainsString('class="iso-equipment', $html);
         $this->assertStringNotContainsString('Denah ISO belum tersedia', $html);
 
         // denah datar disembunyikan dari awal supaya tidak berkedip
