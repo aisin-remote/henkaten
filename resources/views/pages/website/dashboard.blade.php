@@ -123,6 +123,45 @@
         @endforelse
     </section>
 
+    {{-- Peta area semua line, dalam satu modal.
+
+         Di luar #dashboardLive supaya refresh SSE tidak membuangnya bersama
+         isi dashboard -- dan isinya diambil saat diklik, bukan saat halaman
+         dibuat: satu peta ISO 50..350 KB, dan origin BODY punya 14 line.
+         Memuat semuanya di muka berarti ~1,8 MB SVG beranimasi sekaligus. --}}
+    @php $petaLines = $lines->filter(fn($line) => \App\Services\LineMapLayout::tersedia($line->photo))->values(); @endphp
+    @if ($petaLines->isNotEmpty())
+        <div class="modal fade" id="petaLineModal" tabindex="-1" aria-labelledby="petaLineModalTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-xl">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div class="line-detail-heading">
+                            <span class="ibadge"><i class="ti ti-map-2"></i></span>
+                            <div>
+                                <h4 class="modal-title" id="petaLineModalTitle">Peta area</h4>
+                                <p>Arahkan kursor ke operator untuk melihat namanya &middot; buka halaman line untuk memutar &amp; zoom</p>
+                            </div>
+                        </div>
+                        <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="peta-pilih" role="group" aria-label="Pilih line">
+                            @foreach ($petaLines as $petaLine)
+                                <button type="button" data-peta-pilih="{{ $petaLine->id }}"
+                                    data-peta-url="{{ route('dashboard.line', ['lineId' => $petaLine->id, 'originId' => $origin->id]) }}">{{ $petaLine->name }}</button>
+                            @endforeach
+                        </div>
+                        <div class="peta-wadah" data-peta-wadah aria-live="polite"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <a class="btn btn-light me-auto" href="{{ route('dashboard.index', $origin->id) }}" data-peta-tautan>Buka halaman line <i class="ti ti-arrow-right"></i></a>
+                        <button class="btn btn-light" type="button" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @if ($yellItems->isNotEmpty())
         <div class="modal fade" id="yellModal" tabindex="-1" aria-labelledby="yellModalTitle" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
@@ -180,6 +219,56 @@
                 window.pastikanModal(`${id}Detail`);
                 window.openBsModal(`${id}Detail`);
             });
+            /* ---------- peta area per line ----------
+               Petanya dipotong dari halaman line itu sendiri (.line-map-iso),
+               cara yang sama dipakai tombol putar di halaman tersebut. Satu
+               line diambil saat diklik lalu disimpan, jadi pindah-pindah line
+               tidak mengambil ulang.
+
+               ponytail: yang diambil seluruh halaman line, bukan hanya petanya.
+               Kalau terasa berat, buat route khusus yang merender partial peta. */
+            const petaModal = document.getElementById('petaLineModal');
+            if (petaModal) {
+                const wadah = petaModal.querySelector('[data-peta-wadah]');
+                const tautan = petaModal.querySelector('[data-peta-tautan]');
+                const simpanan = new Map();
+
+                async function tampilkanPeta(id, url) {
+                    petaModal.querySelectorAll('[data-peta-pilih]').forEach(function(tombol) {
+                        tombol.classList.toggle('is-on', tombol.dataset.petaPilih === String(id));
+                    });
+                    tautan.href = url;
+
+                    if (!simpanan.has(id)) {
+                        wadah.innerHTML = '<div class="peta-muat"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Memuat peta...</div>';
+                        try {
+                            const response = await fetch(url, { credentials: 'same-origin' });
+                            if (!response.ok) throw new Error('HTTP ' + response.status);
+                            const peta = new DOMParser()
+                                .parseFromString(await response.text(), 'text/html')
+                                .querySelector('.line-map-iso[data-arah]');
+                            if (!peta) throw new Error('peta tidak ada di respons');
+                            simpanan.set(id, peta.outerHTML);
+                        } catch (error) {
+                            wadah.innerHTML = '<div class="empty py-4"><i class="ti ti-map-off"></i><p>Peta tidak dapat dimuat. Buka halaman line untuk melihatnya.</p></div>';
+                            return;
+                        }
+                    }
+
+                    wadah.innerHTML = simpanan.get(id);
+                }
+
+                $(document).on('click', '[data-peta-line]', function() {
+                    window.openBsModal('petaLineModal');
+                    tampilkanPeta(this.dataset.petaLine, this.dataset.petaUrl);
+                });
+
+                petaModal.addEventListener('click', function(event) {
+                    const tombol = event.target.closest('[data-peta-pilih]');
+                    if (tombol) tampilkanPeta(tombol.dataset.petaPilih, tombol.dataset.petaUrl);
+                });
+            }
+
             function notify(status, message, modal) {
                 iziToast[status === 'success' ? 'success' : 'error']({ title: status === 'success' ? 'Berhasil' : 'Gagal', message, position: 'bottomRight' });
                 if (!modal) return;
