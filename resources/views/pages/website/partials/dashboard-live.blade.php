@@ -21,12 +21,6 @@
 
         return [$item => $status];
     });
-    /*
-     * Line yang punya model ISO. tersedia() cuma satu stat() per line -- peta
-     * nya sendiri (50..350 KB SVG) baru diambil saat modalnya dibuka, satu line
-     * sekaligus; lihat skrip di dashboard.blade.php.
-     */
-    $petaLines = $lines->filter(fn($line) => \App\Services\LineMapLayout::tersedia($line->photo))->values();
     $m4Labels = ['man' => 'Man', 'machine' => 'Machine', 'method' => 'Method', 'material' => 'Material'];
     $m4ProblemLines = collect($m4Labels)->mapWithKeys(function ($label, $item) use ($lines, $active4mProblems) {
         $problemLineIds = $active4mProblems
@@ -105,12 +99,6 @@
                 @endforeach
             </div>
         </div>
-        @if ($petaLines->isNotEmpty())
-            <button type="button" class="btn btn-light btn-sm" data-peta-line="{{ $petaLines->first()->id }}"
-                data-peta-url="{{ route('dashboard.line', ['lineId' => $petaLines->first()->id, 'originId' => $origin->id]) }}">
-                <i class="ti ti-map-2"></i> Peta area
-            </button>
-        @endif
         <div class="car-nav"><button type="button" data-car="-1" aria-label="Sebelumnya"><i class="ti ti-chevron-left"></i></button><button type="button" data-car="1" aria-label="Berikutnya"><i class="ti ti-chevron-right"></i></button></div>
     </div>
     <div class="carousel" style="margin-inline:-24px">
@@ -138,12 +126,6 @@
                     @endforeach
                 </div>
                 <div class="d-flex justify-content-between gap-2 text-muted" style="font-size:12px"><span>{{ $lineAssignments->count() }} operator</span><span>JP {{ optional($pic?->employee)->name ? explode(' ', $pic->employee->name)[0] : '—' }}</span><span>MH {{ optional($mh?->employee)->name ? explode(' ', $mh->employee->name)[0] : '—' }}</span></div>
-                @if ($petaLines->contains('id', $line->id))
-                    <button type="button" class="lcard-peta" data-peta-line="{{ $line->id }}"
-                        data-peta-url="{{ route('dashboard.line', ['lineId' => $line->id, 'originId' => $origin->id]) }}">
-                        <i class="ti ti-map-2"></i> Lihat peta area
-                    </button>
-                @endif
             </article>
         @empty
             <div class="empty w-100"><i class="ti ti-layout-grid-remove"></i><p>Belum ada line pada origin ini.</p></div>

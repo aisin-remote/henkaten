@@ -83,27 +83,3 @@ node tests/Browser/serve-line-map.cjs
 ```
 
 Buka `http://127.0.0.1:8019/` atau `http://127.0.0.1:8019/?dark`.
-
-## Di dashboard
-
-Kartu line pada dashboard punya tombol "Lihat peta area" yang membuka satu
-modal (`#petaLineModal` di `dashboard.blade.php`), dengan deretan tombol untuk
-berpindah antar line. Modalnya ada di luar `#dashboardLive` supaya refresh SSE
-tidak membuangnya, dan `refreshDashboard()` memang berhenti selama ada modal
-terbuka.
-
-Isinya diambil saat diklik: skripnya mengambil halaman line itu lalu memotong
-`.line-map-iso` dari responsnya — cara yang sama dipakai tombol putar di
-halaman line — dan menyimpannya per line. Dimuat di muka bukan pilihan: satu
-manifest 50–350 KB dan origin BODY punya 14 line, jadi ~1,8 MB SVG beranimasi
-sekaligus.
-
-Tombol putar/zoom dan catatan cara pakai disembunyikan di modal
-(`.peta-wadah` di `theme.css`): skripnya hanya ada di halaman line. Nama
-operator tetap terbaca lewat tooltip `<title>` bawaan SVG, dan tombol "Buka
-halaman line" ada di kaki modal untuk tampilan penuh.
-
-Tombolnya hanya muncul kalau `LineMapLayout::tersedia()` menemukan manifest
-untuk foto line tersebut. Line dengan foto unggahan biasa — seluruh INJECTION
-dan PPIC, AS524, AS002/AS003/JIG CHECK — belum punya model ISO; jalankan
-`node tools/anatomy/line-floor.mjs` atas gambar denahnya kalau mau ikut muncul.

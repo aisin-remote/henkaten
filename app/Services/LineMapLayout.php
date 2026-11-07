@@ -5,17 +5,6 @@ namespace App\Services;
 class LineMapLayout
 {
     /**
-     * Ada model ISO untuk gambar ini? Satu stat(), tanpa membaca manifest dan
-     * tanpa hash berkas denahnya -- dipakai di perulangan daftar line, yang
-     * cuma perlu tahu "tombol petanya ditampilkan atau tidak".
-     */
-    public static function tersedia(?string $photo): bool
-    {
-        return $photo && basename($photo) === $photo
-            && is_file(resource_path('maps/'.pathinfo($photo, PATHINFO_FILENAME).'.json'));
-    }
-
-    /**
      * @param int $arah arah pandang 0..3 (diputar 90 derajat); 0 = berkas tanpa akhiran
      */
     public static function forPhoto(?string $photo, int $arah = 0): ?array
