@@ -76,11 +76,14 @@
         @php
             $historyStatus = strtolower($history->status ?? 'henkaten');
             $isStop = $historyStatus === 'stop';
+            $incidentDone = $history->sudah_ditangani && $history->approval_lengkap;
+            $incidentStage = $incidentDone ? 'Selesai' : ($history->sudah_ditangani ? 'Menunggu approval' : 'Menunggu troubleshoot');
+            $incidentBadge = $incidentDone ? 'bg-light-success' : ($history->sudah_ditangani ? 'bg-light-warning' : 'bg-light-danger');
             $duration = \Carbon\Carbon::parse($history->date ?? $history->created_at)->diffForHumans(short: true);
         @endphp
         <div class="d-issue">
             <span class="sh {{ $isStop ? 'sh-x' : 'sh-triangle' }}" style="--s:30px"></span>
-            <div class="me-auto"><div class="d-issue-title">{{ strtoupper($historyStatus) }} · {{ $history->line->name ?? '-' }} <span class="badge {{ $history->is_done === '1' ? 'bg-light-success' : 'bg-light-warning' }}">{{ $history->is_done === '1' ? 'Selesai' : 'Belum selesai' }}</span></div><div class="d-issue-sub">{{ $history->{'4M'} ?? '-' }} · {{ $history->abnormality ?? '-' }}</div></div>
+            <div class="me-auto"><div class="d-issue-title">{{ strtoupper($historyStatus) }} · {{ $history->line->name ?? '-' }} <span class="badge {{ $incidentBadge }}">{{ $incidentStage }}</span></div><div class="d-issue-sub">{{ $history->{'4M'} ?? '-' }} · {{ $history->abnormality ?? '-' }}</div></div>
             <div class="d-issue-dur">{{ $duration }}</div>
             <a class="btn btn-light btn-sm" href="{{ route('dashboard.line', ['lineId' => $history->line_id, 'originId' => $origin->id]) }}">Lihat</a>
         </div>

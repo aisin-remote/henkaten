@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Henkaten;
+use App\Models\Approval;
 use App\Models\Line;
 use App\Models\Origin;
 use App\Models\Shift;
 use App\Models\User;
+use App\Models\Troubleshoot;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -54,7 +56,7 @@ class DashboardLatestIncidentsTest extends TestCase
             $response = $this->actingAs($this->user)->get(route($route, $this->origin->id));
             $response->assertOk()->assertViewHas('histories', fn ($items) => $items->pluck('id')->all() === [$latest->id, $done->id]);
             $response->assertSeeText('Kejadian terakhir')->assertSeeText('Selesai')
-                ->assertSeeText('Belum selesai')->assertDontSeeText('Kejadian aktif');
+                ->assertSeeText('Menunggu troubleshoot')->assertDontSeeText('Kejadian aktif');
         }
     }
 
@@ -66,6 +68,38 @@ class DashboardLatestIncidentsTest extends TestCase
         $this->assertIncidentIds([$done->id, $open->id]);
         Carbon::setTestNow(Carbon::parse('2026-10-21 14:16:00'));
         $this->assertIncidentIds([$open->id]);
+    }
+
+    public function test_full_dashboard_and_live_distinguish_waiting_for_troubleshoot_and_approval(): void
+    {
+        $this->incident('Not handled yet', '2026-10-21 10:00:00');
+        $pending = $this->incident('Handled and awaiting approval', '2026-10-21 11:00:00');
+        $this->troubleshoot($pending);
+
+        foreach (['dashboard.index', 'dashboard.live'] as $route) {
+            $response = $this->actingAs($this->user)->get(route($route, $this->origin->id))->assertOk();
+            $response->assertSee('<span class="badge bg-light-danger">Menunggu troubleshoot</span>', false)
+                ->assertSee('<span class="badge bg-light-warning">Menunggu approval</span>', false)
+                ->assertDontSeeText('Belum selesai');
+        }
+
+        Approval::create(['henkaten_id' => $pending->id, 'status' => 'Leader', 'ldr' => null]);
+        $this->actingAs($this->user)->get(route('dashboard.live', $this->origin->id))
+            ->assertOk()->assertSee('<span class="badge bg-light-warning">Menunggu approval</span>', false);
+    }
+
+    public function test_done_flag_alone_does_not_mark_incomplete_approval_as_finished(): void
+    {
+        $pending = $this->incident('Incomplete supervisor approval', '2026-10-21 11:00:00', true);
+        $pending->approval()->update(['status' => 'Supervisor', 'spv' => null]);
+
+        foreach (['dashboard.index', 'dashboard.live'] as $route) {
+            $response = $this->actingAs($this->user)->get(route($route, $this->origin->id))->assertOk();
+            $incidents = explode('<h2>Kejadian terakhir</h2>', $response->getContent(), 2)[1];
+            $incidents = explode('<h2>Semua line</h2>', $incidents, 2)[0];
+            $this->assertStringContainsString('<span class="badge bg-light-warning">Menunggu approval</span>', $incidents);
+            $this->assertStringNotContainsString('<span class="badge bg-light-success">Selesai</span>', $incidents);
+        }
     }
 
     public function test_solved_shift_three_incident_survives_midnight_and_expires_at_six_am(): void
@@ -108,11 +142,27 @@ class DashboardLatestIncidentsTest extends TestCase
 
     private function incident(string $description, string $date, bool $done = false, string $status = 'henkaten'): Henkaten
     {
-        return Henkaten::create([
+        $incident = Henkaten::create([
             'line_id' => $this->line->id, '4M' => 'machine', 'status' => $status,
             'category' => 'Other', 'abnormality' => $description,
             'date' => $date, 'created_at' => $date, 'updated_at' => $date,
             'is_done' => $done ? '1' : '0',
+        ]);
+
+        if ($done) {
+            $this->troubleshoot($incident);
+            Approval::create(['henkaten_id' => $incident->id, 'status' => 'Leader', 'ldr' => 'Leader']);
+        }
+
+        return $incident;
+    }
+
+    private function troubleshoot(Henkaten $incident): void
+    {
+        Troubleshoot::create([
+            'henkaten_id' => $incident->id, 'troubleshoot' => 'Perbaikan mesin',
+            'result_check' => 'ok', 'inspection_report' => 'no need',
+            'before_treatment' => 'ng', 'after_treatment' => 'ok',
         ]);
     }
 

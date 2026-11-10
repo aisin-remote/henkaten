@@ -237,6 +237,10 @@ class DashboardController extends Controller
                 || in_array($problem->line->{'status_'.$problem->{'4M'}}, ['henkaten', 'stop'], true));
 
         $latestIncidents = Henkaten::with('line:id,name')
+            ->withExists([
+                'troubleshoot as sudah_ditangani',
+                'approval as approval_lengkap' => fn ($query) => $query->lengkap(),
+            ])
             ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
             ->visibleDuringShift($now)
             ->orderByDesc('date')
