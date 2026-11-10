@@ -652,6 +652,8 @@ class EmployeeController extends Controller
             'shift' => 'required|exists:shifts,id',
             'line' => 'required|exists:lines,id',
             'employee_id' => 'required|array',
+            'pos' => 'required|array',
+            'pos.*' => 'required|distinct',
             'active_from' => 'required|date',
         ]);
 
@@ -675,6 +677,10 @@ class EmployeeController extends Controller
         });
         $pic = $request->pic_name ?? [];
         $pos = $request->pos;
+
+        if (array_keys($request->employee_id) !== array_keys($pos)) {
+            return redirect()->back()->with('error', 'Jumlah operator dan pos tidak cocok!');
+        }
 
         // get line name
         $lineName = Line::where('id', $request->line)->value('name');
@@ -800,6 +806,8 @@ class EmployeeController extends Controller
         try {
             DB::beginTransaction();
 
+            Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+
             $conflict = EmployeeActive::findPositionConflict(
                 $request->line,
                 $requestedShift,
@@ -856,17 +864,7 @@ class EmployeeController extends Controller
         }
     }
 
-    /**
-     * Ganti operator pada satu planning yang sudah ada.
-     *
-     * employeePlanningStore() hanya MEMBUAT baris baru, jadi mengirim ulang
-     * daftar operator akan menduplikasi penempatan, bukan menggantinya.
-     * Di sini barisnya ditukar: yang lama dihapus, yang baru dibuat, dengan
-     * pos & periode yang sama persis.
-     *
-     * Dibungkus transaksi — kalau satu pos gagal, roster tidak boleh
-     * tertinggal setengah terhapus.
-     */
+    /** Replace planning operators while preserving unchanged assignments and attendance. */
     public function updatePlanningEmployees(Request $request)
     {
         $request->validate([
@@ -874,9 +872,9 @@ class EmployeeController extends Controller
             'shift' => 'required|string',
             'active_from' => 'required|date',
             'employee_id' => 'required|array|min:1',
-            'employee_id.*' => 'required|string',
+            'employee_id.*' => 'required|string|exists:employees,id',
             'pos_id' => 'required|array|min:1',
-            'pos_id.*' => 'required|string',
+            'pos_id.*' => 'required|string|distinct',
         ]);
 
         if (count($request->employee_id) !== count($request->pos_id)) {
@@ -891,6 +889,14 @@ class EmployeeController extends Controller
 
         try {
             DB::beginTransaction();
+
+            $planningLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+
+            if ($planningLine->position()->whereIn('id', $request->pos_id)->count() !== count($request->pos_id)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', 'Pos tidak sesuai dengan line planning!');
+            }
 
             $lama = EmployeeActive::where('line_id', $request->line)
                 ->where('shift_id', $request->shift)
@@ -921,9 +927,37 @@ class EmployeeController extends Controller
                 return redirect()->back()->with('error', $this->planningConflictMessage($conflict, $requestedShift));
             }
 
-            EmployeeActive::whereIn('id', $lama->pluck('id'))->delete();
+            $retained = collect();
+            foreach ($request->employee_id as $i => $employeeId) {
+                $existing = $lama->first(fn ($assignment) => $assignment->employee_id === $employeeId
+                    && $assignment->pos_id === $request->pos_id[$i]);
+                if ($existing) {
+                    $retained->push($existing);
+                }
+            }
+
+            $removed = $lama->whereNotIn('id', $retained->pluck('id'));
+            foreach ($removed as $assignment) {
+                $identical = $retained->first(fn ($kept) => $kept->employee_id === $assignment->employee_id
+                    && $kept->pos_id === $assignment->pos_id);
+
+                if ($identical) {
+                    Attendance::where('employee_active_id', $assignment->id)
+                        ->update(['employee_active_id' => $identical->id]);
+                } elseif ($assignment->attendance()->exists()) {
+                    DB::rollBack();
+
+                    return redirect()->back()->with('error', 'Penempatan yang akan dihapus sudah memiliki riwayat kehadiran. Hubungi admin untuk koreksi tanpa menghapus attendance.');
+                }
+            }
+
+            EmployeeActive::whereIn('id', $removed->pluck('id'))->delete();
 
             foreach ($request->employee_id as $i => $employeeId) {
+                if ($retained->contains('pos_id', $request->pos_id[$i])) {
+                    continue;
+                }
+
                 EmployeeActive::create([
                     'employee_id' => $employeeId,
                     'shift_id' => $request->shift,
@@ -995,11 +1029,41 @@ class EmployeeController extends Controller
         try {
             DB::beginTransaction();
 
+            $planningLines = Line::whereIn('id', [$lineId, $newLineId])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $destinationLine = $planningLines->get($newLineId);
+
+            if (! $destinationLine) {
+                DB::rollBack();
+
+                return response()->json(['status' => 'error', 'message' => 'Line baru tidak ditemukan!'], 422);
+            }
+
             $sourceAssignments = EmployeeActive::where('line_id', $lineId)
                 ->where('shift_id', $shiftId)
                 ->where('expired_at', $expired)
                 ->lockForUpdate()
                 ->get();
+
+            $sourcePositions = Position::where('line_id', $lineId)->get()->keyBy('id');
+            $targetPositions = $destinationLine->position()->get()->keyBy('pos');
+            $positionMap = [];
+
+            foreach ($sourceAssignments as $assignment) {
+                $number = $sourcePositions->get($assignment->pos_id)?->pos;
+                $targetPosition = $number === null ? null : $targetPositions->get($number);
+
+                if (! $targetPosition || in_array($targetPosition->id, $positionMap, true)) {
+                    DB::rollBack();
+
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => 'Pos planning tidak sesuai atau terisi lebih dari satu operator. Periksa planning asal dan pos line tujuan!',
+                    ], 422);
+                }
+
+                $positionMap[$assignment->id] = $targetPosition->id;
+            }
 
             if ($sourceAssignments->isNotEmpty()) {
                 $conflict = EmployeeActive::findPositionConflict(
@@ -1007,7 +1071,7 @@ class EmployeeController extends Controller
                     $newShiftModel,
                     $sourceAssignments->min('active_from'),
                     $expired,
-                    $sourceAssignments->pluck('pos_id')->filter()->unique()->values()->all(),
+                    array_values($positionMap),
                     $sourceAssignments->pluck('id')->all()
                 );
 
@@ -1042,13 +1106,13 @@ class EmployeeController extends Controller
             * Setelah ini, line_id dan shift_id lama otomatis tidak dipakai lagi
             * oleh data yang dipindahkan.
             */
-            EmployeeActive::where('line_id', $lineId)
-                ->where('shift_id', $shiftId)
-                ->where('expired_at', $expired)
-                ->update([
+            foreach ($sourceAssignments as $assignment) {
+                $assignment->update([
                     'shift_id' => $newShift,
                     'line_id' => $newLineId,
+                    'pos_id' => $positionMap[$assignment->id],
                 ]);
+            }
 
             PicActive::where('line_id', $lineId)
                 ->where('shift_id', $shiftId)

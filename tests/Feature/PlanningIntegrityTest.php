@@ -1,0 +1,309 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Employee;
+use App\Models\Attendance;
+use App\Models\EmployeeActive;
+use App\Models\EmployeeSkill;
+use App\Models\Line;
+use App\Models\MhActive;
+use App\Models\Origin;
+use App\Models\PicActive;
+use App\Models\Position;
+use App\Models\Shift;
+use App\Models\Skill;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PlanningIntegrityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Origin $origin;
+    private Line $line;
+    private array $positions;
+    private array $shifts;
+    private array $employees;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow(Carbon::parse('2026-11-10 08:00:00'));
+        $this->origin = Origin::create(['name' => 'DC']);
+        $this->line = $this->line('DCAA02');
+        $this->positions = $this->line->position()->orderBy('pos')->get()->all();
+
+        foreach ([
+            'Shift 1' => ['06:00:00', '14:15:00'],
+            'Shift 2' => ['14:15:00', '22:15:00'],
+            'Shift 3' => ['22:15:00', '06:00:00'],
+            'Non Shift' => ['07:00:00', '16:00:00'],
+            'Shift 1 Long' => ['06:00:00', '18:00:00'],
+        ] as $name => [$start, $end]) {
+            $this->shifts[$name] = Shift::create(['name' => $name, 'time_start' => $start, 'time_end' => $end]);
+        }
+
+        $skill = Skill::create(['name' => 'Umum', 'level' => 1, 'origin_id' => $this->origin->id]);
+        foreach (range(0, 5) as $i) {
+            $this->employees[$i] = Employee::create([
+                'name' => 'Operator '.$i, 'npk' => '00300'.$i, 'role' => 'Operator',
+                'status' => 'active', 'photo' => 'x.png', 'origin_id' => $this->origin->id,
+            ]);
+            EmployeeSkill::create(['employee_id' => $this->employees[$i]->id, 'skill_id' => $skill->id]);
+        }
+
+        $this->actingAs(User::create([
+            'name' => 'Petugas', 'npk' => '111100', 'role' => 'SPV',
+            'password' => bcrypt('secret'), 'origin_id' => $this->origin->id,
+        ]));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function line(string $name, ?string $originId = null): Line
+    {
+        $line = Line::create([
+            'name' => $name, 'origin_id' => $originId ?? $this->origin->id,
+            'status_man' => 'running', 'status_method' => 'running',
+            'status_machine' => 'running', 'status_material' => 'running',
+            'photo' => 'DC-line.png', 'total_emp' => 2,
+        ]);
+        foreach ([1, 2] as $pos) {
+            Position::create(['line_id' => $line->id, 'pos' => (string) $pos]);
+        }
+
+        return $line;
+    }
+
+    private function assignment(int $employee = 0, int $pos = 0, array $extra = [], string $model = EmployeeActive::class)
+    {
+        $attributes = [
+            'employee_id' => $this->employees[$employee]->id,
+            'line_id' => $this->line->id, 'shift_id' => $this->shifts['Shift 2']->id,
+            'active_from' => '2026-11-02', 'expired_at' => '2026-11-08',
+        ];
+        if ($model === EmployeeActive::class) {
+            $attributes['pos_id'] = $this->positions[$pos]->id;
+        }
+
+        return $model::create(array_merge($attributes, $extra));
+    }
+
+    private function current()
+    {
+        return EmployeeActive::whereDate('active_from', '2026-11-09');
+    }
+
+    public function test_repeated_cron_and_legacy_endpoint_do_not_duplicate_operator_jp_or_mh(): void
+    {
+        $this->assignment();
+        $this->assignment(1, 1);
+        $this->assignment(4, 0, [], PicActive::class);
+        $this->assignment(5, 0, [], MhActive::class);
+
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+        $this->get('/auto-update')->assertOk()->assertExactJson(['success']);
+
+        $this->assertSame(2, $this->current()->count());
+        $this->assertSame(2, $this->current()->distinct()->count('pos_id'));
+        $this->assertSame(2, $this->current()->where('shift_id', $this->shifts['Shift 1']->id)->count());
+        $this->assertSame(1, PicActive::whereDate('active_from', '2026-11-09')->count());
+        $this->assertSame(1, MhActive::whereDate('active_from', '2026-11-09')->count());
+    }
+
+    public function test_existing_manual_planning_and_overlapping_long_shift_are_preserved(): void
+    {
+        $this->assignment();
+        $this->assignment(1, 1);
+        $manual = $this->assignment(2, 0, [
+            'shift_id' => $this->shifts['Shift 1 Long']->id,
+            'active_from' => '2026-11-09', 'expired_at' => '2026-11-15',
+        ]);
+
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+
+        $this->assertSame(2, $this->current()->count());
+        $this->assertSame($manual->id, $this->current()->where('pos_id', $manual->pos_id)->sole()->id);
+    }
+
+    public function test_old_duplicate_rows_are_not_propagated_and_ambiguous_positions_are_skipped(): void
+    {
+        $this->assignment();
+        $this->assignment();
+        $this->assignment(1, 1);
+        $this->assignment(2, 1);
+
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+
+        $this->assertSame(1, $this->current()->count());
+        $this->assertSame($this->positions[0]->id, $this->current()->sole()->pos_id);
+        $this->assertSame(4, EmployeeActive::whereDate('active_from', '2026-11-02')->count());
+    }
+
+    public function test_only_planning_still_valid_at_the_end_of_last_week_is_rotated(): void
+    {
+        $this->assignment(0, 0, ['expired_at' => '2026-11-04']);
+        $this->assignment(1, 0, ['active_from' => '2026-11-05']);
+        $unsupported = $this->assignment(2, 1, ['shift_id' => $this->shifts['Non Shift']->id]);
+
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+
+        $this->assertSame($this->employees[1]->id, $this->current()->sole()->employee_id);
+        $this->assertNotNull($unsupported->fresh());
+    }
+
+    public function test_a_jp_assigned_to_multiple_lines_is_preserved_on_each_line(): void
+    {
+        $otherLine = $this->line('DCAA03');
+        $this->assignment(4, 0, [], PicActive::class);
+        $this->assignment(4, 0, ['line_id' => $otherLine->id], PicActive::class);
+
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+
+        $this->assertSame(2, PicActive::whereDate('active_from', '2026-11-09')->count());
+    }
+
+    public function test_elc_and_non_elc_commands_use_separate_origins(): void
+    {
+        $elc = Origin::create(['name' => 'ELECTRIC']);
+        config(['planning.elc_origin_id' => $elc->id]);
+        $elcLine = $this->line('ASAN01', $elc->id);
+        $this->assignment();
+        $this->assignment(1, 0, [
+            'line_id' => $elcLine->id, 'pos_id' => $elcLine->position()->first()->id,
+            'shift_id' => $this->shifts['Non Shift']->id,
+        ]);
+        $this->artisan('employee:update-shifts-elc')->assertSuccessful();
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+        $this->artisan('employee:update-shifts-elc')->assertSuccessful();
+
+        $this->assertSame(2, $this->current()->count());
+        $this->assertSame($this->shifts['Shift 3']->id, $this->current()->where('line_id', $elcLine->id)->sole()->shift_id);
+        $this->assertSame($this->shifts['Shift 1']->id, $this->current()->where('line_id', $this->line->id)->sole()->shift_id);
+    }
+
+    private function move(Line $destination)
+    {
+        return $this->get(route('planning.edit', [
+            'line' => $this->line->name, 'shift' => 'Shift 2', 'expired' => '2026-11-08',
+            'newShift' => $this->shifts['Shift 1']->id, 'newLine' => $destination->id,
+        ]));
+    }
+
+    public function test_moving_line_maps_positions_to_the_destination_before_checking_conflicts(): void
+    {
+        $destination = $this->line('DCAA03');
+        $source = $this->assignment();
+        $this->move($destination)->assertOk();
+        $this->assertSame($destination->position()->where('pos', '1')->sole()->id, $source->fresh()->pos_id);
+
+        $other = $this->assignment(1);
+        $this->move($destination)->assertStatus(422);
+        $this->assertSame($this->line->id, $other->fresh()->line_id);
+    }
+
+    public function test_moving_to_a_line_without_enough_positions_is_rejected(): void
+    {
+        $destination = $this->line('DCAA03');
+        $destination->position()->where('pos', '2')->delete();
+        $source = $this->assignment(1, 1);
+
+        $this->move($destination)->assertStatus(422);
+        $this->assertSame($this->line->id, $source->fresh()->line_id);
+    }
+
+    public function test_duplicate_positions_are_rejected_when_creating_planning(): void
+    {
+        $this->post('/employee/planning/store', [
+            'origin' => $this->origin->id, 'line' => $this->line->id,
+            'shift' => $this->shifts['Shift 1']->id,
+            'active_from' => '2026-11-09', 'pos' => ['1', '1'],
+            'employee_id' => [$this->employees[0]->id, $this->employees[1]->id],
+            'pic_name' => [$this->employees[4]->id], 'mh_name' => $this->employees[5]->id,
+        ])->assertSessionHasErrors('pos.0');
+
+        $this->assertSame(0, EmployeeActive::count());
+    }
+
+    public function test_existing_duplicate_planning_can_be_corrected_to_one_operator_per_position(): void
+    {
+        $this->assignment();
+        $this->assignment();
+        $this->assignment(1, 1);
+        $this->assignment(2, 1);
+        $response = $this->get('/employee/planning/'.$this->origin->id.'?active_from=2026-11-02')->assertOk();
+        $response->assertSee('Ada penempatan ganda.');
+        $this->assertSame(2, substr_count($response->getContent(), 'name="pos_id[]"'));
+
+        $this->post('/employee/planning/employees', [
+            'line' => $this->line->id, 'shift' => $this->shifts['Shift 2']->id,
+            'active_from' => '2026-11-02',
+            'pos_id' => [$this->positions[0]->id, $this->positions[1]->id],
+            'employee_id' => [$this->employees[0]->id, $this->employees[2]->id],
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $this->assertSame(2, EmployeeActive::count());
+        $this->assertSame($this->employees[2]->id, EmployeeActive::where('pos_id', $this->positions[1]->id)->sole()->employee_id);
+    }
+
+    public function test_edit_rejects_duplicate_positions_and_positions_from_another_line(): void
+    {
+        $source = $this->assignment();
+        $payload = [
+            'line' => $this->line->id, 'shift' => $this->shifts['Shift 2']->id,
+            'active_from' => '2026-11-02',
+            'pos_id' => [$this->positions[0]->id, $this->positions[0]->id],
+            'employee_id' => [$this->employees[0]->id, $this->employees[1]->id],
+        ];
+        $this->post('/employee/planning/employees', $payload)->assertSessionHasErrors('pos_id.0');
+
+        $destination = $this->line('DCAA03');
+        $payload['pos_id'] = [$destination->position()->first()->id];
+        $payload['employee_id'] = [$this->employees[0]->id];
+        $this->post('/employee/planning/employees', $payload)->assertSessionHas('error');
+        $this->assertNotNull($source->fresh());
+    }
+
+    public function test_correcting_identical_duplicates_preserves_both_attendance_records(): void
+    {
+        $kept = $this->assignment();
+        $duplicate = $this->assignment();
+        $firstAttendance = Attendance::create(['employee_active_id' => $kept->id, 'time_in' => '06:00:00']);
+        $duplicateAttendance = Attendance::create(['employee_active_id' => $duplicate->id, 'time_in' => '06:01:00']);
+
+        $this->post('/employee/planning/employees', [
+            'line' => $this->line->id, 'shift' => $this->shifts['Shift 2']->id,
+            'active_from' => '2026-11-02', 'pos_id' => [$this->positions[0]->id],
+            'employee_id' => [$this->employees[0]->id],
+        ])->assertSessionMissing('error');
+
+        $this->assertSame(1, EmployeeActive::count());
+        $this->assertSame(2, Attendance::count());
+        $this->assertSame($firstAttendance->fresh()->employee_active_id, $duplicateAttendance->fresh()->employee_active_id);
+    }
+
+    public function test_removing_a_different_operator_with_attendance_is_rejected_without_data_loss(): void
+    {
+        $this->assignment();
+        $other = $this->assignment(1);
+        $attendance = Attendance::create(['employee_active_id' => $other->id, 'time_in' => '06:00:00']);
+
+        $this->post('/employee/planning/employees', [
+            'line' => $this->line->id, 'shift' => $this->shifts['Shift 2']->id,
+            'active_from' => '2026-11-02', 'pos_id' => [$this->positions[0]->id],
+            'employee_id' => [$this->employees[0]->id],
+        ])->assertSessionHas('error');
+
+        $this->assertSame(2, EmployeeActive::count());
+        $this->assertNotNull($attendance->fresh());
+    }
+}

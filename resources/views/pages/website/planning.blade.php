@@ -259,7 +259,13 @@
                     <input type="hidden" name="shift" value="{{ $shiftId }}">
                     <input type="hidden" name="active_from" value="{{ $mulai }}">
 
-                    @foreach ($anggota as $emp)
+                    @php $operatorPerPos = collect($anggota)->unique('pos_id'); @endphp
+                    @if ($operatorPerPos->count() < count($anggota))
+                        <p class="text-warning" role="status">
+                            Ada penempatan ganda. Pilih satu operator yang benar untuk setiap pos, lalu simpan.
+                        </p>
+                    @endif
+                    @foreach ($operatorPerPos as $emp)
                         <div class="mb-2">
                             <label class="form-label" for="emp-{{ $modalId }}-{{ $loop->index }}">
                                 Pos {{ $emp->pos ?? $loop->iteration }}

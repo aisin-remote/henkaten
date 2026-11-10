@@ -28,6 +28,7 @@ use App\Models\WhatsAppDelivery;
 use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
 use App\Services\WhatsAppMessage;
+use App\Services\WeeklyPlanningRotation;
 use PhpMqtt\Client\ConnectionSettings;
 use App\Imports\HenkatenManagementImport;
 
@@ -909,101 +910,14 @@ class HenkatenController extends Controller
         return redirect()->back()->with('success', 'All records for your origin have been removed.');
     }
 
-    public function getNextShiftUuid($currentShiftUuid)
+    public function autoUpdate(WeeklyPlanningRotation $rotation)
     {
-        // Assuming Shift is your model name and it has 'name' and 'id' columns
-        $shifts = \App\Models\Shift::whereIn('name', ['Shift 1', 'Shift 2', 'Shift 3'])
-            ->get()
-            ->keyBy('name');
-
-        // Map the shift names to their IDs
-        $shiftsMap = [
-            $shifts['Shift 1']->id => $shifts['Shift 3']->id,
-            $shifts['Shift 2']->id => $shifts['Shift 1']->id,
-            $shifts['Shift 3']->id => $shifts['Shift 2']->id,
-        ];
-
-        return $shiftsMap[$currentShiftUuid] ?? null; // Return null or handle invalid UUID
-    }
-
-    public function autoUpdate()
-    {
-        // Set the current time to the start of the current week, then subtract a week
-        $previousWeekStart = Carbon::now()
-            ->startOfWeek()
-            ->subWeek()
-            ->format('Y-m-d');
-
-        // Set the time to the end of that week
-        $previousWeekEnd = Carbon::now()
-            ->startOfWeek()
-            ->subWeek()
-            ->endOfWeek()
-            ->format('Y-m-d');
-
-        // for employee
-        $currentShifts = EmployeeActive::select('employee_id', 'shift_id', 'line_id', 'pos_id')
-            ->where('active_from', '<=', $previousWeekEnd)
-            ->where('expired_at', '>=', $previousWeekStart)
-            ->get();
-
-        // for pic or jp
-        $currentShiftsPic = PicActive::select('employee_id', 'shift_id', 'line_id')
-            ->where('active_from', '<=', $previousWeekEnd)
-            ->where('expired_at', '>=', $previousWeekStart)
-            ->get();
-
-        $newShifts = $currentShifts->map(function ($employee) {
-            $nextShiftUuid = $this->getNextShiftUuid($employee->shift_id); // Implement this method to determine the next shift
-
-            return [
-                'employee_id' => $employee->employee_id,
-                'shift_id' => $nextShiftUuid,
-                'line_id' => $employee->line_id,
-                'pos_id' => $employee->pos_id,
-                'active_from' => Carbon::now()
-                    ->startOfWeek()
-                    ->format('Y-m-d'),
-                'expired_at' => Carbon::now()
-                    ->endOfWeek()
-                    ->format('Y-m-d'),
-            ];
-        });
-
-        $newShiftsPic = $currentShiftsPic->map(function ($employee) {
-            $nextShiftUuid = $this->getNextShiftUuid($employee->shift_id); // Implement this method to determine the next shift
-
-            return [
-                'employee_id' => $employee->employee_id,
-                'shift_id' => $nextShiftUuid,
-                'line_id' => $employee->line_id,
-                'active_from' => Carbon::now()
-                    ->startOfWeek()
-                    ->format('Y-m-d'),
-                'expired_at' => Carbon::now()
-                    ->endOfWeek()
-                    ->format('Y-m-d'),
-            ];
-        });
-
-        $newShifts = $newShifts->toArray();
-        $newShiftsPic = $newShiftsPic->toArray();
-
         try {
-            DB::beginTransaction();
+            $rotation->rotate();
+            $rotation->rotate(true);
 
-            foreach ($newShifts as $newShift) {
-                EmployeeActive::create($newShift);
-            }
-
-            foreach ($newShiftsPic as $newShiftPic) {
-                PicActive::create($newShiftPic);
-            }
-
-            DB::commit();
             return ['success'];
         } catch (\Throwable $th) {
-            DB::rollBack();
             return [
                 'error' => $th->getMessage(),
             ];
