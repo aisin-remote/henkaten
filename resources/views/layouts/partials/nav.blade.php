@@ -48,9 +48,10 @@
         : [];
 
     $daftarOriginBrand = auth()->user()?->daftarOrigin() ?? [];
-    $brandHref = count($daftarOriginBrand) === 1
+    $refreshOnBrandClick = count($daftarOriginBrand) === 1 && ! auth()->user()?->canCreateOrigin();
+    $brandHref = $refreshOnBrandClick
         ? url()->full()
-        : url('/portal');
+        : route('portal');
 
     $menu = [
         'Operasional' => [
@@ -122,10 +123,8 @@
 
 <aside class="app-sidebar" id="appSidebar">
     <div class="app-brand">
-        {{-- Pengguna satu origin me-refresh halaman saat ini; portal hanya
-             diperlukan bila pengguna perlu memilih di antara beberapa origin. --}}
         <a class="app-brand-link" href="{{ $brandHref }}"
-            title="{{ count($daftarOriginBrand) === 1 ? 'Refresh halaman' : 'Pilih plant' }}">
+            title="{{ $refreshOnBrandClick ? 'Refresh halaman' : 'Buka portal' }}">
             <span class="app-brand-mark"><i class="ti ti-activity"></i></span>
             <span class="app-brand-name">HENKATEN</span>
         </a>

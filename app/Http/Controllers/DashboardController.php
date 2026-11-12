@@ -84,9 +84,10 @@ class DashboardController extends Controller
 
     public function portal()
     {
-        $originIds = auth()->user()->daftarOrigin();
+        $user = auth()->user();
+        $originIds = $user->daftarOrigin();
 
-        if (count($originIds) === 1) {
+        if (count($originIds) === 1 && ! $user->canCreateOrigin()) {
             return redirect()->route('dashboard.index', ['originId' => $originIds[0]]);
         }
 

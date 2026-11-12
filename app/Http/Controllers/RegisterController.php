@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Origin;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class RegisterController extends Controller
 {
@@ -21,7 +22,7 @@ class RegisterController extends Controller
         // Validasi data yang diterima dari formulir pendaftaran
         $request->validate([
             'name' => 'required|string|max:255',
-            'npk' => 'required|string|max:255|unique:users', // Pastikan npk adalah unik dalam tabel users
+            'npk' => ['required', 'string', 'max:255', 'unique:users', Rule::notIn([User::SYSTEM_ADMIN_NPK])],
             'role' => 'required|string|max:255',
             'origin_id' => 'required|max:255',
             'password' => 'required|string|min:6|confirmed', // 'confirmed' memastikan cocok dengan konfirmasi password

@@ -7,6 +7,7 @@ use App\Http\Controllers\LineController;
 use App\Http\Controllers\LineReplayController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\OplController;
+use App\Http\Controllers\OriginController;
 use App\Http\Controllers\PlanningController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\SettingController;
@@ -52,7 +53,8 @@ Route::middleware(['guest'])->group(function () {
 Route::middleware(['auth'])->group(function () {
     // default routes
     // Route::get('/', [DashboardController::class, 'index']);
-    Route::get('/portal', [DashboardController::class, 'portal']);
+    Route::get('/portal', [DashboardController::class, 'portal'])->name('portal');
+    Route::post('/origins', [OriginController::class, 'store'])->name('origins.store');
 
     Route::get('line/employees', [EmployeeController::class, 'getEmployees'])->name('line.employees');
 

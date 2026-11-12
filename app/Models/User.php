@@ -14,6 +14,8 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, Notifiable;
     use HasUuids;
 
+    public const SYSTEM_ADMIN_NPK = '111100';
+
     /**
      * The attributes that are mass assignable.
      *
@@ -116,6 +118,11 @@ class User extends Authenticatable
 
     public function canInspectWhatsApp(): bool
     {
-        return (string) $this->npk === '111100';
+        return (string) $this->npk === self::SYSTEM_ADMIN_NPK;
+    }
+
+    public function canCreateOrigin(): bool
+    {
+        return (string) $this->npk === self::SYSTEM_ADMIN_NPK;
     }
 }
