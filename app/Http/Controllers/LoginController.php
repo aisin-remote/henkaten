@@ -34,15 +34,9 @@ class LoginController extends Controller
             // Reset the login attempts since authentication succeeded
             $this->clearLoginAttempts($request);
 
-            /*
-             * Keputusan ini HARUS memakai nilai mentah, bukan accessor:
-             * accessor sengaja menyelesaikan multi-origin memakai cookie, dan
-             * cookie sisa sesi sebelumnya akan membuat pengguna multi-origin
-             * langsung masuk dashboard tanpa sempat memilih plant.
-             */
-            $daftarOrigin = auth()->user()->activeOriginIds();
+            $user = auth()->user();
 
-            if (count($daftarOrigin) >= 2) {
+            if ($user->canManageOrigins() || count($user->activeOriginIds()) >= 2) {
                 // sesi baru: pilihan plant lama dibuang supaya Portal yang menentukan
                 return redirect()->intended('/portal')->withCookie(cookie()->forget('origin'));
             }

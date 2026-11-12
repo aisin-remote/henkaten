@@ -22,7 +22,8 @@
      */
     // logikanya pindah ke User::originAktif() supaya menu dan controller
     // dokumen memakai aturan yang sama persis
-    $originAktif = auth()->user()?->originAktif(request()->route('originId'));
+    $isMasterOrigin = request()->routeIs('origins.index');
+    $originAktif = $isMasterOrigin ? null : auth()->user()?->originAktif(request()->route('originId'));
 
     $lineMenu = $originAktif
         ? App\Models\Line::where('origin_id', $originAktif)
@@ -48,7 +49,7 @@
         : [];
 
     $daftarOriginBrand = auth()->user()?->activeOriginIds() ?? [];
-    $refreshOnBrandClick = count($daftarOriginBrand) === 1;
+    $refreshOnBrandClick = count($daftarOriginBrand) === 1 && ! auth()->user()?->canManageOrigins();
     $brandHref = $refreshOnBrandClick
         ? url()->full()
         : route('portal');
@@ -63,7 +64,7 @@
                 // lama & bookmark tidak mati — tinggal buka baris ini untuk
                 // memunculkannya lagi.
                 // ['Line', '/lineDashboard', 'lineDashboard-link'],
-                ['Line', null, null, $lineMenu],
+                ...($isMasterOrigin ? [] : [['Line', null, null, $lineMenu]]),
                 ['Planning', '/employee/planning', 'planning-link'],
                 ['Active Employee', '/employee/active', 'active-employee-link'],
                 ['Attendance', '/attendance', 'attendance-link'],

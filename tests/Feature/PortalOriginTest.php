@@ -35,6 +35,7 @@ class PortalOriginTest extends TestCase
         $this->get('/portal')
             ->assertOk()
             ->assertViewHas('origins', fn ($origins) => $origins->count() === 2)
+            ->assertDontSeeText('Master Origin')
             ->assertDontSeeText('Tambah origin');
 
         $this->post(route('origins.store'), ['name' => 'ASSEMBLY BARU'])->assertForbidden();
@@ -49,7 +50,9 @@ class PortalOriginTest extends TestCase
         $originIds = collect(['DC', 'MA ASSY', 'ELECTRIC', 'BODY', 'INJECTION', 'PPIC'])
             ->map(fn ($name) => Origin::create(['name' => $name])->id)->all();
         $admin = $this->userWithOrigins($originIds, User::SYSTEM_ADMIN_NPK);
-        $this->actingAs($admin)->get(route('portal'))->assertOk()->assertDontSeeText('Tambah origin');
+        $this->actingAs($admin)->get(route('portal'))->assertOk()
+            ->assertSee('href="'.route('origins.index').'"', false)
+            ->assertDontSeeText('Tambah origin');
         $this->get(route('origins.index'))->assertOk()->assertSeeText('Master Origin')->assertSeeText('Tambah origin');
 
         $this->from(route('origins.index'))->post(route('origins.store'), ['name' => '  Assembly Baru  '])
@@ -70,8 +73,14 @@ class PortalOriginTest extends TestCase
     {
         $origin = Origin::create(['name' => 'DC']);
         $admin = $this->userWithOrigins([$origin->id], User::SYSTEM_ADMIN_NPK);
-        $this->actingAs($admin)->get(route('portal'))
-            ->assertRedirect(route('dashboard.index', ['originId' => $origin->id]));
+        $this->post(route('login.authenticate'), ['npk' => $admin->npk, 'password' => 'rahasia'])
+            ->assertRedirect(route('portal'));
+        $this->get(route('portal'))->assertOk()
+            ->assertSee('href="'.route('origins.index').'"', false)
+            ->assertSee(route('dashboard.index', ['originId' => $origin->id]));
+        $this->withCookie('origin', $origin->id)->get(route('origins.index'))->assertOk()
+            ->assertSeeText('Pilih origin')->assertDontSee('class="topbar-origin', false)
+            ->assertDontSee('id="notificationToggle"', false);
         $this->get(route('dashboard.index', ['originId' => $origin->id]))
             ->assertOk()->assertSee('href="/origins"', false);
 

@@ -120,16 +120,18 @@
             @endisset
         </div>
 
-        <div class="topbar-context">
-            {{-- $originAktif datang dari View composer, jadi sama di SEMUA halaman.
-                 Jangan kembalikan fallback 'BODY': hanya 4 dari 22 halaman yang
-                 mengirim $origin, dan literal itulah yang membuat nama plant
-                 terlihat berganti-ganti sendiri saat berpindah menu. --}}
-            <span class="topbar-origin d-none d-sm-inline">
-                {{ strtoupper(optional($originAktif)->name ?? optional($origin ?? null)->name ?? '—') }}
-            </span>
-            <span class="badge bg-light-info topbar-shift" id="shift">Shift 1</span>
-        </div>
+        @if (request()->routeIs('origins.index'))
+            @if (auth()->user()->activeOriginIds() !== [])
+                <a class="btn btn-light btn-sm text-nowrap" href="{{ route('portal') }}">Pilih origin</a>
+            @endif
+        @else
+            <div class="topbar-context">
+                <span class="topbar-origin d-none d-sm-inline">
+                    {{ strtoupper(optional($originAktif)->name ?? optional($origin ?? null)->name ?? '—') }}
+                </span>
+                <span class="badge bg-light-info topbar-shift" id="shift">Shift 1</span>
+            </div>
+        @endif
 
         <div class="topbar-user">
             <span class="topbar-user-name d-none d-lg-inline">{{ auth()->user()->name ?? '' }}</span>

@@ -471,17 +471,32 @@ a { text-decoration: none; color: inherit; }
     white-space: nowrap;
 }
 
-.table > tbody > tr > td {
+.table > tbody > tr > :is(td, th[scope="row"]) {
     border-bottom: 1px solid var(--c-line);
     color: var(--c-ink-soft);
     padding: 14px 24px;
     vertical-align: middle;
 }
 
-.table > tbody > tr:last-child > td { border-bottom: 0; }
+.table > tbody > tr:last-child > :is(td, th[scope="row"]) { border-bottom: 0; }
 .table > tbody > tr { transition: background-color .15s; }
-.table > tbody > tr:hover > td { background: var(--c-surface); }
+.table > tbody > tr:hover > :is(td, th[scope="row"]) { background: var(--c-surface); }
 .table b, .table strong { color: var(--c-ink); font-weight: 700; }
+
+.origin-table > tbody > tr > :is(td, th[scope="row"]) { padding-block: 10px; }
+.origin-table > tbody > tr > th[scope="row"] { color: var(--c-ink); font-weight: 700; }
+.origin-table .origin-count { width: 16%; text-align: center; font-variant-numeric: tabular-nums; }
+.origin-table .origin-status { width: 20%; text-align: center; }
+.origin-table .origin-action { width: 18%; text-align: right; }
+.origin-table .origin-action .btn { min-inline-size: 8.5rem; }
+
+@media (max-width: 575.98px) {
+    .origin-table > thead > tr > th,
+    .origin-table > tbody > tr > :is(td, th[scope="row"]) { padding-inline: 12px; }
+    .origin-table .origin-status,
+    .origin-table .origin-action { width: 1%; }
+    .origin-table .origin-action .btn { min-inline-size: 0; padding-inline: 10px; }
+}
 
 .dataTables_wrapper .dataTables_filter input,
 .dataTables_wrapper .dataTables_length select {

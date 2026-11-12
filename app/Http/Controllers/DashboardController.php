@@ -91,7 +91,7 @@ class DashboardController extends Controller
             return redirect()->route('origins.index');
         }
 
-        if (count($originIds) === 1) {
+        if (count($originIds) === 1 && ! $user->canManageOrigins()) {
             return redirect()->route('dashboard.index', ['originId' => $originIds[0]]);
         }
 

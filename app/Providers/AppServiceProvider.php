@@ -37,6 +37,9 @@ class AppServiceProvider extends ServiceProvider
         Line::observe(LineStatusObserver::class);
 
         View::composer('layouts.partials.header', function ($view) {
+            if (request()->routeIs('origins.index')) {
+                return;
+            }
 
             $currentDate = Carbon::now()->format('Y-m-d');
 

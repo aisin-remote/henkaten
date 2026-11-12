@@ -1,5 +1,13 @@
 @extends('layouts.root.kiosk')
 
+@section('kiosk-actions')
+    @if (auth()->user()->canManageOrigins())
+        <a class="btn btn-light btn-sm text-nowrap" href="{{ route('origins.index') }}">
+            <i class="ti ti-database" aria-hidden="true"></i> Master Origin
+        </a>
+    @endif
+@endsection
+
 @section('main')
     @php
         $bobot = ['running' => 0, 'off' => 0, 'henkaten' => 1, 'stop' => 2];

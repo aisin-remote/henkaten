@@ -13,26 +13,26 @@
 
     <div class="card">
         <div class="table-responsive">
-            <table class="table">
+            <table class="table origin-table">
                 <thead>
                     <tr>
                         <th scope="col">Origin</th>
-                        <th scope="col" class="d-none d-sm-table-cell">Line</th>
-                        <th scope="col" class="d-none d-sm-table-cell">Karyawan</th>
-                        <th scope="col">Status</th>
-                        <th scope="col" class="text-end">Aksi</th>
+                        <th scope="col" class="origin-count d-none d-sm-table-cell">Line</th>
+                        <th scope="col" class="origin-count d-none d-sm-table-cell">Karyawan</th>
+                        <th scope="col" class="origin-status">Status</th>
+                        <th scope="col" class="origin-action">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse ($origins as $origin)
                         <tr>
                             <th scope="row" class="text-break">{{ $origin->name }}</th>
-                            <td class="d-none d-sm-table-cell">{{ $origin->line_count }}</td>
-                            <td class="d-none d-sm-table-cell">{{ $origin->employee_count }}</td>
-                            <td><span class="badge {{ $origin->is_active ? 'bg-light-success' : 'bg-light-secondary' }}">
+                            <td class="origin-count d-none d-sm-table-cell">{{ $origin->line_count }}</td>
+                            <td class="origin-count d-none d-sm-table-cell">{{ $origin->employee_count }}</td>
+                            <td class="origin-status"><span class="badge {{ $origin->is_active ? 'bg-light-success' : 'bg-light-secondary' }}">
                                 {{ $origin->is_active ? 'Aktif' : 'Nonaktif' }}
                             </span></td>
-                            <td class="text-end text-nowrap">
+                            <td class="origin-action text-nowrap">
                                 <form class="d-inline" method="POST" action="{{ route('origins.status', $origin) }}"
                                     @if ($origin->is_active)
                                         data-confirm="Nonaktifkan origin {{ $origin->name }}? Origin ini akan disembunyikan dari pilihan operasional."
