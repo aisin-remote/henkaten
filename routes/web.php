@@ -17,6 +17,7 @@ use App\Http\Controllers\StandardController;
 use App\Http\Controllers\themeController;
 use App\Http\Controllers\YellController;
 use App\Http\Controllers\WhatsAppDeliveryController;
+use App\Http\Middleware\EnsureOriginActive;
 use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\Yell;
@@ -50,11 +51,13 @@ Route::middleware(['guest'])->group(function () {
     Route::post('/register', [RegisterController::class, 'store'])->name('register.store');
 });
 
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     // default routes
     // Route::get('/', [DashboardController::class, 'index']);
     Route::get('/portal', [DashboardController::class, 'portal'])->name('portal');
+    Route::get('/origins', [OriginController::class, 'index'])->name('origins.index');
     Route::post('/origins', [OriginController::class, 'store'])->name('origins.store');
+    Route::patch('/origins/{origin}/status', [OriginController::class, 'updateStatus'])->name('origins.status');
 
     Route::get('line/employees', [EmployeeController::class, 'getEmployees'])->name('line.employees');
 

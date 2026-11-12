@@ -40,9 +40,9 @@ class LoginController extends Controller
              * cookie sisa sesi sebelumnya akan membuat pengguna multi-origin
              * langsung masuk dashboard tanpa sempat memilih plant.
              */
-            $daftarOrigin = json_decode(auth()->user()->getRawOriginal('origin_id'), true);
+            $daftarOrigin = auth()->user()->activeOriginIds();
 
-            if (is_array($daftarOrigin) && count($daftarOrigin) >= 2) {
+            if (count($daftarOrigin) >= 2) {
                 // sesi baru: pilihan plant lama dibuang supaya Portal yang menentukan
                 return redirect()->intended('/portal')->withCookie(cookie()->forget('origin'));
             }

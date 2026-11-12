@@ -550,6 +550,12 @@
          */
         $(document).ready(function() {
             var storedOriginId = localStorage.getItem('origin_id');
+            var allowedOrigins = @json(auth()->user()?->activeOriginIds() ?? []);
+            if (storedOriginId && !allowedOrigins.includes(storedOriginId)) {
+                localStorage.removeItem('origin_id');
+                document.cookie = 'origin=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                storedOriginId = null;
+            }
             if (storedOriginId) {
                 // Server tidak bisa membaca localStorage. Tanpa cookie ini,
                 // halaman yang tidak mengirim $origin tidak tahu plant mana yang

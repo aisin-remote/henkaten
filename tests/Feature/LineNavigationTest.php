@@ -284,6 +284,8 @@ class LineNavigationTest extends TestCase
         $second = $this->buatProblemMenu($lines['DCAA01'], true, ['status' => 'Supervisor', 'ldr' => 'Leader']);
         $this->buatProblemMenu($lines['DCAA01'], true, ['status' => 'Manager', 'ldr' => 'Leader', 'spv' => 'Supervisor', 'mgr' => 'Manager']);
         $this->actingAs($this->buatUser($origin));
+        // Operational requests load origin availability before the sidebar is rendered.
+        Origin::inactiveIds();
 
         DB::enableQueryLog();
         DB::flushQueryLog();

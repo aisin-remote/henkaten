@@ -47,8 +47,8 @@
             ->all()
         : [];
 
-    $daftarOriginBrand = auth()->user()?->daftarOrigin() ?? [];
-    $refreshOnBrandClick = count($daftarOriginBrand) === 1 && ! auth()->user()?->canCreateOrigin();
+    $daftarOriginBrand = auth()->user()?->activeOriginIds() ?? [];
+    $refreshOnBrandClick = count($daftarOriginBrand) === 1;
     $brandHref = $refreshOnBrandClick
         ? url()->full()
         : route('portal');
@@ -95,6 +95,7 @@
         'Master & Dokumen' => [
             'ti-database',
             [
+                ...(auth()->user()?->canManageOrigins() ? [['Master Origin', '/origins', null]] : []),
                 ['Master Line', '/lines', 'addLine-link'],
                 ['Standard', '/standard', 'standard-link'],
                 ['OPL', '/opl', 'opl-link'],

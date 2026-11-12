@@ -6,14 +6,16 @@ use App\Models\User;
 use App\Models\Origin;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class RegisterController extends Controller
 {
     public function index()
     {
         return view('pages.auth.register',[
-            'origins' => Origin::all(),
+            'origins' => Origin::active()->get(),
         ]);
     }
 
@@ -24,26 +26,31 @@ class RegisterController extends Controller
             'name' => 'required|string|max:255',
             'npk' => ['required', 'string', 'max:255', 'unique:users', Rule::notIn([User::SYSTEM_ADMIN_NPK])],
             'role' => 'required|string|max:255',
-            'origin_id' => 'required|max:255',
+            'origin_id' => 'required|array|max:255',
+            'origin_id.*' => 'required|string|distinct',
             'password' => 'required|string|min:6|confirmed', // 'confirmed' memastikan cocok dengan konfirmasi password
             'password_confirmation' => 'required|string|min:6|same:password',
         ]);
 
-        $origins_id = [];
-        
-        foreach($request->input('origin_id') as $origin){
-            $origins_id[] = $origin;
-        }
-        
-        // Simpan data ke database
-        $user = new User();
-        $user->id = Str::uuid(); // Generate UUID sebagai ID
-        $user->name = $request->input('name');
-        $user->role = $request->input('role');
-        $user->origin_id = json_encode($origins_id);
-        $user->npk = $request->input('npk');
-        $user->password = bcrypt($request->input('password')); // Mengenkripsi password
-        $user->save();
+        $originIds = array_values($request->input('origin_id'));
+        $password = bcrypt($request->input('password'));
+
+        DB::transaction(function () use ($request, $originIds, $password) {
+            // Hold the selected origins until the access list has been saved.
+            $available = Origin::active()->whereKey($originIds)->orderBy('id')->sharedLock()->pluck('id')->all();
+            if (array_diff($originIds, $available)) {
+                throw ValidationException::withMessages(['origin_id' => 'Salah satu origin sudah tidak tersedia.']);
+            }
+
+            $user = new User();
+            $user->id = Str::uuid();
+            $user->name = $request->input('name');
+            $user->role = $request->input('role');
+            $user->origin_id = json_encode($originIds, JSON_THROW_ON_ERROR);
+            $user->npk = $request->input('npk');
+            $user->password = $password;
+            $user->save();
+        }, 3);
 
         // Redirect ke halaman login atau sesuaikan dengan halaman yang Anda inginkan
         return redirect("/login")->with('success', 'Registration successful. You can now login.');

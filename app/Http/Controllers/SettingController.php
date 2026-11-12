@@ -44,9 +44,7 @@ class SettingController extends Controller
 
     private function resolveOrigin($originId): Origin
     {
-        $rawOrigin = auth()->user()->getRawOriginal('origin_id');
-        $decodedOrigins = json_decode($rawOrigin, true);
-        $allowedOrigins = is_array($decodedOrigins) ? $decodedOrigins : [$rawOrigin];
+        $allowedOrigins = auth()->user()->activeOriginIds();
 
         if ($originId !== null) {
             abort_unless(in_array($originId, $allowedOrigins, true), 403);

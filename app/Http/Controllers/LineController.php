@@ -43,7 +43,7 @@ class LineController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        $origins = Origin::orderBy('name', 'asc')->get();
+        $origins = Origin::active()->orderBy('name', 'asc')->get();
 
         return view('pages.website.addLine', compact(
             'lines',

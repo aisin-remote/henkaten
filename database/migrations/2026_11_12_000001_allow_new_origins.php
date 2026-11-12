@@ -27,10 +27,23 @@ return new class extends Migration
             return;
         }
 
-        $nameColumn = DB::selectOne("SHOW COLUMNS FROM origins WHERE Field = 'name'");
+        $connection = DB::connection();
+        $nameColumn = $connection->selectOne("SHOW FULL COLUMNS FROM origins WHERE Field = 'name'", [], false);
         if (str_starts_with(strtolower($nameColumn->Type), 'enum(')
             || (preg_match('/^varchar\((\d+)\)$/i', $nameColumn->Type, $size) && (int) $size[1] < 255)) {
-            DB::statement('ALTER TABLE origins MODIFY name VARCHAR(255) NOT NULL');
+            $collation = $nameColumn->Collation;
+            if (! preg_match('/\A[a-zA-Z0-9_]+\z/', (string) $collation)) {
+                throw new RuntimeException('Collation origins.name tidak dapat dipertahankan.');
+            }
+
+            $checks = (int) $connection->selectOne('SELECT @@SESSION.foreign_key_checks AS enabled', [], false)->enabled;
+            // MySQL 5.7 can revalidate incoming legacy keys during the table copy, even though only name changes.
+            $connection->statement('SET SESSION foreign_key_checks = 0');
+            try {
+                $connection->statement("ALTER TABLE origins MODIFY name VARCHAR(255) COLLATE {$collation} NOT NULL");
+            } finally {
+                $connection->statement("SET SESSION foreign_key_checks = {$checks}");
+            }
         }
 
         // A single-origin foreign key cannot represent the UUID lists already used by the application.

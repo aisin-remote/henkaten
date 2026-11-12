@@ -85,9 +85,13 @@ class DashboardController extends Controller
     public function portal()
     {
         $user = auth()->user();
-        $originIds = $user->daftarOrigin();
+        $originIds = $user->activeOriginIds();
 
-        if (count($originIds) === 1 && ! $user->canCreateOrigin()) {
+        if ($originIds === [] && $user->canManageOrigins()) {
+            return redirect()->route('origins.index');
+        }
+
+        if (count($originIds) === 1) {
             return redirect()->route('dashboard.index', ['originId' => $originIds[0]]);
         }
 
@@ -189,7 +193,7 @@ class DashboardController extends Controller
     private function dashboardOrigin($originId): array
     {
         $user = auth()->user();
-        $originIds = array_map('strval', $user->daftarOrigin());
+        $originIds = array_map('strval', $user->activeOriginIds());
         $requestedOrigin = $originId === null ? null : (string) $originId;
 
         if (count($originIds) === 1) {

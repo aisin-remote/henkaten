@@ -40,8 +40,6 @@
                 <span class="d-none d-sm-inline">{{ auth()->user()->name ?? '' }}</span>
             </span>
 
-            @yield('kiosk-actions')
-
             <button type="button" class="btn btn-light btn-sm" id="themeToggle" title="Ganti tema"
                 aria-label="Ganti tema">
                 <i class="ti ti-moon"></i>

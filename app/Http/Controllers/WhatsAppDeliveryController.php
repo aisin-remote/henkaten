@@ -15,7 +15,7 @@ class WhatsAppDeliveryController extends Controller
         abort_unless($user->canInspectWhatsApp(), 403);
         $incident->loadMissing('line');
         abort_unless($incident->line && in_array((string) $incident->line->origin_id,
-            array_map('strval', $user->daftarOrigin()), true), 403);
+            array_map('strval', $user->activeOriginIds()), true), 403);
     }
 
     public function index(Henkaten $henkaten)

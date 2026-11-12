@@ -56,30 +56,36 @@ class User extends Authenticatable
      * Tanpa pemeriksaan itu, siapa pun bisa menyetel cookie dan membaca data
      * plant lain.
      */
-    public function getOriginIdAttribute($value)
+    public function getOriginIdAttribute()
     {
-        $daftar = json_decode($value, true);
+        $daftar = $this->activeOriginIds();
 
-        if (!is_array($daftar)) {
-            return $value;
+        if ($daftar === []) {
+            return null;
         }
-
         if (count($daftar) === 1) {
             return $daftar[0];
         }
 
         $dipilih = request()?->cookie('origin');
 
-        return $dipilih && in_array($dipilih, $daftar, true) ? $dipilih : $value;
+        return $dipilih && in_array($dipilih, $daftar, true) ? $dipilih : json_encode($daftar);
     }
 
     /** Semua plant yang jadi hak pengguna ini. */
     public function daftarOrigin(): array
     {
-        $mentah = $this->getRawOriginal('origin_id');
+        $mentah = $this->getAttributes()['origin_id'] ?? null;
         $daftar = json_decode((string) $mentah, true);
 
         return is_array($daftar) ? $daftar : array_filter([$mentah]);
+    }
+
+    public function activeOriginIds(): array
+    {
+        $assigned = $this->daftarOrigin();
+
+        return $assigned === [] ? [] : array_values(array_diff($assigned, Origin::inactiveIds()));
     }
 
     /**
@@ -93,7 +99,7 @@ class User extends Authenticatable
      */
     public function originAktif($originId = null)
     {
-        $daftar = $this->daftarOrigin();
+        $daftar = $this->activeOriginIds();
 
         if ($originId && in_array($originId, $daftar, true)) {
             return $originId;
@@ -121,7 +127,7 @@ class User extends Authenticatable
         return (string) $this->npk === self::SYSTEM_ADMIN_NPK;
     }
 
-    public function canCreateOrigin(): bool
+    public function canManageOrigins(): bool
     {
         return (string) $this->npk === self::SYSTEM_ADMIN_NPK;
     }

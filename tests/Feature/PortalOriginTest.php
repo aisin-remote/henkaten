@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Line;
 use App\Models\Origin;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -37,6 +38,9 @@ class PortalOriginTest extends TestCase
             ->assertDontSeeText('Tambah origin');
 
         $this->post(route('origins.store'), ['name' => 'ASSEMBLY BARU'])->assertForbidden();
+        $this->get(route('origins.index'))->assertForbidden();
+        $this->patch(route('origins.status', $dc), ['is_active' => '0'])->assertForbidden();
+        $this->assertTrue($dc->refresh()->is_active);
         $this->assertDatabaseMissing('origins', ['name' => 'ASSEMBLY BARU']);
     }
 
@@ -45,10 +49,11 @@ class PortalOriginTest extends TestCase
         $originIds = collect(['DC', 'MA ASSY', 'ELECTRIC', 'BODY', 'INJECTION', 'PPIC'])
             ->map(fn ($name) => Origin::create(['name' => $name])->id)->all();
         $admin = $this->userWithOrigins($originIds, User::SYSTEM_ADMIN_NPK);
-        $this->actingAs($admin)->get(route('portal'))->assertOk()->assertSeeText('Tambah origin');
+        $this->actingAs($admin)->get(route('portal'))->assertOk()->assertDontSeeText('Tambah origin');
+        $this->get(route('origins.index'))->assertOk()->assertSeeText('Master Origin')->assertSeeText('Tambah origin');
 
-        $this->from(route('portal'))->post(route('origins.store'), ['name' => '  Assembly Baru  '])
-            ->assertRedirect(route('portal'))->assertSessionHasNoErrors();
+        $this->from(route('origins.index'))->post(route('origins.store'), ['name' => '  Assembly Baru  '])
+            ->assertRedirect(route('origins.index'))->assertSessionHasNoErrors();
 
         $created = Origin::where('name', 'ASSEMBLY BARU')->sole();
         $this->assertSame([...$originIds, $created->id], $admin->refresh()->daftarOrigin());
@@ -61,19 +66,65 @@ class PortalOriginTest extends TestCase
         $this->actingAs($ordinaryUser)->get(route('portal'))->assertOk()->assertDontSeeText('ASSEMBLY BARU');
     }
 
-    public function test_admin_with_one_origin_can_open_portal_and_duplicate_names_are_rejected(): void
+    public function test_admin_with_one_origin_can_open_master_and_duplicate_names_are_rejected(): void
     {
         $origin = Origin::create(['name' => 'DC']);
         $admin = $this->userWithOrigins([$origin->id], User::SYSTEM_ADMIN_NPK);
-        $this->actingAs($admin)->get(route('portal'))->assertOk()->assertSeeText('Tambah origin');
+        $this->actingAs($admin)->get(route('portal'))
+            ->assertRedirect(route('dashboard.index', ['originId' => $origin->id]));
         $this->get(route('dashboard.index', ['originId' => $origin->id]))
-            ->assertOk()->assertSee('href="'.route('portal').'"', false);
+            ->assertOk()->assertSee('href="/origins"', false);
 
-        $this->from(route('portal'))->post(route('origins.store'), ['name' => ' dc '])
-            ->assertRedirect(route('portal'))->assertSessionHasErrorsIn('originCreation', 'name');
-        $this->get(route('portal'))->assertOk()->assertSeeText('Nama origin sudah terdaftar.');
+        $this->from(route('origins.index'))->post(route('origins.store'), ['name' => ' dc '])
+            ->assertRedirect(route('origins.index'))->assertSessionHasErrorsIn('originCreation', 'name');
+        $this->get(route('origins.index'))->assertOk()->assertSeeText('Nama origin sudah terdaftar.');
         $this->assertDatabaseCount('origins', 1);
         $this->assertSame([$origin->id], $admin->refresh()->daftarOrigin());
+    }
+
+    public function test_deactivation_hides_origin_and_keeps_its_lines_and_account_access_for_reactivation(): void
+    {
+        $dc = Origin::create(['name' => 'DC']);
+        $electric = Origin::create(['name' => 'ELECTRIC']);
+        $target = Origin::create(['name' => 'PLANT UJI']);
+        $line = Line::create([
+            'name' => 'LINE UJI', 'origin_id' => $target->id, 'photo' => 'AS1.png', 'total_emp' => 1,
+            'status_man' => 'running', 'status_machine' => 'running', 'status_method' => 'running', 'status_material' => 'running',
+        ]);
+        $assigned = [$dc->id, $electric->id, $target->id];
+        $admin = $this->userWithOrigins($assigned, User::SYSTEM_ADMIN_NPK);
+        $operator = $this->userWithOrigins([$target->id]);
+        $this->actingAs($admin)->withCookie('origin', $target->id)
+            ->patch(route('origins.status', $target), ['is_active' => '0'])
+            ->assertRedirect(route('origins.index'))->assertCookieExpired('origin');
+
+        $this->assertFalse($target->refresh()->is_active);
+        $this->assertSame($assigned, $admin->refresh()->daftarOrigin());
+        $this->assertSame([$target->id], $operator->refresh()->daftarOrigin());
+        $this->assertDatabaseHas('lines', ['id' => $line->id, 'origin_id' => $target->id]);
+        $this->get(route('origins.index'))->assertOk()->assertSeeText('PLANT UJI')->assertSeeText('Aktifkan kembali');
+        $this->get(route('portal'))->assertOk()->assertDontSeeText('PLANT UJI');
+        $this->get(route('lines.index', ['originId' => $dc->id]))->assertOk()->assertDontSeeText('PLANT UJI');
+        $this->get(route('dashboard.index', ['originId' => $target->id]))->assertForbidden();
+        $this->get(route('dashboard.line', ['lineId' => $line->id]))->assertForbidden();
+
+        $this->actingAs($operator)->get(route('portal'))->assertOk()->assertSeeText('Tidak ada plant yang bisa kamu akses.');
+        $this->actingAs($admin)->patch(route('origins.status', $target), ['is_active' => '1'])
+            ->assertRedirect(route('origins.index'));
+
+        $this->assertTrue($target->refresh()->is_active);
+        $this->get(route('portal'))->assertOk()->assertSeeText('PLANT UJI');
+        $this->actingAs($operator)->get(route('portal'))
+            ->assertRedirect(route('dashboard.index', ['originId' => $target->id]));
+    }
+
+    public function test_admin_can_reach_master_when_all_assigned_origins_are_inactive(): void
+    {
+        $origin = Origin::create(['name' => 'DC', 'is_active' => false]);
+        $admin = $this->userWithOrigins([$origin->id], User::SYSTEM_ADMIN_NPK);
+
+        $this->actingAs($admin)->get(route('dashboard.index'))->assertRedirect(route('origins.index'));
+        $this->get(route('origins.index'))->assertOk()->assertSeeText('Aktifkan kembali');
     }
 
     public function test_reserved_admin_npk_cannot_be_claimed_through_public_registration(): void
@@ -85,6 +136,24 @@ class PortalOriginTest extends TestCase
         ])->assertSessionHasErrors('npk');
 
         $this->assertDatabaseMissing('users', ['npk' => User::SYSTEM_ADMIN_NPK]);
+    }
+
+    public function test_inactive_origin_cannot_be_selected_for_new_registrations(): void
+    {
+        $inactive = Origin::create(['name' => 'PLANT UJI', 'is_active' => false]);
+        $active = Origin::create(['name' => 'DC']);
+        $this->get(route('register.index'))->assertOk()->assertDontSeeText('PLANT UJI');
+        $registration = [
+            'name' => 'Pendaftar', 'npk' => '998877', 'role' => 'JP',
+            'origin_id' => [$inactive->id], 'password' => 'password123', 'password_confirmation' => 'password123',
+        ];
+        $this->from(route('register.index'))->post(route('register.store'), $registration)
+            ->assertSessionHasErrors('origin_id');
+        $this->assertDatabaseMissing('users', ['npk' => '998877']);
+
+        $registration['origin_id'] = [$active->id];
+        $this->post(route('register.store'), $registration)->assertRedirect('/login');
+        $this->assertDatabaseHas('users', ['npk' => '998877', 'origin_id' => json_encode([$active->id])]);
     }
 
     private function userWithOrigins(array $originIds, ?string $npk = null): User
