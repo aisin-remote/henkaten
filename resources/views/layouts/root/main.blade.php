@@ -6,6 +6,9 @@
 </head>
 
 <body data-user-id="{{ auth()->id() }}" @if(auth()->user()?->isTrial()) data-trial-account="{{ auth()->id() }}" @endif data-cleared-draft="{{ is_string(session('draft_cleared')) ? session('draft_cleared') : '' }}">
+    @if ($trialFrame ?? false)
+        @include('pages.trial.notch')
+    @endif
     <div class="app app-scale-90" id="app">
         @include('layouts.partials.nav')
         <button type="button" class="sidebar-backdrop" id="sidebarBackdrop"

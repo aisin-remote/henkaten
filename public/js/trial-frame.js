@@ -78,6 +78,20 @@
         if(event.target.id==='lineSwitcher') {event.stopImmediatePropagation();host.navigate(event.target.value);}
     },true);
     document.addEventListener('DOMContentLoaded',()=>{
+        const notch=document.getElementById('trialNotch'), toggle=document.getElementById('trialNotchToggle'), panel=document.getElementById('trialNotchPanel');
+        function setNotchOpen(open) {
+            host.notchOpen=open;
+            notch.classList.toggle('is-open',open);
+            toggle.setAttribute('aria-expanded',String(open));
+            panel.inert=!open;
+            panel.setAttribute('aria-hidden',String(!open));
+        }
+        setNotchOpen(host.notchOpen===true);
+        toggle.addEventListener('click',()=>setNotchOpen(!host.notchOpen));
+        document.addEventListener('click',event=>{if(host.notchOpen && !notch.contains(event.target)) setNotchOpen(false);});
+        document.addEventListener('keydown',event=>{
+            if(event.key==='Escape' && host.notchOpen) {setNotchOpen(false);toggle.focus();}
+        });
         const option=(value,label,selected)=>{const o=document.createElement('option');o.value=value;o.textContent=label;o.selected=selected;return o;};
         const context=document.getElementById('trialContext');
         for(const [key,label,items,value] of [
@@ -90,7 +104,7 @@
             for(const item of items) select.append(option(item.id,item.name,item.id===value));
             wrapper.append(caption,select);context.append(wrapper);
         }
-        document.getElementById('trialReset').onclick=()=>confirmAction('Reset trial','Semua percobaan dan lampiran di browser ini akan diganti dengan data contoh awal.',()=>host.reset(),'Reset trial');
+        document.getElementById('trialReset').onclick=()=>{setNotchOpen(false);confirmAction('Reset trial','Semua percobaan dan lampiran di browser ini akan diganti dengan data contoh awal.',()=>host.reset(),'Reset trial');};
         document.querySelectorAll('[data-file],a[data-attachment],a[download]').forEach(element=>{
             const file=host.file(element.dataset.file||element.href);if(!file) return;
             const url=URL.createObjectURL(file.blob);
