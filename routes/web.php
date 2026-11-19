@@ -7,6 +7,7 @@ use App\Http\Controllers\LineController;
 use App\Http\Controllers\LineReplayController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\OplController;
+use App\Http\Controllers\OperationalContextController;
 use App\Http\Controllers\OriginController;
 use App\Http\Controllers\PlanningController;
 use App\Http\Controllers\RegisterController;
@@ -60,6 +61,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     })->withoutMiddleware(EnsureOriginActive::class)->name('trial.index');
     Route::post('/trial/render', [TrialController::class, 'render'])
         ->withoutMiddleware(EnsureOriginActive::class)->name('trial.render');
+    Route::get('/operational-context/{originId}', [OperationalContextController::class, 'show'])->name('operational.context');
 
     // default routes
     // Route::get('/', [DashboardController::class, 'index']);

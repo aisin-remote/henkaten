@@ -233,6 +233,7 @@
                     live.innerHTML = await response.text();
                     window.pasangCarousel?.(live);
                     window.dispatchEvent(new Event('resize'));
+                    document.dispatchEvent(new CustomEvent('henkaten:dashboard-updated'));
                 } catch (error) {
                     refreshPending = false;
                     location.reload();

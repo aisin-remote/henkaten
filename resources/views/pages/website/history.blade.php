@@ -158,6 +158,13 @@
 
         <form class="history-filterbar" id="historyFilterForm" method="GET" action="{{ url()->current() }}#history-list">
             <input type="hidden" name="status" id="historyStatus" value="{{ request('status') }}">
+            @if(request('status') === 'mine')
+                <select class="form-select form-select-sm" id="historyAction" name="action" aria-label="Filter tindakan saya">
+                    <option value="">Semua tindakan saya</option>
+                    <option value="troubleshoot" @selected(request('action') === 'troubleshoot')>Menunggu troubleshoot</option>
+                    <option value="approval" @selected(request('action') === 'approval')>Menunggu approval</option>
+                </select>
+            @endif
             <select class="form-select form-select-sm" id="historyLine" name="line" aria-label="Filter line">
                 <option value="">Semua line</option>
                 @foreach ($lines as $line)
@@ -366,7 +373,7 @@
         $(function() {
             const filterForm = document.getElementById('historyFilterForm');
 
-            $('#historyLine, #historyType, #historyDate, #historyPerPage').on('change', function() {
+            $('#historyLine, #historyType, #historyDate, #historyPerPage, #historyAction').on('change', function() {
                 filterForm.submit();
             });
             $('[data-history-date]').on('click', function() {
@@ -375,6 +382,7 @@
             });
             $('[data-saring]').on('click', function() {
                 $('#historyStatus').val(this.dataset.saring);
+                $('#historyAction').val('');
                 filterForm.submit();
             });
             $('.henkatenApproval').on('submit', function() {

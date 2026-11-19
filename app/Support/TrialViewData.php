@@ -259,6 +259,12 @@ class TrialViewData
         }
         if (request('status') === 'mine') {
             $filtered = $filtered->filter($needsAction);
+            if (request('action') === 'troubleshoot') {
+                $filtered = $filtered->where('sudah_ditangani', false);
+            }
+            if (request('action') === 'approval') {
+                $filtered = $filtered->where('sudah_ditangani', true);
+            }
         }
         $sort = request('sort') === 'status' ? 'status' : 'date';
         $direction = request('direction') === 'asc' ? 'asc' : 'desc';

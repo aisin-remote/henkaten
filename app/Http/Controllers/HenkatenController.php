@@ -739,6 +739,12 @@ class HenkatenController extends Controller
 
         if (request('status') === 'mine') {
             $historyQuery->needsActionFor(auth()->user()->role);
+            if (request('action') === 'troubleshoot') {
+                $historyQuery->whereDoesntHave('troubleshoot');
+            }
+            if (request('action') === 'approval') {
+                $historyQuery->whereHas('troubleshoot');
+            }
         } elseif (request('status') === 'belum') {
             $historyQuery->whereDoesntHave('troubleshoot');
         } elseif (request('status') === 'approval') {

@@ -69,6 +69,9 @@
             . (is_file($p = public_path('css/' . $nama)) ? '?v=' . filemtime($p) : '');
     @endphp
     <link rel="stylesheet" href="{{ $gayaBerkas('theme.css') }}">
+    @isset($operationalNotch)
+        <link rel="stylesheet" href="{{ $gayaBerkas('operational-notch.css') }}">
+    @endisset
     {{-- peta area isometrik; dibuat oleh tools/anatomy/line-floor.mjs --}}
     <link rel="stylesheet" href="{{ $gayaBerkas('anatomy-iso.css') }}">
 

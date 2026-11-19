@@ -5,10 +5,13 @@
     @include('layouts.partials.head')
 </head>
 
-<body data-user-id="{{ auth()->id() }}" @if(auth()->user()?->isTrial()) data-trial-account="{{ auth()->id() }}" @endif data-cleared-draft="{{ is_string(session('draft_cleared')) ? session('draft_cleared') : '' }}">
+<body @isset($operationalNotch) class="has-operational-notch" data-active-origin="{{ $operationalNotch['origin']['id'] }}" @endisset data-user-id="{{ auth()->id() }}" @if(auth()->user()?->isTrial()) data-trial-account="{{ auth()->id() }}" @endif data-cleared-draft="{{ is_string(session('draft_cleared')) ? session('draft_cleared') : '' }}">
     @if ($trialFrame ?? false)
         @include('pages.trial.notch')
     @endif
+    @isset($operationalNotch)
+        @include('layouts.partials.operational-notch')
+    @endisset
     <div class="app app-scale-90" id="app">
         @include('layouts.partials.nav')
         <button type="button" class="sidebar-backdrop" id="sidebarBackdrop"
@@ -210,7 +213,7 @@
             if (!window.jQuery || !jQuery.fn.select2) return;
 
             jQuery(lingkup || document).find('select').addBack('select').each(function() {
-                if (this.closest('#trialContext')) return;
+                if (this.closest('#trialContext, #operationalNotch')) return;
                 var $el = jQuery(this);
                 if ($el.hasClass('select2-hidden-accessible') && $el.data('select2')) return;
 
@@ -570,6 +573,11 @@
             if (document.body.hasAttribute('data-trial-account')) return;
             var storedOriginId = localStorage.getItem('origin_id');
             var allowedOrigins = @json(auth()->user()?->activeOriginIds() ?? []);
+            var activeOriginId = document.body.dataset.activeOrigin;
+            if (activeOriginId && allowedOrigins.includes(activeOriginId)) {
+                storedOriginId = activeOriginId;
+                localStorage.setItem('origin_id', activeOriginId);
+            }
             if (storedOriginId && !allowedOrigins.includes(storedOriginId)) {
                 localStorage.removeItem('origin_id');
                 document.cookie = 'origin=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
@@ -691,6 +699,9 @@
     @if (auth()->user()?->canInspectWhatsApp())
         <script src="{{ asset('js/whatsapp-delivery-status.js') }}?v={{ filemtime(public_path('js/whatsapp-delivery-status.js')) }}"></script>
     @endif
+    @isset($operationalNotch)
+        <script src="{{ asset('js/operational-notch.js') }}?v={{ filemtime(public_path('js/operational-notch.js')) }}"></script>
+    @endisset
     @stack('scripts')
 </body>
 
