@@ -36,6 +36,12 @@ class LoginController extends Controller
 
             $user = auth()->user();
 
+            if ($user->isTrial()) {
+                $request->session()->forget('url.intended');
+
+                return redirect()->route('trial.index')->withCookie(cookie()->forget('origin'));
+            }
+
             if ($user->canManageOrigins() || count($user->activeOriginIds()) >= 2) {
                 // sesi baru: pilihan plant lama dibuang supaya Portal yang menentukan
                 return redirect()->intended('/portal')->withCookie(cookie()->forget('origin'));

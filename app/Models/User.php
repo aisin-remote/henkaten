@@ -113,6 +113,7 @@ class User extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'is_trial' => 'boolean',
     ];
 
     public $incrementing = false;
@@ -124,11 +125,16 @@ class User extends Authenticatable
 
     public function canInspectWhatsApp(): bool
     {
-        return (string) $this->npk === self::SYSTEM_ADMIN_NPK;
+        return ! $this->isTrial() && (string) $this->npk === self::SYSTEM_ADMIN_NPK;
     }
 
     public function canManageOrigins(): bool
     {
-        return (string) $this->npk === self::SYSTEM_ADMIN_NPK;
+        return ! $this->isTrial() && (string) $this->npk === self::SYSTEM_ADMIN_NPK;
+    }
+
+    public function isTrial(): bool
+    {
+        return (bool) $this->is_trial;
     }
 }

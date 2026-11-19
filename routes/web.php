@@ -52,6 +52,12 @@ Route::middleware(['guest'])->group(function () {
 });
 
 Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
+    Route::get('/trial', function () {
+        abort_unless(auth()->user()->isTrial(), 403);
+
+        return response()->view('pages.trial.index')->header('Cache-Control', 'no-store, private');
+    })->withoutMiddleware(EnsureOriginActive::class)->name('trial.index');
+
     // default routes
     // Route::get('/', [DashboardController::class, 'index']);
     Route::get('/portal', [DashboardController::class, 'portal'])->name('portal');
