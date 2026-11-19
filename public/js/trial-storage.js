@@ -1,4 +1,5 @@
-import { seedTrial, reduceTrial, validateSnapshot } from './trial-model.js';
+const version=new URL(import.meta.url).searchParams.get('v') || '1';
+const {seedTrial,reduceTrial,validateSnapshot}=await import('./trial-model.js?v='+version);
 
 export async function openTrialStore(accountId) {
     if (!globalThis.indexedDB) throw new Error('Browser ini tidak mendukung penyimpanan trial. Gunakan Chrome, Edge, atau Firefox dengan penyimpanan situs diizinkan.');
