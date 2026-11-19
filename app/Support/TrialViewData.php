@@ -234,18 +234,33 @@ class TrialViewData
             $data = array_replace($data, $this->report($records));
         }
 
+        $actions = $records->filter(fn ($h) => $this->needsAction($h));
+        $historyUrl = fn ($action = null) => route('history', array_filter(['originId' => $origin->id, 'status' => 'mine', 'action' => $action]));
+        $data['trialHeaderContext'] = [
+            'origin' => ['name' => $origin->name], 'shift' => ['name' => $shift->name],
+            'role_label' => ['JP' => 'JP', 'LDR' => 'Leader', 'SPV' => 'Supervisor', 'MGR' => 'Manager'][auth()->user()->role] ?? auth()->user()->role,
+            'actions' => ['total' => $actions->count(), 'url' => $historyUrl(),
+                'troubleshoot' => ['count' => $actions->where('sudah_ditangani', false)->count(), 'url' => $historyUrl('troubleshoot')],
+                'approval' => ['count' => $actions->where('sudah_ditangani', true)->count(), 'url' => $historyUrl('approval')]],
+        ];
+
         return $data;
     }
 
-    private function history(Collection $records): array
+    private function needsAction($h): bool
     {
-        $needsAction = fn ($h) => match (auth()->user()->role) {
+        return match (auth()->user()->role) {
             'JP' => ! $h->sudah_ditangani,
             'LDR' => ! $h->sudah_ditangani || ! $h->approval?->ldr,
             'SPV' => $h->sudah_ditangani && $h->approval?->ldr && ! $h->approval?->spv && $h->approval?->status !== 'Leader',
             'MGR' => $h->sudah_ditangani && $h->approval?->ldr && $h->approval?->spv && ! $h->approval?->mgr && $h->approval?->status === 'Manager',
             default => false,
         };
+    }
+
+    private function history(Collection $records): array
+    {
+        $needsAction = fn ($h) => $this->needsAction($h);
         $filtered = $records->filter(fn ($h) => (! request('line') || $h->line_id === request('line'))
             && (! request('type') || $h->{'4M'} === request('type'))
             && (! request('category') || $h->category === request('category'))

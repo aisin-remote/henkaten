@@ -494,7 +494,10 @@
             window.addEventListener('resize', paskanLayarPenuh);
 
             function pasangStatusLayarPenuh(aktif) {
+                var berubah = app.classList.contains('is-fullscreen') !== aktif;
                 app.classList.toggle('is-fullscreen', aktif);
+                root.toggleAttribute('data-app-fullscreen', aktif);
+                if (berubah) document.dispatchEvent(new CustomEvent('henkaten:fullscreenchange'));
                 document.querySelectorAll('[data-fs]').forEach(function(tombol) {
                     tombol.setAttribute('aria-pressed', String(aktif));
                     tombol.innerHTML = '<i class="ti ' + (aktif ? 'ti-minimize' : 'ti-maximize') + '"></i> ' +

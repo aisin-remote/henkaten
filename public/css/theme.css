@@ -313,6 +313,13 @@ a { text-decoration: none; color: inherit; }
 .topbar-origin { color: var(--c-ink-muted); font-size: 12px; font-weight: 800; letter-spacing: .06em; }
 .topbar-shift { min-height: 32px; display: inline-flex; align-items: center; padding-inline: 12px; }
 .topbar-user { gap: 10px; padding-left: 4px; }
+.header-context-fallback { display:none; align-items:center; gap:12px; min-width:0; }
+:root[data-notch-hidden] .header-context-fallback { display:flex; }
+.header-context-fallback [hidden] { display:none !important; }
+.header-context-fallback .topbar-origin { max-width:140px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.header-context-footer { padding:10px 16px; border-top:1px solid var(--c-line); }
+.header-context-error { display:flex; justify-content:space-between; gap:10px; padding:10px 16px; color:var(--c-ink-soft); font-size:11px; }
+.header-context-error button { padding:0; border:0; background:transparent; color:var(--c-ink); font:inherit; text-decoration:underline; cursor:pointer; }
 .topbar-user-name { max-width: 150px; overflow: hidden; color: var(--c-ink-muted); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-avatar {
     width: 40px;
@@ -377,6 +384,13 @@ a { text-decoration: none; color: inherit; }
     .topbar-icon-btn, .topbar-avatar { width: 40px; min-width: 40px; height: 40px; }
     .topbar-context { min-height: 40px; padding-inline: 4px; }
     .topbar-user { padding-left: 0; }
+    :root[data-notch-hidden] .app-topbar { gap:8px; }
+    :root[data-notch-hidden] .app-topbar .sidebar-mobile-toggle { width:40px; min-width:40px; padding:0; }
+    :root[data-notch-hidden] .has-operational-notch .topbar-user { display:none; }
+    .header-context-fallback { gap:6px; }
+    .header-context-fallback .topbar-context { gap:6px; padding-inline:6px; }
+    .header-context-fallback .topbar-origin { max-width:58px; font-size:11px; letter-spacing:0; }
+    .header-context-fallback .topbar-shift { padding-inline:8px; font-size:11px; }
 }
 
 /* --- 3. Kartu ------------------------------------------------------------ */
@@ -1671,6 +1685,12 @@ button.position-map-marker:active { cursor: grabbing; }
    isi memakai seluruh layar. */
 .app.is-fullscreen .app-sidebar,
 .app.is-fullscreen .app-topbar { display: none; }
+:root[data-notch-hidden] .operational-notch,
+:root[data-notch-hidden] .trial-notch,
+:root[data-app-fullscreen] .operational-notch,
+:root[data-app-fullscreen] .trial-notch,
+:fullscreen .operational-notch,
+:fullscreen .trial-notch { display:none !important; }
 .app.is-fullscreen .app-main { margin-left: 0; }
 /* --fs-skala dipasang skrip di main.blade.php: 1 kalau sudah muat, lebih kecil
    kalau layarnya pendek. zoom, bukan transform — transform menyisakan kotak

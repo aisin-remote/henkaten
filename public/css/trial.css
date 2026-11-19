@@ -32,7 +32,6 @@
     .trial-context { grid-template-columns:1fr; gap:12px; }
     .trial-notch-content { padding:16px; }
     .trial-notch-footer { align-items:flex-start; }
-    .app-topbar .topbar-context { display:none; }
 }
 @media(prefers-reduced-motion:reduce) {
     .trial-notch, .trial-notch-panel, .trial-notch-toggle i { transition:none; }

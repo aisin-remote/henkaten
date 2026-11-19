@@ -65,7 +65,7 @@
 .operational-notch-footer .btn { display:flex; align-items:center; gap:8px; flex-shrink:0; }
 .operational-context-error { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:12px; font-size:11px; color:var(--c-ink-soft); }
 .operational-context-error button { border:0; padding:6px; background:transparent; color:var(--c-ink); text-decoration:underline; font:inherit; cursor:pointer; }
-@media(max-width:1279.98px) { .has-operational-notch .app-topbar>strong { visibility:hidden; } }
+@media(max-width:1279.98px) { :root:not([data-notch-hidden]) .has-operational-notch .app-topbar>strong { visibility:hidden; } }
 @media(max-width:575.98px) {
     .operational-notch { --operational-trigger-width:min(280px,calc(100vw - 166px)); }
     .operational-notch-toggle { gap:7px; padding-inline:12px; font-size:11px; }
@@ -76,7 +76,7 @@
     .operational-pic-row strong { font-size:11px; }
     .operational-notch-footer { gap:8px; }
     .operational-notch-footer>small { max-width:135px; }
-    .has-operational-notch .topbar-user { display:none; }
+    :root:not([data-notch-hidden]) .has-operational-notch .topbar-user { display:none; }
 }
 @media(max-width:359.98px) { .operational-notch-toggle>i { display:none; } }
 @media(prefers-reduced-motion:reduce) { .operational-notch,.operational-notch-panel,.operational-notch-toggle>i { transition:none; } }

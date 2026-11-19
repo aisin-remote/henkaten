@@ -5,6 +5,8 @@
     let context=JSON.parse(document.getElementById('operationalNotchData').textContent);
     let lastRefresh=Date.now(), shiftTimer, shiftDue=Infinity, request, refreshPending=false;
     const select=notch.querySelector('[data-context-select]');
+    const header=document.querySelector('.header-context-fallback');
+    const headerNotification=header?.querySelector('[data-header-notification-toggle]');
     const setOpen=open=>{
         notch.classList.toggle('is-open',open);
         toggle.setAttribute('aria-expanded',String(open));
@@ -29,11 +31,27 @@
         notch.querySelector('[data-context-empty]').hidden=!!context.actions.total;
         notch.querySelector('[data-context-summary]').textContent=context.actions.total?context.actions.total+' tindakan perlu ditindaklanjuti':'Tidak ada tindakan tertunda';
         notch.querySelector('[data-context-all]').href=context.actions.url;
+        if(header){
+            header.querySelector('[data-header-origin]').textContent=context.origin.name;
+            header.querySelector('[data-header-origin]').title=context.origin.name;
+            header.querySelector('[data-header-shift]').textContent=context.shift?.name||'Tanpa shift';
+            header.querySelector('[data-header-role]').textContent=context.role_label;
+            headerNotification.setAttribute('aria-label','Notifikasi, '+context.actions.total+' tindakan perlu ditindaklanjuti');
+            header.querySelector('[data-header-action-dot]').hidden=!context.actions.total;
+            header.querySelector('[data-header-actions]').hidden=!context.actions.total;
+            header.querySelector('[data-header-empty]').hidden=!!context.actions.total;
+            header.querySelector('[data-header-all]').href=context.actions.url;
+        }
         for(const key of ['troubleshoot','approval']){
             const action=notch.querySelector('[data-context-action="'+key+'"]');action.href=context.actions[key].url;
             action.setAttribute('aria-disabled',String(!context.actions[key].count));
             if(context.actions[key].count) action.removeAttribute('tabindex');else action.tabIndex=-1;
             notch.querySelector('[data-context-count="'+key+'"]').textContent=context.actions[key].count;
+            if(header){
+                const link=header.querySelector('[data-header-action="'+key+'"]');
+                link.href=context.actions[key].url;link.hidden=!context.actions[key].count;
+                header.querySelector('[data-header-count="'+key+'"]').textContent=context.actions[key].count;
+            }
         }
         if(select){
             const selected=context.origin.id;
@@ -50,7 +68,7 @@
         }else shiftDue=Infinity;
     }
     async function refresh(){
-        if(document.hidden){refreshPending=true;return;}
+        if(document.hidden||document.documentElement.hasAttribute('data-app-fullscreen')||document.fullscreenElement){refreshPending=true;return;}
         if(request){refreshPending=true;return request;}
         refreshPending=false;
         panel.setAttribute('aria-busy','true');
@@ -60,7 +78,11 @@
                 if(!response.ok||response.redirected) throw new Error('refresh');
                 context=await response.json();lastRefresh=Date.now();render();
                 notch.querySelector('[data-context-error]').hidden=true;
-            }catch(error){notch.querySelector('[data-context-error]').hidden=false;}
+                if(header) header.querySelector('[data-header-error]').hidden=true;
+            }catch(error){
+                notch.querySelector('[data-context-error]').hidden=false;
+                if(header) header.querySelector('[data-header-error]').hidden=false;
+            }
             finally{panel.removeAttribute('aria-busy');request=null;}
         })();
         await request;
@@ -71,6 +93,8 @@
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&notch.classList.contains('is-open')){setOpen(false);toggle.focus();}});
     notch.addEventListener('click',event=>{if(event.target.closest('[aria-disabled="true"]')) event.preventDefault();});
     notch.querySelector('[data-context-retry]').addEventListener('click',()=>refresh());
+    header?.querySelector('[data-header-retry]').addEventListener('click',()=>refresh());
+    headerNotification?.addEventListener('show.bs.dropdown',()=>{if(refreshPending||Date.now()-lastRefresh>10000) refresh();});
     select?.addEventListener('change',()=>{
         const selected=context.origins.find(origin=>origin.id===select.value);if(!selected) return;
         const destination=new URL(selected.url,location.origin);if(destination.origin!==location.origin) return;
@@ -79,6 +103,11 @@
         location.assign(destination.href);
     });
     document.addEventListener('henkaten:dashboard-updated',()=>refresh());
+    document.addEventListener('henkaten:notchvisibilitychange',event=>{
+        if(!event.detail.visible) setOpen(false);
+        if(headerNotification) window.bootstrap?.Dropdown.getInstance(headerNotification)?.hide();
+        if(refreshPending||Date.now()-lastRefresh>10000) refresh();
+    });
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(refreshPending||Date.now()>=shiftDue||Date.now()-lastRefresh>60000)) refresh();});
     window.addEventListener('pageshow',event=>{if(event.persisted) refresh();});
     window.addEventListener('pagehide',()=>clearTimeout(shiftTimer));

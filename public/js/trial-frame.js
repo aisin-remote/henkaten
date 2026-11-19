@@ -87,6 +87,11 @@
             panel.setAttribute('aria-hidden',String(!open));
         }
         setNotchOpen(host.notchOpen===true);
+        document.addEventListener('henkaten:notchvisibilitychange',event=>{
+            if(!event.detail.visible) setNotchOpen(false);
+            const notification=document.querySelector('[data-header-notification-toggle]');
+            if(notification) bootstrap.Dropdown.getInstance(notification)?.hide();
+        });
         toggle.addEventListener('click',()=>setNotchOpen(!host.notchOpen));
         document.addEventListener('click',event=>{if(host.notchOpen && !notch.contains(event.target)) setNotchOpen(false);});
         document.addEventListener('keydown',event=>{

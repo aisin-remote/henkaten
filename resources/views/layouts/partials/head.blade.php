@@ -31,6 +31,9 @@
             document.documentElement.setAttribute('data-sidebar', s === 'ikon' ? 'ikon' : 'penuh');
         })();
     </script>
+    @auth
+        <script id="notchVisibilityScript" data-user-id="{{ auth()->id() }}" src="{{ asset('js/notch-visibility.js') }}?v={{ filemtime(public_path('js/notch-visibility.js')) }}"></script>
+    @endauth
 
     {{-- Bootstrap polos. Template Modernize (dist/css/style.min.css) tidak lagi
          dimuat: warnanya hardcoded sehingga tidak bisa diikat ke token tema. --}}
