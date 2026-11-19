@@ -53,6 +53,12 @@ test('attendance scan finds current planning and repeated scans do not duplicate
     assert.throws(() => act(state, 'attendance', {npk:'123456'}), /tidak dijadwalkan/);
     state = act(state, 'attendance', {npk:'900005',present:true});
     assert.equal(state.attendance.filter(row=>row.employeeId==='emp-5').length, 1);
+    state = act(state, 'attendance', {npk:'900002',present:false});
+    assert.ok(state.attendance.find(row=>row.employeeId==='emp-2').timeOut);
+    state = act(state, 'attendance', {npk:'900002',reset:true});
+    assert.equal(state.attendance.filter(row=>row.employeeId==='emp-2').length, 0);
+    state = act(state, 'attendance', {npk:'900002',present:true});
+    assert.equal(state.attendance.filter(row=>row.employeeId==='emp-2').length, 1);
 });
 
 test('master changes, origin status and reporting stay inside the supplied snapshot', () => {
@@ -70,4 +76,26 @@ test('master changes, origin status and reporting stay inside the supplied snaps
     assert.equal(metrics.done, 1);
     assert.equal(metrics.pending, 2);
     assert.equal(metrics.total, 3);
+});
+
+test('local import validates the entire batch before saving any rows', () => {
+    const state = act(seedTrial(now), 'context', {role:'ADMIN'});
+    const item = name => ({action:'master.save',payload:{collection:'management',row:{originId:'origin-1',tableNo:'HK-02',name,type:'machine'}}});
+    const saved = act(state, 'batch', {actions:[item('Item A'),item('Item B')]});
+    assert.equal(saved.management.length,state.management.length+2);
+    assert.throws(()=>act(state,'batch',{actions:[item('Valid'),item('')]}),/wajib/);
+    assert.equal(state.management.length,1);
+    const moved = act(state,'master.save',{collection:'lines',row:{...state.lines[0],positionCount:2,positions:[{label:'1',top:80,left:120,size:5},{label:'2',top:90,left:150,size:5}]}});
+    assert.equal(moved.lines.find(line=>line.id==='line-1').positions[0].top,80);
+    assert.equal(state.lines[0].positions[0].top,undefined);
+    assert.equal(act(state,'incident.delete',{id:'issue-1'}).incidents.length,2);
+});
+
+test('CSV import preserves quoted commas, escaped quotes, and multiline items', async () => {
+    const parserSource=await readFile(new URL('../../public/js/trial-import.js',import.meta.url),'utf8');
+    const {readTrialCsv}=await import(`data:text/javascript;base64,${Buffer.from(parserSource).toString('base64')}`);
+    assert.deepEqual(readTrialCsv('table_no,type,henkaten_item\r\n1,machine,"Sensor, tester"\r\n2,man,"MP ""baru""\ntraining"'),[
+        ['table_no','type','henkaten_item'],['1','machine','Sensor, tester'],['2','man','MP "baru"\ntraining'],
+    ]);
+    assert.throws(()=>readTrialCsv('a,b\n"unfinished'),/kutip/);
 });

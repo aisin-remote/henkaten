@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "revision": 0,
+  "role": "JP",
+  "originId": "origin-1",
+  "shiftId": "shift-1",
+  "seededAt": "2026-11-19T01:00:00.000Z",
+  "origins": [
+    {
+      "id": "origin-1",
+      "name": "PLANT CONTOH",
+      "active": true
+    },
+    {
+      "id": "origin-2",
+      "name": "PLANT KEDUA",
+      "active": true
+    }
+  ],
+  "lines": [
+    {
+      "id": "line-1",
+      "originId": "origin-1",
+      "name": "LINE A01",
+      "off": false,
+      "positions": [
+        {
+          "id": "pos-1-1",
+          "label": "1"
+        },
+        {
+          "id": "pos-1-2",
+          "label": "2"
+        }
+      ]
+    },
+    {
+      "id": "line-2",
+      "originId": "origin-1",
+      "name": "LINE A02",
+      "off": false,
+      "positions": [
+        {
+          "id": "pos-2-1",
+          "label": "1"
+        },
+        {
+          "id": "pos-2-2",
+          "label": "2"
+        }
+      ]
+    },
+    {
+      "id": "line-3",
+      "originId": "origin-1",
+      "name": "LINE A03",
+      "off": false,
+      "positions": [
+        {
+          "id": "pos-3-1",
+          "label": "1"
+        },
+        {
+          "id": "pos-3-2",
+          "label": "2"
+        }
+      ]
+    }
+  ],
+  "employees": [
+    {
+      "id": "emp-1",
+      "originId": "origin-1",
+      "name": "Operator Contoh A",
+      "npk": "900001",
+      "role": "Operator",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    },
+    {
+      "id": "emp-2",
+      "originId": "origin-1",
+      "name": "Operator Contoh B",
+      "npk": "900002",
+      "role": "Operator",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    },
+    {
+      "id": "emp-3",
+      "originId": "origin-1",
+      "name": "Operator Contoh C",
+      "npk": "900003",
+      "role": "Operator",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    },
+    {
+      "id": "emp-4",
+      "originId": "origin-1",
+      "name": "Operator Contoh D",
+      "npk": "900004",
+      "role": "Operator",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    },
+    {
+      "id": "emp-5",
+      "originId": "origin-1",
+      "name": "JP Contoh",
+      "npk": "900005",
+      "role": "JP",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    },
+    {
+      "id": "emp-6",
+      "originId": "origin-1",
+      "name": "MH Contoh",
+      "npk": "900006",
+      "role": "MH",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    },
+    {
+      "id": "emp-7",
+      "originId": "origin-1",
+      "name": "Leader Contoh",
+      "npk": "900007",
+      "role": "LDR",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    },
+    {
+      "id": "emp-8",
+      "originId": "origin-1",
+      "name": "Supervisor Contoh",
+      "npk": "900008",
+      "role": "SPV",
+      "active": true,
+      "skillIds": [
+        "skill-1"
+      ]
+    }
+  ],
+  "shifts": [
+    {
+      "id": "shift-1",
+      "name": "Shift 1",
+      "start": "06:00",
+      "end": "14:15"
+    },
+    {
+      "id": "shift-2",
+      "name": "Shift 2",
+      "start": "14:15",
+      "end": "22:15"
+    },
+    {
+      "id": "shift-3",
+      "name": "Shift 3",
+      "start": "22:15",
+      "end": "06:00"
+    }
+  ],
+  "planning": [
+    {
+      "id": "plan-1",
+      "lineId": "line-1",
+      "shiftId": "shift-1",
+      "from": "2026-11-16",
+      "to": "2026-11-22",
+      "jpId": "emp-5",
+      "mhId": "emp-6",
+      "assignments": [
+        {
+          "posId": "pos-1-1",
+          "employeeId": "emp-1"
+        },
+        {
+          "posId": "pos-1-2",
+          "employeeId": "emp-2"
+        }
+      ]
+    }
+  ],
+  "attendance": [
+    {
+      "id": "attendance-1",
+      "planId": "plan-1",
+      "employeeId": "emp-1",
+      "date": "2026-11-19",
+      "timeIn": "2026-11-19T01:00:00.000Z",
+      "timeOut": null
+    }
+  ],
+  "incidents": [
+    {
+      "id": "issue-1",
+      "lineId": "line-1",
+      "type": "machine",
+      "status": "stop",
+      "category": "Productivity Issue",
+      "abnormality": "Sensor posisi belum mendeteksi part.",
+      "period": "Unplanned",
+      "date": "2026-11-18T23:00:00.000Z",
+      "createdBy": "JP Contoh",
+      "approvalLevel": "Manager",
+      "managementId": "management-1",
+      "attachments": [],
+      "troubleshoot": null,
+      "approvals": {},
+      "events": []
+    },
+    {
+      "id": "issue-2",
+      "lineId": "line-2",
+      "type": "man",
+      "status": "henkaten",
+      "category": "Productivity Issue",
+      "abnormality": "Penggantian operator pada pos 2.",
+      "period": "Unplanned",
+      "date": "2026-11-19T00:00:00.000Z",
+      "createdBy": "JP Contoh",
+      "approvalLevel": "Manager",
+      "managementId": "management-1",
+      "attachments": [],
+      "troubleshoot": {
+        "description": "Briefing ulang dan pendampingan operator.",
+        "date": "2026-11-19T00:12:00.000Z",
+        "resultCheck": "ok",
+        "inspectionReport": "no need",
+        "safetyPic": "Petugas Contoh",
+        "part": "-",
+        "before": "ng",
+        "after": "ok",
+        "qualityPic": "Petugas Contoh",
+        "doneBy": "JP Contoh",
+        "attachments": []
+      },
+      "approvals": {},
+      "events": []
+    },
+    {
+      "id": "issue-3",
+      "lineId": "line-3",
+      "type": "method",
+      "status": "henkaten",
+      "category": "Productivity Issue",
+      "abnormality": "Penyesuaian instruksi pemeriksaan.",
+      "period": "Unplanned",
+      "date": "2026-11-19T00:30:00.000Z",
+      "createdBy": "JP Contoh",
+      "approvalLevel": "Manager",
+      "managementId": "management-1",
+      "attachments": [],
+      "troubleshoot": {
+        "description": "Instruksi kerja diperjelas dan diuji ulang.",
+        "date": "2026-11-19T00:36:00.000Z",
+        "resultCheck": "ok",
+        "inspectionReport": "no need",
+        "safetyPic": "Petugas Contoh",
+        "part": "-",
+        "before": "ng",
+        "after": "ok",
+        "qualityPic": "Petugas Contoh",
+        "doneBy": "JP Contoh",
+        "attachments": []
+      },
+      "approvals": {
+        "Leader": {
+          "name": "Leader Contoh",
+          "date": "2026-11-19T00:48:00.000Z"
+        },
+        "Supervisor": {
+          "name": "Supervisor Contoh",
+          "date": "2026-11-19T00:48:00.000Z"
+        },
+        "Manager": {
+          "name": "Manager Contoh",
+          "date": "2026-11-19T00:48:00.000Z"
+        }
+      },
+      "events": [],
+      "closedAt": "2026-11-19T00:48:00.000Z"
+    }
+  ],
+  "skills": [
+    {
+      "id": "skill-1",
+      "originId": "origin-1",
+      "name": "Pemeriksaan visual",
+      "level": 2
+    }
+  ],
+  "minimumSkills": [
+    {
+      "id": "minimum-1",
+      "originId": "origin-1",
+      "lineId": "line-1",
+      "posId": "pos-1-1",
+      "skillId": "skill-1"
+    }
+  ],
+  "management": [
+    {
+      "id": "management-1",
+      "originId": "origin-1",
+      "tableNo": "HK-01",
+      "name": "Perubahan kondisi mesin",
+      "type": "machine"
+    }
+  ],
+  "yells": [
+    {
+      "id": "yell-1",
+      "day": 19,
+      "first": "Periksa safety device sebelum bekerja.",
+      "second": "Ikuti instruksi kerja di setiap pos.",
+      "third": "Laporkan kondisi abnormal kepada JP."
+    }
+  ],
+  "themes": [
+    {
+      "id": "theme-1",
+      "name": "Bekerja aman di setiap shift",
+      "from": "2026-11-19",
+      "to": "2026-12-31"
+    }
+  ],
+  "documents": [],
+  "briefing": {},
+  "settings": {
+    "reminderHours": 24,
+    "dailyAt": "07:00",
+    "company": "Perusahaan Contoh"
+  },
+  "judgements": {
+    "line-1": {
+      "types": {
+        "man": "running",
+        "machine": "stop",
+        "method": "running",
+        "material": "running"
+      },
+      "status": "stop"
+    },
+    "line-2": {
+      "types": {
+        "man": "henkaten",
+        "machine": "running",
+        "method": "running",
+        "material": "running"
+      },
+      "status": "henkaten"
+    },
+    "line-3": {
+      "types": {
+        "man": "running",
+        "machine": "running",
+        "method": "henkaten",
+        "material": "running"
+      },
+      "status": "henkaten"
+    }
+  }
+}

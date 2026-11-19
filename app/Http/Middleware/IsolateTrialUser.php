@@ -10,7 +10,7 @@ class IsolateTrialUser
     public function handle(Request $request, Closure $next)
     {
         $user = $request->user();
-        if (! $user?->isTrial() || $request->routeIs('trial.index', 'logout.auth')) {
+        if (! $user?->isTrial() || $request->routeIs('trial.index', 'trial.render', 'logout.auth')) {
             return $next($request);
         }
 

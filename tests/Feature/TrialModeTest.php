@@ -69,6 +69,7 @@ class TrialModeTest extends TestCase
         $this->assertGuest();
         $trial->update(['is_trial' => false]);
         $this->actingAs($trial)->get(route('trial.index'))->assertForbidden();
+        $this->postJson(route('trial.render'), [])->assertForbidden();
     }
 
     public function test_command_creates_only_a_trial_login_and_refuses_to_replace_an_existing_account(): void
@@ -82,5 +83,57 @@ class TrialModeTest extends TestCase
         $this->artisan('trial:create-user')->assertFailed();
         $this->assertDatabaseCount('users', 1);
         $this->artisan('trial:create-user', ['npk' => User::SYSTEM_ADMIN_NPK])->assertFailed();
+    }
+
+    public function test_trial_uses_normal_page_templates_without_reading_or_writing_production_data(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-19 08:00:00'));
+        $this->actingAs($this->trialUser());
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/trial-state.json')), true);
+        $this->withoutExceptionHandling();
+        $failures = [];
+        DB::enableQueryLog();
+        foreach (\App\Support\TrialViewData::PAGES as $page => $view) {
+            try {
+                $id = match ($page) {
+                    'line' => 'line-1', 'employeeEdit', 'employeeDetail' => 'emp-1', 'minimumEdit' => 'minimum-1', default => null
+                };
+                $response = $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => $page, 'id' => $id]);
+                $response->assertOk();
+                $this->assertStringContainsString('app-scale-90', $response->json('html'), $page);
+                $this->assertStringContainsString('trial-frame.js', $response->json('html'), $page);
+            } catch (\Throwable $e) {
+                $failures[] = $page.': '.$e->getMessage();
+            }
+        }
+        $this->assertSame([], $failures);
+        foreach (DB::getQueryLog() as $query) {
+            $this->assertDoesNotMatchRegularExpression('/\b(?:from|into|update|join)\s+["`]*(origins|lines|employees|henkatens|approvals|jobs)\b/i', $query['query']);
+        }
+        DB::disableQueryLog();
+        $this->assertDatabaseCount('henkatens', 0);
+    }
+
+    public function test_frame_post_renders_local_changes_without_persisting_the_simulated_role(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-19 08:00:00'));
+        $user = $this->trialUser();
+        $this->actingAs($user);
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/trial-state.json')), true);
+        $snapshot['role'] = 'LDR';
+        $snapshot['incidents'][] = array_replace($snapshot['incidents'][0], ['id' => 'local-repeat']);
+        Bus::fake();
+        Http::preventStrayRequests();
+
+        $this->post(route('trial.render'), [
+            'state' => json_encode($snapshot), 'page' => 'report', 'query' => json_encode(['month' => '2026-11']),
+        ])->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSeeText('Analitik Henkaten')->assertSeeText('2 kali')->assertSee('trial-frame.js');
+
+        $this->assertSame('MGR', auth()->user()->role);
+        $this->assertSame('MGR', $user->fresh()->role);
+        $this->assertDatabaseCount('henkatens', 0);
+        $this->assertDatabaseCount('jobs', 0);
+        Bus::assertNotDispatched(SendWhatsAppNotification::class);
     }
 }

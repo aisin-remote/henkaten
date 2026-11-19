@@ -22,8 +22,9 @@
      */
     // logikanya pindah ke User::originAktif() supaya menu dan controller
     // dokumen memakai aturan yang sama persis
+    $isTrialNavigation = auth()->user()?->isTrial();
     $isMasterOrigin = request()->routeIs('origins.index');
-    $originAktif = $isMasterOrigin ? null : auth()->user()?->originAktif(request()->route('originId'));
+    $originAktif = $isMasterOrigin || $isTrialNavigation ? null : auth()->user()?->originAktif(request()->route('originId'));
 
     $lineMenu = $originAktif
         ? App\Models\Line::where('origin_id', $originAktif)
@@ -46,13 +47,13 @@
             ->map(fn ($line) => [$line->name, '/line/' . $line->id . '/' . $originAktif, '/line/' . $line->id, $line->open_problems_count])
             ->values()
             ->all()
-        : [];
+        : ($isTrialNavigation ? ($trialLineMenu ?? []) : []);
 
     $daftarOriginBrand = auth()->user()?->activeOriginIds() ?? [];
     $refreshOnBrandClick = count($daftarOriginBrand) === 1 && ! auth()->user()?->canManageOrigins();
-    $brandHref = $refreshOnBrandClick
+    $brandHref = $isTrialNavigation ? '#dashboard' : ($refreshOnBrandClick
         ? url()->full()
-        : route('portal');
+        : route('portal'));
 
     $menu = [
         'Operasional' => [
@@ -96,7 +97,7 @@
         'Master & Dokumen' => [
             'ti-database',
             [
-                ...(auth()->user()?->canManageOrigins() ? [['Master Origin', '/origins', null]] : []),
+                ...(auth()->user()?->canManageOrigins() || $isTrialNavigation ? [['Master Origin', '/origins', null]] : []),
                 ['Master Line', '/lines', 'addLine-link'],
                 ['Standard', '/standard', 'standard-link'],
                 ['OPL', '/opl', 'opl-link'],
@@ -111,7 +112,7 @@
         ],
     ];
 
-    $path = '/' . request()->path();
+    $path = $isTrialNavigation ? ($trialPath ?? '/dashboard') : '/' . request()->path();
     $isItemActive = function ($href) use ($path) {
         return match ($href) {
             '/dashboard' => str_starts_with($path, '/dashboard') && !str_starts_with($path, '/dashboard/report'),

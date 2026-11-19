@@ -17,6 +17,7 @@ use App\Http\Controllers\StandardController;
 use App\Http\Controllers\themeController;
 use App\Http\Controllers\YellController;
 use App\Http\Controllers\WhatsAppDeliveryController;
+use App\Http\Controllers\TrialController;
 use App\Http\Middleware\EnsureOriginActive;
 use App\Models\Employee;
 use App\Models\Skill;
@@ -57,6 +58,8 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
 
         return response()->view('pages.trial.index')->header('Cache-Control', 'no-store, private');
     })->withoutMiddleware(EnsureOriginActive::class)->name('trial.index');
+    Route::post('/trial/render', [TrialController::class, 'render'])
+        ->withoutMiddleware(EnsureOriginActive::class)->name('trial.render');
 
     // default routes
     // Route::get('/', [DashboardController::class, 'index']);

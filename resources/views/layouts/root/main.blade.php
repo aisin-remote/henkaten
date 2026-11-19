@@ -5,14 +5,18 @@
     @include('layouts.partials.head')
 </head>
 
-<body data-user-id="{{ auth()->id() }}" data-cleared-draft="{{ is_string(session('draft_cleared')) ? session('draft_cleared') : '' }}">
+<body data-user-id="{{ auth()->id() }}" @if(auth()->user()?->isTrial()) data-trial-account="{{ auth()->id() }}" @endif data-cleared-draft="{{ is_string(session('draft_cleared')) ? session('draft_cleared') : '' }}">
     <div class="app app-scale-90" id="app">
         @include('layouts.partials.nav')
         <button type="button" class="sidebar-backdrop" id="sidebarBackdrop"
             aria-label="Tutup menu navigasi"></button>
 
         <div class="app-main">
-            @include('layouts.partials.header')
+            @if (auth()->user()?->isTrial())
+                @include('pages.trial.context')
+            @else
+                @include('layouts.partials.header')
+            @endif
 
             <main class="app-content">
                 @yield('main')
@@ -57,6 +61,10 @@
     <script src="{{ asset('dist/js/moment.js') }}"></script>
     <script src="{{ asset('dist/js/daterangepicker.js') }}"></script>
     <script src="{{ asset('js/iziToast.min.js') }}"></script>
+    @if ($trialFrame ?? false)
+        <link rel="stylesheet" href="{{ asset('css/trial.css') }}?v={{ filemtime(public_path('css/trial.css')) }}">
+        <script src="{{ asset('js/trial-frame.js') }}?v={{ filemtime(public_path('js/trial-frame.js')) }}"></script>
+    @endif
 
     <script>
         (function() {
@@ -199,6 +207,7 @@
             if (!window.jQuery || !jQuery.fn.select2) return;
 
             jQuery(lingkup || document).find('select').addBack('select').each(function() {
+                if (this.closest('#trialContext')) return;
                 var $el = jQuery(this);
                 if ($el.hasClass('select2-hidden-accessible') && $el.data('select2')) return;
 
@@ -366,6 +375,12 @@
             nav.addEventListener('click', function(e) {
                 var link = e.target.closest('a.app-nav-link[href]');
                 var aktif = nav.querySelector('.app-nav-link.active');
+                if (link && document.body.hasAttribute('data-trial-account') && window.parent.trialHost) {
+                    e.preventDefault();
+                    posisikanNavPill(link, !kurangiGerak.matches);
+                    setTimeout(function() { window.parent.trialHost.navigate(link.href); }, kurangiGerak.matches || sidebarRingkas() ? 0 : 260);
+                    return;
+                }
                 if (!link || !aktif || link === aktif || sidebarRingkas() || kurangiGerak.matches ||
                     e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
                     link.origin !== location.origin || (link.target && link.target !== '_self') ||
@@ -549,6 +564,7 @@
          * khusus untuk ini.
          */
         $(document).ready(function() {
+            if (document.body.hasAttribute('data-trial-account')) return;
             var storedOriginId = localStorage.getItem('origin_id');
             var allowedOrigins = @json(auth()->user()?->activeOriginIds() ?? []);
             if (storedOriginId && !allowedOrigins.includes(storedOriginId)) {

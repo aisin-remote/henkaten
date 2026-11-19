@@ -148,7 +148,8 @@ function saveMaster(state, collection, row) {
         const count = Number(record.positionCount);
         if (!Number.isInteger(count) || count < 1 || count > 50) fail('Jumlah pos harus 1–50.');
         if (state.lines.some(item => item.id !== record.id && item.originId === record.originId && item.name.toUpperCase() === record.name.toUpperCase())) fail('Nama line sudah digunakan.');
-        record.positions = Array.from({ length: count }, (_, i) => current?.positions[i] || { id: uid(), label: String(i + 1) });
+        record.positions = Array.from({ length: count }, (_, i) => ({ ...(current?.positions[i] || { id: uid(), label: String(i + 1) }), ...(row.positions?.[i] || {}) }));
+        if (record.positions.some(pos => ['size', 'top', 'left'].some(key => pos[key] !== undefined && (!Number.isFinite(pos[key]) || pos[key] < 0)))) fail('Koordinat pos tidak valid.');
         const removed = (current?.positions || []).filter(pos => !record.positions.some(item => item.id === pos.id));
         if (state.planning.some(plan => plan.lineId === record.id && plan.assignments.some(item => removed.some(pos => pos.id === item.posId)))) fail('Pos masih dipakai planning. Ubah planning terlebih dahulu.');
         record.off = current?.off ?? false;
@@ -180,7 +181,10 @@ function saveMaster(state, collection, row) {
         if (state.yells.some(item => item.id !== record.id && item.day === record.day)) fail('Yel-yel tanggal ini sudah ada.');
         for (const key of ['first', 'second', 'third']) record[key] = text(record[key], 'Butir yel-yel');
     }
-    if (collection === 'management' && !TYPES.includes(record.type)) fail('Jenis 4M tidak valid.');
+    if (collection === 'management') {
+        if (!TYPES.includes(record.type)) fail('Jenis 4M tidak valid.');
+        record.tableNo = text(record.tableNo, 'Nomor tabel');
+    }
     if (collection === 'themes') {
         dateValue(record.from); dateValue(record.to);
         if (record.to < record.from) fail('Tanggal akhir mendahului tanggal mulai.');
@@ -190,6 +194,10 @@ function saveMaster(state, collection, row) {
 }
 
 export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
+    if (action === 'batch') {
+        if (!Array.isArray(payload.actions) || payload.actions.length > 2000 || payload.actions.some(item => item.action === 'batch')) fail('Jumlah baris import tidak valid.');
+        return payload.actions.reduce((state, item) => reduceTrial(state, item.action, item.payload, now), snapshot);
+    }
     const state = structuredClone(validateSnapshot(snapshot));
     const stamp = new Date(now).toISOString();
     if (action === 'context') {
@@ -253,7 +261,8 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
             : item.employeeId === payload.employeeId && item.planId === payload.planId);
         if (!row) fail('NPK tidak dijadwalkan pada origin, tanggal, dan shift yang dipilih.');
         const existing = state.attendance.find(item => item.planId === row.planId && item.employeeId === row.employeeId && item.date === today(now));
-        if (!existing) state.attendance.push({ id: uid(), planId: row.planId, employeeId: row.employeeId, date: today(now), timeIn: stamp, timeOut: null });
+        if (payload.reset) state.attendance = state.attendance.filter(item => item !== existing);
+        else if (!existing) state.attendance.push({ id: uid(), planId: row.planId, employeeId: row.employeeId, date: today(now), timeIn: stamp, timeOut: null });
         else existing.timeOut = payload.present === false ? stamp : null;
     } else if (action === 'incident.create') {
         const line = find(state.lines, payload.lineId, 'Line'); activeOrigin(state, line.originId);
@@ -278,6 +287,10 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (state.role !== roles[next]) fail(`Approval berikutnya harus dilakukan peran ${roles[next]}.`);
         item.approvals[next] = { name: `${state.role} Trial`, date: stamp };
         if (incidentStage(item).done) item.closedAt = stamp;
+    } else if (action === 'incident.delete') {
+        if (!['ADMIN', 'MGR'].includes(state.role)) fail('Pilih peran MGR atau Admin.');
+        find(state.incidents, payload.id, 'Kejadian');
+        state.incidents = state.incidents.filter(item => item.id !== payload.id);
     } else if (action === 'line.off') {
         if (!['ADMIN', 'LDR', 'SPV', 'MGR'].includes(state.role)) fail('Pilih peran LDR, SPV, MGR, atau Admin.');
         find(state.lines, payload.id, 'Line').off = Boolean(payload.off);
