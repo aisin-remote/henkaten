@@ -115,7 +115,8 @@ class skillController extends Controller
                     Skill::create([
                         'origin_id' => $empOrigin,
                         'name' => $skill['name'],
-                        'level' => $i
+                        // Numeric ENUM values must be strings; integers select the ENUM index.
+                        'level' => (string) $i
                     ]);
                 }
             }
