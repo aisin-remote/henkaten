@@ -25,7 +25,7 @@
     {{-- Semua select pada form autentikasi mengikuti komponen yang sama dengan
          aplikasi; Department tetap mendukung pilihan lebih dari satu. --}}
     <link rel="stylesheet" href="{{ asset('dist/libs/select2/dist/css/select2.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ filemtime(public_path('css/theme.css')) }}">
 </head>
 
 <body>
