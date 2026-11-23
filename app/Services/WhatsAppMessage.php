@@ -20,7 +20,7 @@ class WhatsAppMessage
         return implode("\n", array_merge(
             [self::HEADER, '', '```'],
             self::incidentDetails($incident, $reportedBy),
-            ['```', '', self::FOOTER]
+            ['```', '', 'Lihat detail / Tangani:', self::caseUrl($incident), '', self::FOOTER]
         ));
     }
 
@@ -59,6 +59,9 @@ class WhatsAppMessage
 
         $lines[] = '```';
         $lines[] = '';
+        $lines[] = 'Lihat detail / Tangani:';
+        $lines[] = self::caseUrl($incident);
+        $lines[] = '';
         $lines[] = self::FOOTER;
 
         return implode("\n", $lines);
@@ -92,7 +95,6 @@ class WhatsAppMessage
             ? 'MENUNGGU TROUBLESHOOT' : 'MENUNGGU APPROVAL') as $heading => $items) {
             $lines[] = '';
             $lines[] = $heading.' : '.$items->count();
-            $lines[] = '```';
 
             foreach ($items as $item) {
                 $incident = $item['incident'];
@@ -100,6 +102,7 @@ class WhatsAppMessage
                 $days = intdiv($minutes, 1440);
                 $hours = intdiv($minutes % 1440, 60);
 
+                $lines[] = '```';
                 $lines[] = '- Line       : '.self::clean($incident->line?->name);
                 $lines[] = '  Description: '.self::clean($incident->abnormality);
                 $lines[] = '  Status     : '.self::clean($item['stage']);
@@ -107,15 +110,23 @@ class WhatsAppMessage
                 $lines[] = '  Since      : '.$item['since']->format('d-m-Y H:i').' WIB';
                 $lines[] = '  Waiting    : '.$days.' hari '.$hours.' jam '.($minutes % 60).' menit';
                 $lines[] = '';
+                $lines[] = '```';
+                $lines[] = 'Lihat detail / Tangani:';
+                $lines[] = self::caseUrl($incident);
+                $lines[] = '';
             }
-
-            $lines[] = '```';
         }
 
         $lines[] = '';
         $lines[] = self::FOOTER;
 
         return implode("\n", $lines);
+    }
+
+    private static function caseUrl(Henkaten $incident): string
+    {
+        // Use the public application URL for messages, including those built by cron.
+        return rtrim(config('app.url'), '/').route('henkaten.show', ['henkaten' => $incident->id], false);
     }
 
     private static function incidentDetails(Henkaten $incident, string $pic): array

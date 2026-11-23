@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Origin;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\DashboardNotifier;
+use App\Services\WhatsAppGroups;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +22,33 @@ class OriginController extends Controller
         return view('pages.website.origins', [
             'pageTitle' => 'Master Origin',
             'origins' => Origin::withCount(['line', 'employee'])->orderBy('name')->get(),
+            'whatsappGroups' => WhatsAppGroups::all(includeInactive: true),
         ]);
+    }
+
+    public function updateWhatsApp(Request $request, Origin $origin): RedirectResponse
+    {
+        abort_unless($request->user()->canManageOrigins(), 403);
+        if (is_string($request->input('whatsapp_group_id'))) {
+            $groupId = trim($request->input('whatsapp_group_id'));
+            if (preg_match('/\A[0-9]+(?:-[0-9]+)?\z/', $groupId)) {
+                $groupId .= '@g.us';
+            }
+            $request->merge(['whatsapp_group_id' => $groupId]);
+        }
+        $request->merge(['whatsapp_origin_id' => $origin->id]);
+        $validated = $request->validateWithBag('originWhatsApp', [
+            'whatsapp_group_id' => ['nullable', 'string', 'max:100', 'regex:/\A[0-9]+(?:-[0-9]+)?(?:@g\.us)?\z/'],
+        ], ['whatsapp_group_id.regex' => 'Gunakan ID grup berupa angka, boleh diakhiri @g.us.',
+            'whatsapp_group_id.max' => 'ID grup maksimal 100 karakter.',
+            'whatsapp_group_id.string' => 'ID grup harus berupa teks.']);
+        $groupId = $validated['whatsapp_group_id'] ?? '';
+        SystemSetting::updateOrCreate(
+            ['origin_id' => $origin->id, 'key' => SystemSetting::WHATSAPP_GROUP_ID],
+            ['value' => $groupId]
+        );
+
+        return redirect()->route('origins.index')->with('success', "Pengaturan WhatsApp {$origin->name} berhasil disimpan.");
     }
 
     public function store(Request $request): RedirectResponse

@@ -69,6 +69,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     Route::get('/origins', [OriginController::class, 'index'])->name('origins.index');
     Route::post('/origins', [OriginController::class, 'store'])->name('origins.store');
     Route::patch('/origins/{origin}/status', [OriginController::class, 'updateStatus'])->name('origins.status');
+    Route::put('/origins/{origin}/whatsapp', [OriginController::class, 'updateWhatsApp'])->name('origins.whatsapp');
 
     Route::get('line/employees', [EmployeeController::class, 'getEmployees'])->name('line.employees');
 
@@ -202,6 +203,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     });
 
     Route::get('/history/{originId?}', [HenkatenController::class, 'history'])->name('history');
+    Route::get('/henkaten/{henkaten}', [HenkatenController::class, 'show'])->name('henkaten.show');
     Route::get('/henkaten/{henkaten}/whatsapp', [WhatsAppDeliveryController::class, 'index'])->name('whatsapp-deliveries.index');
     Route::post('/henkaten/whatsapp/{delivery}/retry', [WhatsAppDeliveryController::class, 'retry'])->name('whatsapp-deliveries.retry');
     Route::get('/safetyThemeHistory/{originId?}', [DashboardController::class, 'safetyThemeHistory'])->name('safety.history');

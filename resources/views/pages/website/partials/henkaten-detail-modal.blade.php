@@ -226,6 +226,9 @@
 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Tutup</button>
+                    @if ($detailActionTarget ?? null)
+                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#{{ $detailActionTarget }}">{{ $detailActionLabel }}</button>
+                    @endif
                 </div>
             </div>
         </div>

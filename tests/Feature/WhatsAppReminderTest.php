@@ -6,6 +6,7 @@ use App\Models\Approval;
 use App\Models\Henkaten;
 use App\Models\Line;
 use App\Models\Origin;
+use App\Models\SystemSetting;
 use App\Models\Troubleshoot;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -141,6 +142,19 @@ class WhatsAppReminderTest extends TestCase
 
         config(['services.whatsapp.api_key' => 'test-only']);
         $this->sendReminders();
+        Http::assertSentCount(1);
+    }
+
+    public function test_daily_summary_uses_database_group_without_a_server_group_mapping(): void
+    {
+        $line = $this->line('DC');
+        config(['services.whatsapp.groups' => []]);
+        SystemSetting::create(['origin_id' => $line->origin_id, 'key' => SystemSetting::WHATSAPP_GROUP_ID,
+            'value' => '120363000000000002@g.us']);
+        $incident = $this->incident($line, 'Overdue', '2026-10-18 07:30:00');
+        $this->sendReminders();
+        Http::assertSent(fn ($request) => $request['phone'] === '120363000000000002@g.us'
+            && str_contains($request['message'], '/henkaten/'.$incident->id));
         Http::assertSentCount(1);
     }
 

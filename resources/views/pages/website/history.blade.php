@@ -341,7 +341,7 @@
         </div>
     </div>
 
-    @foreach ($henkatenHistory as $henkaten)
+    @foreach (($linkedIncident ?? null) ? collect([$linkedIncident]) : $henkatenHistory as $henkaten)
         @if (!$henkaten->troubleshoot)
             @include('pages.website.partials.history-troubleshoot-modal', [
                 'henkaten' => $henkaten,
@@ -353,7 +353,7 @@
             <div class="modal-dialog modal-dialog-centered">
                 <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST" class="modal-content henkatenApproval">
                     @csrf
-                    <input type="hidden" name="origin" class="origin-approval">
+                    <input type="hidden" name="origin" class="origin-approval" value="{{ $originId }}">
                     <input type="hidden" name="henkaten_id" value="{{ $henkaten->id }}">
                     <input type="hidden" name="line" value="{{ $henkaten->line_id }}">
                     <input type="hidden" name="4M" value="{{ $henkaten->{'4M'} }}">
@@ -366,6 +366,32 @@
         </div>
 
     @endforeach
+
+    @if ($linkedIncident ?? null)
+        @php
+            $linkedApproval = $linkedIncident->getRelation('approval');
+            $signed = fn ($value) => filled($value) && $value !== '0';
+            $linkedComplete = match ($linkedApproval?->status) {
+                'Leader' => $signed($linkedApproval->ldr),
+                'Supervisor' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv),
+                'Manager' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv) && $signed($linkedApproval->mgr),
+                default => false,
+            };
+            $canHandleLinked = !$linkedIncident->troubleshoot && in_array(auth()->user()->role, ['JP', 'LDR'], true);
+            $canApproveLinked = $linkedIncident->troubleshoot && !$linkedComplete && match (auth()->user()->role) {
+                'LDR' => !$signed($linkedApproval?->ldr),
+                'SPV' => $signed($linkedApproval?->ldr) && !$signed($linkedApproval?->spv),
+                'MGR' => $signed($linkedApproval?->ldr) && $signed($linkedApproval?->spv) && !$signed($linkedApproval?->mgr),
+                default => false,
+            };
+        @endphp
+        @include('pages.website.partials.henkaten-detail-modal', [
+            'henkaten' => $linkedIncident, 'namaLine' => $linkedIncident->line->name,
+            'approvalRecord' => $linkedApproval, 'showTimeline' => true,
+            'detailActionTarget' => $canHandleLinked ? 'historyTroubleshoot-'.$linkedIncident->id : ($canApproveLinked ? $linkedIncident->id.'Approve' : null),
+            'detailActionLabel' => $canHandleLinked ? 'Tangani' : 'Approve',
+        ])
+    @endif
 @endsection
 
 @push('scripts')
@@ -386,7 +412,6 @@
                 filterForm.submit();
             });
             $('.henkatenApproval').on('submit', function() {
-                $(this).find('.origin-approval').val(localStorage.getItem('origin_id'));
                 $(this).find('.approveSubmitButton').prop('disabled', true).find('.spinner-border').removeClass('d-none');
                 $(this).find('.button-text').text('Memproses...');
             });
@@ -398,6 +423,10 @@
             @if ($errors->any() && old('history_henkaten_id'))
                 const failedModal = document.getElementById(@json('historyTroubleshoot-' . old('history_henkaten_id')));
                 if (failedModal) bootstrap.Modal.getOrCreateInstance(failedModal).show();
+            @elseif ($linkedIncident ?? null)
+                const detailId = @json($linkedIncident->id.'Detail');
+                window.pastikanModal(detailId);
+                window.openBsModal(detailId);
             @endif
         });
     </script>

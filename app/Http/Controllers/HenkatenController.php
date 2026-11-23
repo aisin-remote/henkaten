@@ -28,6 +28,7 @@ use App\Models\WhatsAppDelivery;
 use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
 use App\Services\WhatsAppMessage;
+use App\Services\WhatsAppGroups;
 use App\Services\WeeklyPlanningRotation;
 use PhpMqtt\Client\ConnectionSettings;
 use App\Imports\HenkatenManagementImport;
@@ -136,7 +137,7 @@ class HenkatenController extends Controller
         
         $docName = null;
         
-        $groupId = config('services.whatsapp.groups', [])[$empOrigin] ?? null;
+        $groupId = WhatsAppGroups::forOrigin($empOrigin);
 
         $currentTime = Carbon::now();
         $shiftId = Shift::currentProductionAt($currentTime)?->id;
@@ -317,7 +318,7 @@ class HenkatenController extends Controller
          * 3) Mapping Group WA
          * =========================
          */
-        $groupId = config('services.whatsapp.groups', [])[$empOrigin] ?? null;
+        $groupId = WhatsAppGroups::forOrigin($empOrigin);
 
         /**
          * =========================
@@ -627,7 +628,7 @@ class HenkatenController extends Controller
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
 
-        $groupId = config('services.whatsapp.groups', [])[$empOrigin] ?? null;
+        $groupId = WhatsAppGroups::forOrigin($empOrigin);
 
         // get henkaten info
         $henkatenInfo = Henkaten::with(['troubleshoot.employee', 'shift', 'line', 'henkatenManagement'])
@@ -699,6 +700,16 @@ class HenkatenController extends Controller
         }
     }
 
+    public function show(Henkaten $henkaten)
+    {
+        $henkaten->loadMissing('line');
+        $originId = $henkaten->line?->origin_id;
+        abort_unless($originId && in_array($originId, auth()->user()->activeOriginIds(), true), 403);
+
+        return redirect()->route('history', ['originId' => $originId, 'incident' => $henkaten->id])
+            ->withCookie(cookie('origin', $originId));
+    }
+
     public function history($originId = null)
     {
         $empOrigin = auth()->user()->originAktif($originId);
@@ -706,6 +717,10 @@ class HenkatenController extends Controller
 
         $baseHistory = Henkaten::query()
             ->whereHas('line', fn($query) => $query->where('origin_id', $empOrigin));
+
+        $incidentId = request()->validate(['incident' => 'nullable|string|max:191'])['incident'] ?? null;
+        $linkedIncident = $incidentId ? (clone $baseHistory)
+            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee'])->findOrFail($incidentId) : null;
 
         $historyTotal = (clone $baseHistory)->count();
         $myActionTotal = (clone $baseHistory)->needsActionFor(auth()->user()->role)->count();
@@ -725,6 +740,9 @@ class HenkatenController extends Controller
 
         $historyQuery = (clone $baseHistory)
             ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee']);
+        if ($linkedIncident) {
+            $historyQuery->whereKey($linkedIncident->id);
+        }
 
         if ($search = trim((string) request('q'))) {
             $historyQuery->where(function ($query) use ($search) {
@@ -803,6 +821,7 @@ class HenkatenController extends Controller
                         
         return view('pages.website.history', [
             'henkatenHistory' => $henkatenHistory,
+            'linkedIncident' => $linkedIncident,
             'historyTotal' => $historyTotal,
             'myActionTotal' => $myActionTotal,
             'historyMonthTotal' => $historyMonthTotal,

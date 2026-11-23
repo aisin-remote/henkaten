@@ -196,6 +196,23 @@ class TrialModeTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
     }
 
+    public function test_trial_origin_whatsapp_settings_are_rendered_from_browser_data_only(): void
+    {
+        $this->actingAs($this->trialUser());
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/trial-state.json')), true);
+        $snapshot['role'] = 'ADMIN';
+        $snapshot['settings']['whatsappGroups'] = ['origin-1' => '120363000000000002@g.us'];
+        DB::enableQueryLog();
+        $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => 'origins'])->assertOk()
+            ->assertJsonPath('html', fn ($html) => str_contains($html, 'data-wa-group="120363000000000002@g.us"'));
+        foreach (DB::getQueryLog() as $query) {
+            $this->assertDoesNotMatchRegularExpression('/\b(?:from|into|update|join)\s+["`]*(system_settings|origins|jobs)\b/i', $query['query']);
+        }
+        DB::disableQueryLog();
+        $this->assertDatabaseCount('system_settings', 0);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
     public function test_trial_attendance_history_can_open_a_previous_day_without_production_queries(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-11-19 08:00:00'));

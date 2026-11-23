@@ -181,6 +181,7 @@ class TrialViewData
         $data = compact('origin', 'origins', 'shift', 'shifts', 'lines', 'masterEmployee', 'skills', 'activeEmployees', 'activePics', 'activeMhs', 'groupedArray', 'pivot', 'records', 'yells');
         $data += [
             'trialFrame' => true, 'originId' => $origin->id, 'lineGroups' => $origin->name, 'dashboardVersion' => 'trial',
+            'whatsappGroups' => collect((array) ($state['settings']['whatsappGroups'] ?? []))->filter(fn ($value) => is_string($value) && $value !== '')->all(),
             'yell' => $yells->first(fn ($yell) => $yell->dayOfMonth() === now()->day), 'supervisors' => $masterEmployee,
             'currentShift' => $shift, 'activeProblems' => $visible->keyBy('line_id'),
             'employees' => $masterEmployee, 'operators' => $masterEmployee->where('role', 'Operator'), 'pics' => $masterEmployee,
@@ -288,6 +289,7 @@ class TrialViewData
     {
         $needsAction = fn ($h) => $this->needsAction($h);
         $filtered = $records->filter(fn ($h) => (! request('line') || $h->line_id === request('line'))
+            && (! request('incident') || $h->id === request('incident'))
             && (! request('type') || $h->{'4M'} === request('type'))
             && (! request('category') || in_array(request('category'), $h->categoryNames(), true))
             && (! request('date') || Carbon::parse($h->date)->toDateString() === request('date'))
@@ -315,7 +317,8 @@ class TrialViewData
         $size = $perPage === 'all' ? max(1, $filtered->count()) : $perPage;
         $history = new LengthAwarePaginator($filtered->values()->forPage((int) request('page', 1), $size), $filtered->count(), $size, (int) request('page', 1), ['path' => url('/history')]);
 
-        return ['henkatenHistory' => $history, 'historyTotal' => $records->count(), 'historyMonthTotal' => $records->filter(fn ($h) => Carbon::parse($h->date)->isCurrentMonth())->count(),
+        return ['henkatenHistory' => $history, 'linkedIncident' => $records->firstWhere('id', request('incident')),
+            'historyTotal' => $records->count(), 'historyMonthTotal' => $records->filter(fn ($h) => Carbon::parse($h->date)->isCurrentMonth())->count(),
             'historyUnfinishedTotal' => $records->where('sudah_ditangani', false)->count(), 'myActionTotal' => $records->filter($needsAction)->count(),
             'historyDistribution' => $records->countBy('4M'), 'recentHistory' => $records, 'historyPerPage' => $perPage,
             'historySort' => $sort, 'historyDirection' => $direction, 'showAllHistory' => $perPage === 'all'];

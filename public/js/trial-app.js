@@ -103,6 +103,7 @@ async function mutate(url,data) {
         const selected=path.match(/select(FirstPic|SecondPic|Supervisor)/i)[1].toLowerCase();
         await save('briefing',{...state.briefing[state.originId],[{firstpic:'leader1',secondpic:'leader2',supervisor:'supervisor'}[selected]]:id});
     } else if(path==='/origins') await save('master.save',{collection:'origins',row:{name:row.name}});
+    else if(/^\/origins\/[^/]+\/whatsapp$/.test(path)) await save('origin.whatsapp',{id:path.split('/')[2],groupId:read(data,'whatsapp_group_id')});
     else if(path.startsWith('/origins/')) await save('origin.status',{id:path.split('/')[2],active:read(data,'is_active')==='1'});
     else if(path.includes('/employee/planning/changeShift/')) {
         const parts=path.split('/'); const line=state.lines.find(l=>l.name===parts[4]), shift=state.shifts.find(s=>s.name===parts[5]);

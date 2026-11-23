@@ -95,6 +95,17 @@ test('master changes, origin status and reporting stay inside the supplied snaps
     assert.equal(metrics.total, 3);
 });
 
+test('origin WhatsApp configuration stays local and requires a master role', () => {
+    const original = seedTrial(now);
+    assert.throws(() => act(original, 'origin.whatsapp', {id:'origin-1',groupId:'120363000000000002'}), /Admin/);
+    const admin = act(original, 'context', {role:'ADMIN'});
+    const saved = act(admin, 'origin.whatsapp', {id:'origin-1',groupId:' 120363000000000002 '});
+    assert.equal(saved.settings.whatsappGroups['origin-1'], '120363000000000002@g.us');
+    assert.equal(admin.settings.whatsappGroups, undefined);
+    assert.equal(act(saved, 'origin.whatsapp', {id:'origin-1',groupId:''}).settings.whatsappGroups['origin-1'], '');
+    assert.throws(() => act(saved, 'origin.whatsapp', {id:'origin-1',groupId:'https://example.test'}), /ID grup/);
+});
+
 test('incidents accept multiple categories and tables, counting each category once per event', () => {
     let state = seedTrial(now);
     state.management.push({...state.management[0],id:'management-extra',tableNo:'HK-02',name:'Cek tool'});

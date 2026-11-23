@@ -6,6 +6,7 @@ use App\Jobs\SendWhatsAppNotification;
 use App\Models\Henkaten;
 use App\Models\Origin;
 use App\Services\WhatsAppMessage;
+use App\Services\WhatsAppGroups;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -26,7 +27,7 @@ class SendWhatsapp extends Command
 
         $now = Carbon::now('Asia/Jakarta');
         $date = $now->copy()->subDay()->startOfDay();
-        $groups = collect(config('services.whatsapp.groups', []))->filter();
+        $groups = WhatsAppGroups::all();
         $sent = 0;
 
         foreach ($groups as $originId => $phone) {

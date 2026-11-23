@@ -211,6 +211,13 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (payload.shiftId) { find(state.shifts, payload.shiftId, 'Shift'); state.shiftId = payload.shiftId; }
     } else if (action === 'master.save') {
         saveMaster(state, payload.collection, payload.row);
+    } else if (action === 'origin.whatsapp') {
+        if (!canEditMaster(state.role)) fail('Pilih peran Admin atau MGR.');
+        const origin = find(state.origins, payload.id, 'Origin');
+        let groupId = String(payload.groupId ?? '').trim();
+        if (groupId && !groupId.endsWith('@g.us')) groupId += '@g.us';
+        if (groupId.length > 100 || groupId && !/^[0-9]+(?:-[0-9]+)?@g\.us$/.test(groupId)) fail('Gunakan ID grup berupa angka, boleh diakhiri @g.us.');
+        state.settings.whatsappGroups = { ...state.settings.whatsappGroups, [origin.id]: groupId };
     } else if (action === 'origin.status') {
         if (!canEditMaster(state.role)) fail('Pilih peran Admin atau MGR.');
         const origin = find(state.origins, payload.id, 'Origin');

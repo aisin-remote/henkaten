@@ -54,6 +54,23 @@ class WhatsAppMessageTest extends TestCase
         $this->assertStringNotContainsString('MP DIGANTI', $message);
     }
 
+    public function test_all_alerts_include_the_canonical_case_link_outside_monospace_blocks(): void
+    {
+        config(['app.url' => 'https://henkaten.example.test/']);
+        $incident = $this->incident();
+        $url = 'https://henkaten.example.test/henkaten/'.$incident->id;
+        $messages = [WhatsAppMessage::incident($incident, 'Leader'), WhatsAppMessage::progress($incident, 'Leader'),
+            WhatsAppMessage::dailySummary('DC', Carbon::parse('2026-10-07'), 1, 0, 1,
+                collect([['incident' => $incident, 'stage' => 'Waiting Troubleshoot', 'since' => Carbon::parse('2026-10-08')]]),
+                Carbon::parse('2026-10-10 07:30'))];
+        foreach ($messages as $message) {
+            $this->assertStringContainsString("Lihat detail / Tangani:\n".$url, $message);
+            foreach (explode('```', $message) as $index => $block) {
+                if ($index % 2 === 1) $this->assertStringNotContainsString($url, $block);
+            }
+        }
+    }
+
     public function test_man_progress_lists_every_replacement_with_names_npk_and_aligned_columns(): void
     {
         $incident = $this->incident();

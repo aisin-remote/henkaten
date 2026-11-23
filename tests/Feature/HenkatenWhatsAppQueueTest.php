@@ -10,6 +10,7 @@ use App\Models\HenkatenManagement;
 use App\Models\Line;
 use App\Models\Origin;
 use App\Models\Shift;
+use App\Models\SystemSetting;
 use App\Models\Troubleshoot;
 use App\Models\User;
 use App\Models\WhatsAppDelivery;
@@ -121,6 +122,21 @@ class HenkatenWhatsAppQueueTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
         DB::rollBack();
         $this->assertDatabaseCount('jobs', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_new_notifications_use_the_origin_group_saved_by_admin(): void
+    {
+        SystemSetting::create(['origin_id' => $this->line->origin_id, 'key' => SystemSetting::WHATSAPP_GROUP_ID, 'value' => '120363000000000002@g.us']);
+        $incident = Henkaten::create(['line_id' => $this->line->id, '4M' => 'machine', 'status' => 'henkaten',
+            'date' => now(), 'is_done' => '0', 'abnormality' => 'Sensor error']);
+        Approval::create(['henkaten_id' => $incident->id, 'status' => 'Leader']);
+        $this->actingAs($this->user)->post(route('dashboard.troubleshootApproval'), [
+            'henkaten_id' => $incident->id, 'origin' => $this->line->origin_id,
+        ])->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+        $delivery = WhatsAppDelivery::sole();
+        $this->assertSame('120363000000000002@g.us', $delivery->phone);
+        $this->assertStringContainsString('/henkaten/'.$incident->id, $delivery->message);
         Http::assertNothingSent();
     }
 

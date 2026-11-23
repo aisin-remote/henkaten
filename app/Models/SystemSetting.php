@@ -10,6 +10,7 @@ class SystemSetting extends Model
     use HasUuids;
 
     public const SHOW_UNSCANNED_EMPLOYEES_ON_MAP = 'show_unscanned_employees_on_map';
+    public const WHATSAPP_GROUP_ID = 'whatsapp_group_id';
 
     protected $guarded = ['id'];
 
