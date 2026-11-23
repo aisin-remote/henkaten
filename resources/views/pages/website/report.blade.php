@@ -26,6 +26,14 @@
         .report-repeat-count { flex: none; border-radius: 999px; padding: 5px 10px; background: var(--c-warn-soft); color: var(--c-warn); font-size: 12px; font-weight: 800; }
         .report-table-link { color: inherit; text-decoration: none; }
         .report-table-link:hover { color: var(--c-accent); }
+        .report-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .report-kpis .kpi { min-width: 0; }
+        .report-duration-value { font-size: 30px; }
+        .report-duration-note { margin: -4px 0 24px; font-size: 12px; color: var(--c-ink-muted); }
+        .table.report-case-table > thead > tr > th,
+        .table.report-case-table > tbody > tr > td { padding: 12px; }
+        .report-case-table > thead > tr > th { white-space: normal; }
+        @media (max-width: 767.98px) { .report-kpis { grid-template-columns: 1fr; } }
         @media (max-width: 575.98px) {
             .report-bar-row { grid-template-columns: minmax(72px, 105px) minmax(60px, 1fr) 30px; gap: 8px; font-size: 12px; }
             .report-repeat { gap: 10px; }
@@ -45,6 +53,7 @@
         $maxLine = max(1, (int) $paretoLines->max('total'));
         $maxCategory = max(1, (int) $paretoCategories->max('total'));
         $historyUrl = fn ($filters = []) => route('history', array_merge(['originId' => $origin->id], $filters));
+        $durationLabel = fn ($seconds) => $seconds !== null ? number_format($seconds / 3600, 1, ',', '.') . ' jam' : '—';
     @endphp
 
     <div class="toolbar">
@@ -60,12 +69,27 @@
         <a href="{{ route('henkaten.export', ['origin_id' => $origin->id, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()]) }}" class="btn btn-light"><i class="ti ti-download"></i> Export</a>
     </div>
 
-    <div class="kpis">
+    <div class="kpis report-kpis">
         <div class="kpi"><div class="k">Total kejadian</div><div class="v">{{ number_format($totalRecords, 0, ',', '.') }}</div><div class="d">pada {{ $start->translatedFormat('F Y') }}</div></div>
         <div class="kpi"><div class="k">Line terdampak</div><div class="v">{{ number_format($affectedLines, 0, ',', '.') }}</div><div class="d">line berbeda</div></div>
         <div class="kpi"><div class="k">Selesai</div><div class="v">{{ number_format($resolvedRecords->count(), 0, ',', '.') }}</div><div class="d">approval selesai</div></div>
-        <div class="kpi"><div class="k">Rata-rata penyelesaian</div><div class="v" style="font-size:30px">{{ $averageResolutionHours !== null ? number_format($averageResolutionHours, 1, ',', '.') . ' jam' : '—' }}</div><div class="d">dari kejadian sampai approval terakhir</div></div>
     </div>
+
+    <section class="kpis report-kpis" aria-label="Rata-rata durasi tiap tahap">
+        @foreach ([
+            'handling' => ['Rata-rata hingga penanganan', 'Kejadian → troubleshoot tercatat'],
+            'approval' => ['Rata-rata tunggu approval', 'Troubleshoot → approval selesai'],
+            'resolution' => ['Rata-rata penyelesaian', 'Kejadian → approval selesai'],
+        ] as $stage => [$title, $description])
+            @php $metric = $reportDurations['averages'][$stage]; @endphp
+            <div class="kpi">
+                <div class="k">{{ $title }}</div>
+                <div class="v report-duration-value">{{ $metric['hours'] !== null ? number_format($metric['hours'], 1, ',', '.') . ' jam' : '—' }}</div>
+                <div class="d">{{ $description }} · {{ $metric['count'] }} kejadian</div>
+            </div>
+        @endforeach
+    </section>
+    <p class="report-duration-note">Rata-rata hingga penanganan mencakup kasus yang sudah ditroubleshoot; tunggu approval dan total mencakup kasus dengan approval lengkap. Durasi mengikuti waktu pencatatan troubleshoot dan pembaruan terakhir approval. Waktu kerja perbaikan di lapangan memerlukan pencatatan mulai dan selesai tersendiri.</p>
 
     <div class="row g-3">
         <div class="col-12 col-xl-6">
@@ -168,10 +192,10 @@
     </section>
 
     <section class="card mt-3">
-        <div class="card-header report-panel-title"><div><h4 class="card-title">Kejadian terbaru</h4><small>20 kejadian terakhir pada periode terpilih</small></div></div>
+        <div class="card-header report-panel-title"><div><h4 class="card-title">Kejadian terbaru</h4><small>20 kejadian terakhir pada periode terpilih · durasi yang masih menunggu dihitung saat laporan dibuka</small></div></div>
         <div class="table-responsive">
-            <table class="table">
-                <thead><tr><th>Tanggal</th><th>Line</th><th>Shift</th><th>4M</th><th>Abnormality</th><th>Status</th></tr></thead>
+            <table class="table report-case-table">
+                <thead><tr><th>Tanggal</th><th>Line</th><th>Shift</th><th>4M</th><th>Abnormality</th><th>Status</th><th>Hingga penanganan</th><th>Tunggu approval</th></tr></thead>
                 <tbody>
                     @forelse ($records as $item)
                         @php
@@ -179,17 +203,25 @@
                                 ? 'Selesai'
                                 : ($item->sudah_ditangani ? 'Menunggu approval' : 'Menunggu troubleshoot');
                             $statusClass = $item->approval_lengkap ? 'bg-light-success' : ($item->sudah_ditangani ? 'bg-light-warning' : 'bg-light-danger');
+                            $times = $reportDurations['records'][$item->id];
                         @endphp
                         <tr>
-                            <td class="text-nowrap"><a class="report-table-link" href="{{ $historyUrl(['date' => \Carbon\Carbon::parse($item->date)->toDateString()]) }}">{{ \Carbon\Carbon::parse($item->date)->translatedFormat('j M Y, H:i') }}</a></td>
+                            <td class="text-nowrap"><a class="report-table-link" href="{{ $historyUrl(['date' => \Carbon\Carbon::parse($item->date)->toDateString()]) }}"><span class="d-block">{{ \Carbon\Carbon::parse($item->date)->translatedFormat('j M Y') }}</span><small class="text-muted">{{ \Carbon\Carbon::parse($item->date)->format('H:i') }}</small></a></td>
                             <td><a class="report-table-link" href="{{ $historyUrl(['line' => $item->line_id]) }}"><span class="badge bg-light-primary">{{ optional($item->line)->name ?? '—' }}</span></a></td>
                             <td>{{ optional($item->shift)->name ?? '—' }}</td>
                             <td><a class="report-table-link" href="{{ $historyUrl(['type' => strtolower((string) $item->{'4M'})]) }}"><span class="badge bg-light-info">{{ $types[strtolower((string) $item->{'4M'})] ?? strtoupper((string) $item->{'4M'}) }}</span></a></td>
                             <td>{{ $item->abnormality ?: '—' }}</td>
                             <td><span class="badge {{ $statusClass }}">{{ $statusLabel }}</span></td>
+                            <td class="text-nowrap">{{ $durationLabel($times['handling']) }}</td>
+                            <td class="text-nowrap">
+                                {{ $durationLabel($times['approval']) }}
+                                @if ($times['approval_pending'] && $times['approval'] !== null)
+                                    <small class="d-block text-muted">masih menunggu</small>
+                                @endif
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6"><div class="empty"><i class="ti ti-report-off"></i><p>Belum ada data laporan pada periode ini.</p></div></td></tr>
+                        <tr><td colspan="8"><div class="empty"><i class="ti ti-report-off"></i><p>Belum ada data laporan pada periode ini.</p></div></td></tr>
                     @endforelse
                 </tbody>
             </table>

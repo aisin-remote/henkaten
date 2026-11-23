@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models;
+use App\Services\ReportDurations;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -326,6 +327,12 @@ class TrialViewData
         $end = $start->copy()->endOfMonth();
         $records = $records->filter(fn ($h) => Carbon::parse($h->date)->between($start, $end));
         $resolved = $records->where('approval_lengkap', true);
+        $reportDurations = ReportDurations::summarize($records->map(fn ($h) => [
+            'id' => $h->id, 'date' => $h->date,
+            'handled_at' => $h->troubleshoot?->created_at,
+            'approved_at' => $h->getRelation('approval')?->updated_at,
+            'approval_lengkap' => $h->approval_lengkap,
+        ]));
         $pareto = fn ($key) => $records->groupBy($key)->map(fn ($group, $label) => (object) ['label' => $label, 'total' => $group->count()])->sortByDesc('total')->values();
         $repeatIssues = $records->groupBy(fn ($h) => json_encode([$h->line_id, $h->{'4M'}, mb_strtolower(trim(preg_replace('/\s+/', ' ', $h->abnormality)))]))
             ->filter(fn ($group) => $group->count() > 1)
@@ -334,7 +341,7 @@ class TrialViewData
             ->sortByDesc('total')->values();
 
         return ['start' => $start, 'end' => $end, 'records' => $records, 'totalRecords' => $records->count(), 'affectedLines' => $records->pluck('line_id')->unique()->count(),
-            'resolvedRecords' => $resolved, 'averageResolutionHours' => $resolved->isEmpty() ? null : $resolved->avg(fn ($h) => Carbon::parse($h->date)->floatDiffInHours(Carbon::parse($h->updated_at))),
+            'resolvedRecords' => $resolved, 'reportDurations' => $reportDurations,
             'dailyCounts' => $records->countBy(fn ($h) => Carbon::parse($h->date)->toDateString()), 'pareto4M' => $pareto('4M'),
             'paretoLines' => $records->groupBy('line_id')->map(fn ($group, $id) => (object) ['line_id' => $id, 'label' => $group->first()->line->name, 'total' => $group->count()])->values(),
             'paretoCategories' => $records->flatMap(fn ($h) => $h->categoryNames())->countBy()

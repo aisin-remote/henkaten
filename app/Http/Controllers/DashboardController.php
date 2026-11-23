@@ -20,6 +20,7 @@ use App\Models\Troubleshoot;
 use App\Models\Yell;
 use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
+use App\Services\ReportDurations;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -522,25 +523,15 @@ class DashboardController extends Controller
             ->limit(10)
             ->get();
 
-        $resolvedRecords = (clone $baseRecords)
-            ->whereHas('approval', fn ($query) => $query->lengkap())
-            ->with('approval:id,henkaten_id,updated_at')
-            ->get(['id', 'date']);
-        $resolutionSeconds = $resolvedRecords
-            ->map(function ($record) {
-                $openedAt = Carbon::parse($record->date);
-                $closedAt = $record->approval?->updated_at;
-
-                if (! $closedAt || $closedAt->lt($openedAt)) {
-                    return null;
-                }
-
-                return $openedAt->diffInSeconds($closedAt);
-            })
-            ->filter(fn ($seconds) => $seconds !== null);
-        $averageResolutionHours = $resolutionSeconds->isNotEmpty()
-            ? round($resolutionSeconds->avg() / 3600, 1)
-            : null;
+        $timedRecords = (clone $baseRecords)
+            ->select(['id', 'date'])
+            // MAN can have several replacement rows for the same handling action.
+            ->withMin('troubleshoots as handled_at', 'created_at')
+            ->withMax('approval as approved_at', 'updated_at')
+            ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
+            ->get();
+        $resolvedRecords = $timedRecords->where('approval_lengkap', true);
+        $reportDurations = ReportDurations::summarize($timedRecords);
 
         $records = (clone $baseRecords)
             ->with(['line:id,name', 'shift:id,name'])
@@ -565,7 +556,7 @@ class DashboardController extends Controller
             'paretoCategories',
             'repeatIssues',
             'resolvedRecords',
-            'averageResolutionHours'
+            'reportDurations'
         ));
     }
 

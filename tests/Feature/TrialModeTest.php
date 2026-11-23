@@ -162,6 +162,40 @@ class TrialModeTest extends TestCase
         $this->assertDatabaseCount('henkatens', 0);
     }
 
+    public function test_trial_report_uses_the_same_handling_and_approval_calculations(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-23 18:00:00'));
+        $this->actingAs($this->trialUser());
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/trial-state.json')), true);
+        $snapshot['incidents'][0] = array_replace($snapshot['incidents'][0], [
+            'date' => '2026-11-23T08:00:00+07:00', 'closedAt' => '2026-11-23T14:00:00+07:00',
+            'troubleshoot' => array_replace($snapshot['incidents'][1]['troubleshoot'], ['date' => '2026-11-23T10:00:00+07:00']),
+            'approvalLevel' => 'Leader', 'approvals' => ['Leader' => ['name' => 'Leader Contoh']],
+        ]);
+        $snapshot['incidents'][1] = array_replace($snapshot['incidents'][1], [
+            'date' => '2026-11-23T09:00:00+07:00', 'closedAt' => null,
+            'troubleshoot' => array_replace($snapshot['incidents'][1]['troubleshoot'], ['date' => '2026-11-23T13:00:00+07:00']),
+            'approvalLevel' => 'Supervisor', 'approvals' => ['Leader' => ['name' => 'Leader Contoh']],
+        ]);
+        $snapshot['incidents'][2] = array_replace($snapshot['incidents'][2], [
+            'date' => '2026-11-23T07:00:00+07:00', 'closedAt' => null, 'troubleshoot' => null, 'approvals' => [],
+        ]);
+
+        DB::enableQueryLog();
+        $response = $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => 'report', 'query' => ['month' => '2026-11']]);
+        $response->assertOk();
+        $html = $response->json('html');
+        foreach (['3,0 jam', '4,0 jam', '6,0 jam', '5,0 jam', 'masih menunggu'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        foreach (DB::getQueryLog() as $query) {
+            $this->assertDoesNotMatchRegularExpression('/\b(?:from|into|update|join)\s+["`]*(henkatens|troubleshoots|approvals|jobs)\b/i', $query['query']);
+        }
+        DB::disableQueryLog();
+        $this->assertDatabaseCount('henkatens', 0);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
     public function test_trial_attendance_history_can_open_a_previous_day_without_production_queries(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-11-19 08:00:00'));

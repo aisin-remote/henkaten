@@ -31,6 +31,7 @@ class ReportAnalitikTest extends TestCase
             'inspection_report' => 'no need',
             'before_treatment' => 'ng',
             'after_treatment' => 'ok',
+            'created_at' => '2026-10-01 10:00:00',
         ]);
         Approval::create([
             'henkaten_id' => $masalahSelesai->id,
@@ -54,6 +55,8 @@ class ReportAnalitikTest extends TestCase
             ->assertSeeText('Pareto kategori')
             ->assertSeeText('Masalah yang berulang')
             ->assertSeeText('26,0 jam')
+            ->assertSeeText('2,0 jam')
+            ->assertSeeText('24,0 jam')
             ->assertSeeText('Leak berulang')
             ->assertSee(route('history', ['originId' => $origin->id, 'type' => 'machine']));
     }
@@ -85,6 +88,57 @@ class ReportAnalitikTest extends TestCase
             'originId' => $origin->id, 'month' => '2026-11',
         ]))->assertOk()->assertViewHas('totalRecords', 2)
             ->assertViewHas('paretoCategories', fn ($rows) => $rows->pluck('total', 'label')->all() === ['Cost Issue' => 2, 'Quality Issue' => 1]);
+    }
+
+    public function test_durasi_dipisah_per_tahap_dan_mapping_man_tidak_menggandakan_rata_rata(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-01 18:00:00'));
+        $origin = Origin::create(['name' => 'DC']);
+        $line = $this->buatLine($origin, 'DCAA01');
+        $closed = $this->lapor($line, 'man', 'Other', 'Dua MP diganti', '2026-10-01 08:00:00');
+        $pending = $this->lapor($line, 'machine', 'Other', 'Menunggu SPV', '2026-10-01 09:00:00');
+        $pending->update(['is_done' => '1']);
+        $unhandled = $this->lapor($line, 'material', 'Other', 'Belum ditangani', '2026-10-01 07:00:00');
+        foreach ([[$closed, '10:00'], [$closed, '11:00'], [$pending, '13:00']] as [$incident, $time]) {
+            Troubleshoot::create([
+                'henkaten_id' => $incident->id, 'troubleshoot' => 'Penanganan tercatat',
+                'result_check' => 'ok', 'inspection_report' => 'no need',
+                'before_treatment' => 'ng', 'after_treatment' => 'ok',
+                'created_at' => '2026-10-01 '.$time.':00',
+            ]);
+        }
+        Approval::create(['henkaten_id' => $closed->id, 'status' => 'Leader', 'ldr' => 'Leader', 'updated_at' => '2026-10-01 14:00:00']);
+        Approval::create(['henkaten_id' => $pending->id, 'status' => 'Supervisor', 'ldr' => 'Leader', 'updated_at' => '2026-10-01 15:00:00']);
+        $otherOrigin = Origin::create(['name' => 'MA']);
+        $this->lapor($this->buatLine($otherOrigin, 'MA001'), 'machine', 'Other', 'Origin lain', '2026-10-01 08:00:00');
+        $this->lapor($line, 'machine', 'Other', 'Bulan sebelumnya', '2026-09-30 08:00:00');
+
+        $this->actingAs($this->buatUser($origin))->get(route('dashboard.report', [
+            'originId' => $origin->id, 'month' => '2026-10',
+        ]))->assertOk()->assertSeeText('Rata-rata hingga penanganan')
+            ->assertSeeText('Rata-rata tunggu approval')->assertSeeText('masih menunggu')
+            ->assertDontSeeText('Origin lain')->assertDontSeeText('Bulan sebelumnya')
+            ->assertViewHas('totalRecords', 3)
+            ->assertViewHas('resolvedRecords', fn ($rows) => $rows->count() === 1)
+            ->assertViewHas('reportDurations', function ($result) use ($pending, $unhandled) {
+                return $result['averages'] === [
+                    'handling' => ['hours' => 3.0, 'count' => 2],
+                    'approval' => ['hours' => 4.0, 'count' => 1],
+                    'resolution' => ['hours' => 6.0, 'count' => 1],
+                ] && $result['records'][$pending->id]['approval'] === 5 * 3600
+                    && $result['records'][$pending->id]['approval_pending'] === true
+                    && $result['records'][$unhandled->id]['handling'] === null;
+            });
+    }
+
+    public function test_report_kosong_tetap_menampilkan_durasi_tanpa_angka_rekaan(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+        $this->actingAs($this->buatUser($origin))->get(route('dashboard.report', [
+            'originId' => $origin->id, 'month' => '2026-10',
+        ]))->assertOk()->assertSeeText('Belum ada data laporan pada periode ini.')
+            ->assertViewHas('reportDurations', fn ($result) => collect($result['averages'])
+                ->every(fn ($average) => $average === ['hours' => null, 'count' => 0]));
     }
 
     private function buatLine(Origin $origin, string $name): Line
