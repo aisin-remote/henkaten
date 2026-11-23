@@ -12,6 +12,7 @@ class TrialViewData
     public const PAGES = [
         'dashboard' => 'dashboard', 'lines' => 'lineDashboard', 'line' => 'line',
         'planning' => 'planning', 'active' => 'employees', 'attendance' => 'attendance',
+        'attendanceHistory' => 'attendanceHistory',
         'history' => 'history', 'report' => 'report', 'management' => 'henkatenManagement',
         'themes' => 'safetyThemeHistory', 'employees' => 'registEmployee', 'skills' => 'registSkill',
         'minimumSkills' => 'minimumSkill', 'skillMatrix' => 'skillMatrix', 'origins' => 'origins',
@@ -93,7 +94,10 @@ class TrialViewData
             $henkaten = $this->model(Models\Henkaten::class, [
                 'id' => $row['id'], 'line_id' => $row['lineId'], '4M' => $row['type'], 'status' => $row['status'],
                 'date' => $row['date'], 'created_at' => $row['date'], 'updated_at' => $row['closedAt'] ?? $row['date'],
-                'abnormality' => $row['abnormality'], 'category' => $row['category'], 'is_done' => $done ? '1' : '0',
+                'abnormality' => $row['abnormality'], 'category' => $row['category'],
+                'categories' => isset($row['categories']) ? json_encode($row['categories']) : null,
+                'henkaten_tables' => isset($row['tables']) ? json_encode($row['tables']) : null,
+                'is_done' => $done ? '1' : '0',
                 'sudah_ditangani' => (bool) $ts, 'approval_lengkap' => $done,
                 'time_start' => $row['date'], 'time_end' => $row['date'], 'planned' => $row['period'] === 'Planned' ? '1' : '0',
                 'photo' => ! empty($row['attachments']) ? $row['id'].'-attachment' : null,
@@ -108,6 +112,13 @@ class TrialViewData
         $activePics = collect();
         $activeMhs = collect();
         $groupedArray = [];
+        $isAttendanceHistory = $page === 'attendanceHistory';
+        $attendanceHistory = $isAttendanceHistory ? app(\App\Services\AttendanceHistory::class) : null;
+        $attendanceFilters = $attendanceHistory?->filters(request()->query());
+        $attendanceDate = $isAttendanceHistory ? Carbon::parse($attendanceFilters['date'])->startOfDay() : now();
+        $scannedPlans = $isAttendanceHistory ? collect($state['attendance'])
+            ->whereIn('date', [$attendanceDate->toDateString(), $attendanceDate->copy()->addDay()->toDateString()])
+            ->pluck('planId')->unique()->all() : [];
         foreach ($state['planning'] as $plan) {
             $line = $lines->firstWhere('id', $plan['lineId']);
             if (! $line) {
@@ -121,7 +132,9 @@ class TrialViewData
                 return (object) ['employee_id' => $a['employeeId'], 'name' => $employee?->name, 'npk' => $employee?->npk,
                     'pos_id' => $a['posId'], 'pos' => $line->position->firstWhere('id', $a['posId'])?->pos];
             })->all();
-            if ($plan['shiftId'] !== $state['shiftId'] || $plan['from'] > now()->toDateString() || $plan['to'] < now()->toDateString()) {
+            if ((! $isAttendanceHistory && $plan['shiftId'] !== $state['shiftId'])
+                || (($plan['from'] > $attendanceDate->toDateString() || $plan['to'] < $attendanceDate->toDateString())
+                    && ! in_array($plan['id'], $scannedPlans, true))) {
                 continue;
             }
             foreach ([...$plan['assignments'], ['employeeId' => $plan['jpId'] ?? '', 'kind' => 'jp'], ['employeeId' => $plan['mhId'] ?? '', 'kind' => 'mh']] as $assignment) {
@@ -129,13 +142,18 @@ class TrialViewData
                     continue;
                 }
                 $activeId = $plan['id'].'~'.$assignment['employeeId'];
-                $attendance = collect($state['attendance'])->where('planId', $plan['id'])->where('employeeId', $assignment['employeeId'])->where('date', now()->toDateString())
+                $attendance = collect($state['attendance'])->where('planId', $plan['id'])->where('employeeId', $assignment['employeeId'])
+                    ->filter(fn ($a) => $isAttendanceHistory
+                        ? in_array($a['date'], [$attendanceDate->toDateString(), $attendanceDate->copy()->addDay()->toDateString()], true)
+                        : $a['date'] === $attendanceDate->toDateString())
                     ->map(fn ($a) => $this->model(Models\Attendance::class, ['id' => $a['id'], 'employee_active_id' => $activeId,
                         'time_in' => $a['timeIn'], 'time_out' => $a['timeOut'], 'created_at' => $a['timeIn']]))->values();
                 $active = $this->model(Models\EmployeeActive::class, [
-                    'id' => $activeId, 'employee_id' => $assignment['employeeId'], 'line_id' => $line->id, 'shift_id' => $shift->id,
+                    'id' => $activeId, 'employee_id' => $assignment['employeeId'], 'line_id' => $line->id, 'shift_id' => $planShift->id,
+                    'pos_id' => $assignment['posId'] ?? null,
+                    'active_from' => $plan['from'], 'expired_at' => $plan['to'],
                 ], ['employee' => $masterEmployee->firstWhere('id', $assignment['employeeId']), 'line' => $line,
-                    'pos' => $line->position->firstWhere('id', $assignment['posId'] ?? null), 'shift' => $shift, 'attendance' => $attendance]);
+                    'pos' => $line->position->firstWhere('id', $assignment['posId'] ?? null), 'shift' => $planShift, 'attendance' => $attendance]);
                 if (($assignment['kind'] ?? '') === 'jp') {
                     $activePics->push($active);
                 } elseif (($assignment['kind'] ?? '') === 'mh') {
@@ -182,6 +200,7 @@ class TrialViewData
             $data['skills'] = $docs('skillMatrix');
         }
         $paths = ['planning' => '/employee/planning', 'active' => '/employee/active', 'attendance' => '/attendance',
+            'attendanceHistory' => '/attendance/history',
             'history' => '/history', 'report' => '/dashboard/report', 'management' => '/henkatenManagement', 'themes' => '/safetyThemeHistory',
             'employees' => '/employee', 'skills' => '/skill', 'minimumSkills' => '/skill/minimum', 'skillMatrix' => '/skillMatrix',
             'origins' => '/origins', 'masterLines' => '/lines', 'standard' => '/standard', 'opl' => '/opl', 'yells' => '/yell', 'settings' => '/settings'];
@@ -211,6 +230,12 @@ class TrialViewData
         if ($page === 'attendance') {
             $data['employees'] = $activeEmployees->groupBy('line_id');
             $data['pics'] = $activePics->concat($activeMhs);
+        }
+        if ($isAttendanceHistory) {
+            $data = array_replace($data, $attendanceHistory->page(
+                $attendanceHistory->fromPlanning($activeEmployees, $activePics, $attendanceDate),
+                $attendanceFilters, route('attendance.history', $origin->id)
+            ), ['attendanceDate' => $attendanceDate, 'attendanceFilters' => $attendanceFilters]);
         }
         if ($page === 'line') {
             $line = $lines->firstWhere('id', $id);
@@ -263,9 +288,9 @@ class TrialViewData
         $needsAction = fn ($h) => $this->needsAction($h);
         $filtered = $records->filter(fn ($h) => (! request('line') || $h->line_id === request('line'))
             && (! request('type') || $h->{'4M'} === request('type'))
-            && (! request('category') || $h->category === request('category'))
+            && (! request('category') || in_array(request('category'), $h->categoryNames(), true))
             && (! request('date') || Carbon::parse($h->date)->toDateString() === request('date'))
-            && (! request('q') || str_contains(mb_strtolower($h->abnormality.' '.$h->line->name), mb_strtolower(request('q')))));
+            && (! request('q') || str_contains(mb_strtolower($h->abnormality.' '.$h->line->name.' '.$h->category), mb_strtolower(request('q')))));
         if (request('status') === 'belum') {
             $filtered = $filtered->where('sudah_ditangani', false);
         }
@@ -312,6 +337,8 @@ class TrialViewData
             'resolvedRecords' => $resolved, 'averageResolutionHours' => $resolved->isEmpty() ? null : $resolved->avg(fn ($h) => Carbon::parse($h->date)->floatDiffInHours(Carbon::parse($h->updated_at))),
             'dailyCounts' => $records->countBy(fn ($h) => Carbon::parse($h->date)->toDateString()), 'pareto4M' => $pareto('4M'),
             'paretoLines' => $records->groupBy('line_id')->map(fn ($group, $id) => (object) ['line_id' => $id, 'label' => $group->first()->line->name, 'total' => $group->count()])->values(),
-            'paretoCategories' => $pareto('category'), 'repeatIssues' => $repeatIssues, 'filters' => []];
+            'paretoCategories' => $records->flatMap(fn ($h) => $h->categoryNames())->countBy()
+                ->map(fn ($total, $label) => (object) ['label' => $label, 'total' => $total])->sortByDesc('total')->values(),
+            'repeatIssues' => $repeatIssues, 'filters' => []];
     }
 }

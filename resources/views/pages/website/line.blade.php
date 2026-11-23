@@ -205,27 +205,25 @@
                                 <span class="hk-label">Rincian</span>
                                 <div class="hk-grid">
                             <div class="form-group pic-form">
-                                <label class="form-label mb-2 fw-semibold">Category</label>
+                                <label class="form-label mb-2 fw-semibold" for="{{ $modal['modalId'] }}Category">Category</label>
                                 <select class="select2 form-control select2-hidden-accessible category"
-                                    style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true"
-                                    id="{{ $modal['modalId'] }}Category" name="category" required>
-                                    <option value="0">-- Select Category --</option>
-                                    <option value="Safety Issue">Safety Issue</option>
-                                    <option value="Productivity Issue">Productivity Issue</option>
-                                    <option value="Cost Issue">Cost Issue</option>
-                                    <option value="Quality Issue">Quality Issue</option>
-                                    <option value="Other">Other</option>
+                                    style="width: 100%" tabindex="-1" aria-hidden="true"
+                                    id="{{ $modal['modalId'] }}Category" name="category[]" multiple required
+                                    data-placeholder="Pilih satu atau beberapa kategori" data-close-on-select="false">
+                                    @foreach (\App\Models\Henkaten::CATEGORIES as $category)
+                                        <option value="{{ $category }}">{{ $category }}</option>
+                                    @endforeach
                                 </select>
                             </div>
 
                             <div class="form-group pic-form">
-                                <label class="form-label mb-2 fw-semibold">Henkaten Table No.</label>
+                                <label class="form-label mb-2 fw-semibold" for="{{ $modal['modalId'] }}TableManagement">Henkaten Table No.</label>
                                 <select class="select2 form-control select2-hidden-accessible hanketenManagement"
-                                    style="width: 100%; height: 36px" tabindex="-1" aria-hidden="true"
-                                    id="{{ $modal['modalId'] }}TableManagement" name="henkatenManagement" required>
-                                    <option value="0">-- Select --</option>
+                                    style="width: 100%" tabindex="-1" aria-hidden="true"
+                                    id="{{ $modal['modalId'] }}TableManagement" name="henkatenManagement[]" multiple required
+                                    data-placeholder="Pilih satu atau beberapa tabel" data-close-on-select="false">
                                     @foreach ($henkatenManagements as $henkaten)
-                                        <option value="{{ $henkaten->id }}">{{ $henkaten->henkaten_item }}</option>
+                                        <option value="{{ $henkaten->id }}">{{ $henkaten->table_no ? $henkaten->table_no.' · ' : '' }}{{ $henkaten->henkaten_item }}</option>
                                     @endforeach
                                 </select>
                             </div>

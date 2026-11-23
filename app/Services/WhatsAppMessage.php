@@ -106,12 +106,14 @@ class WhatsAppMessage
     private static function incidentDetails(Henkaten $incident, string $pic): array
     {
         $status = $incident->line?->getAttribute('status_'.$incident->{'4M'}) ?: $incident->status;
+        $tableNumbers = $incident->table_numbers;
 
         return [
             'LINE          : '.self::clean($incident->line?->name),
             'LINE STATUS   : '.self::clean($status),
             '4M            : '.self::clean($incident->{'4M'}),
             'Category      : '.self::clean($incident->category),
+            ...($tableNumbers !== '' ? ['TABLE NO      : '.self::clean($tableNumbers)] : []),
             'ABNORMALITY   : '.self::clean($incident->abnormality),
             'TIME          : '.self::dateTime($incident->date),
             'PIC           : '.self::clean($pic),

@@ -136,4 +136,48 @@ class TrialModeTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
         Bus::assertNotDispatched(SendWhatsAppNotification::class);
     }
+
+    public function test_multiple_selections_render_in_trial_history_details_and_report_without_database_writes(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-19 08:00:00'));
+        $this->actingAs($this->trialUser());
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/trial-state.json')), true);
+        $snapshot['incidents'][0]['categories'] = ['Cost Issue', 'Quality Issue'];
+        $snapshot['incidents'][0]['tables'] = [
+            ['id' => 'table-one', 'table_no' => 'HK-01', 'henkaten_item' => 'Cek sensor'],
+            ['id' => 'table-two', 'table_no' => 'HK-02', 'henkaten_item' => 'Ganti tool'],
+        ];
+        foreach (['line', 'history', 'report'] as $page) {
+            $response = $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => $page,
+                'id' => 'line-1', 'query' => ['month' => '2026-11']]);
+            $response->assertOk();
+            $html = $response->json('html');
+            $this->assertTrue(str_contains($html, 'Quality Issue'), $page);
+            if ($page === 'history') {
+                $this->assertTrue(str_contains($html, 'HK-01, HK-02'), $page);
+            } elseif ($page === 'line') {
+                $this->assertTrue(str_contains($html, 'Ganti tool · Table no. HK-02'), $page);
+            }
+        }
+        $this->assertDatabaseCount('henkatens', 0);
+    }
+
+    public function test_trial_attendance_history_can_open_a_previous_day_without_production_queries(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-19 08:00:00'));
+        $this->actingAs($this->trialUser());
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/trial-state.json')), true);
+        $snapshot['shiftId'] = 'shift-3';
+        $snapshot['attendance'][0]['date'] = '2026-11-18';
+        $snapshot['attendance'][0]['timeIn'] = '2026-11-18T06:12:00+07:00';
+        $snapshot['attendance'][0]['timeOut'] = '2026-11-18T14:15:00+07:00';
+        DB::enableQueryLog();
+        $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => 'attendanceHistory', 'query' => ['date' => '2026-11-18']])
+            ->assertOk()->assertJsonPath('html', fn ($html) => str_contains($html, 'Riwayat attendance') && str_contains($html, '06:12') && str_contains($html, '14:15'));
+        foreach (DB::getQueryLog() as $query) {
+            $this->assertDoesNotMatchRegularExpression('/\b(?:from|into|update|join)\s+["`]*(attendance|pic_attendance|employee_active|pic_active|employees|lines|origins)\b/i', $query['query']);
+        }
+        DB::disableQueryLog();
+        $this->assertDatabaseCount('attendance', 0);
+    }
 }

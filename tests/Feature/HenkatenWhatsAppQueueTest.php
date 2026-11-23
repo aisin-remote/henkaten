@@ -34,7 +34,7 @@ class HenkatenWhatsAppQueueTest extends TestCase
             'status_man' => 'running', 'status_machine' => 'running',
             'status_method' => 'running', 'status_material' => 'running',
         ]);
-        $this->management = HenkatenManagement::create(['4M' => 'machine', 'henkaten_item' => 'Mesin']);
+        $this->management = HenkatenManagement::create(['4M' => 'machine', 'henkaten_item' => 'Mesin', 'origin_id' => $origin->id]);
         Shift::create(['name' => 'Shift 1', 'time_start' => '06:00:00', 'time_end' => '14:15:00']);
         $this->user = User::create([
             'name' => 'Leader', 'npk' => '123456', 'role' => 'LDR',

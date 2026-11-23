@@ -312,6 +312,7 @@ class DashboardController extends Controller
             '4M',
             'status',
             'category',
+            'categories',
             'abnormality',
             'date',
         ])
@@ -500,13 +501,11 @@ class DashboardController extends Controller
             ->get();
 
         $paretoCategories = (clone $baseRecords)
-            ->whereNotNull('category')
-            ->select('category as label')
-            ->selectRaw('COUNT(*) as total')
-            ->groupBy('category')
-            ->orderByDesc('total')
-            ->limit(8)
-            ->get();
+            ->get(['category', 'categories'])
+            ->flatMap(fn (Henkaten $incident) => $incident->categoryNames())
+            ->countBy()
+            ->map(fn ($total, $label) => (object) ['label' => $label, 'total' => $total])
+            ->sortByDesc('total')->take(8)->values();
 
         $repeatIssues = (clone $baseRecords)
             ->join('lines', 'henkatens.line_id', '=', 'lines.id')

@@ -142,6 +142,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     });
 
     // attendance
+    Route::get('/attendance/history/{originId?}', [\App\Http\Controllers\AttendanceHistoryController::class, 'index'])->name('attendance.history');
     Route::get('/attendance/{originId?}', [EmployeeController::class, 'attendance'])->name('attendance.index');
 
     // regist employee skill

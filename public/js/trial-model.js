@@ -2,6 +2,7 @@ export const VERSION = 1;
 export const TYPES = ['man', 'machine', 'method', 'material'];
 export const ROLES = ['ADMIN', 'JP', 'LDR', 'SPV', 'MGR'];
 export const LEVELS = ['Leader', 'Supervisor', 'Manager'];
+export const CATEGORIES = ['Safety Issue', 'Productivity Issue', 'Cost Issue', 'Quality Issue', 'Other'];
 export const COLLECTIONS = ['origins', 'lines', 'employees', 'skills', 'minimumSkills', 'management', 'yells', 'themes', 'documents'];
 const rank = { off: 0, running: 1, henkaten: 2, stop: 3 };
 const requiredApprovals = level => LEVELS.slice(0, LEVELS.indexOf(level) + 1);
@@ -110,8 +111,9 @@ export function plannedOperators(state, now = new Date()) {
 }
 
 export function reportMetrics(incidents) {
-    const countBy = key => Object.entries(incidents.reduce((counts, item) => {
-        counts[item[key]] = (counts[item[key]] || 0) + 1;
+    const countBy = key => Object.entries(incidents.flatMap(item => key === 'category'
+        ? (item.categories?.length ? item.categories : [item.category]) : [item[key]]).reduce((counts, value) => {
+        counts[value] = (counts[value] || 0) + 1;
         return counts;
     }, {})).sort((a, b) => b[1] - a[1]);
     const complete = incidents.filter(item => incidentStage(item).done);
@@ -232,7 +234,6 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         dateValue(payload.from); dateValue(payload.to);
         if (payload.from > payload.to) fail('Rentang tanggal planning tidak valid.');
         const assignments = payload.assignments.filter(row => row.employeeId);
-        if (!assignments.length) fail('Isi minimal satu pos.');
         if (new Set(assignments.map(row => row.posId)).size !== assignments.length || new Set(assignments.map(row => row.employeeId)).size !== assignments.length) fail('Satu pos hanya boleh satu operator dan operator tidak boleh ganda.');
         for (const row of assignments) {
             find(line.positions, row.posId, 'Pos');
@@ -249,7 +250,8 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         const plan = { ...payload, assignments, id: payload.id || uid() };
         const previous = state.planning.find(row => row.id === plan.id);
         if (previous && state.attendance.some(row => row.planId === plan.id) && JSON.stringify(previous) !== JSON.stringify(plan)) fail('Planning sudah memiliki attendance. Buat planning pada tanggal lain.');
-        state.planning = state.planning.filter(row => row.id !== plan.id).concat(plan);
+        state.planning = state.planning.filter(row => row.id !== plan.id);
+        if (assignments.length || plan.jpId || plan.mhId) state.planning.push(plan);
     } else if (action === 'planning.delete') {
         if (!['ADMIN', 'LDR', 'SPV', 'MGR'].includes(state.role)) fail('Peran ini tidak dapat menghapus planning.');
         if (state.attendance.some(row => row.planId === payload.id)) fail('Planning sudah memiliki attendance.');
@@ -268,8 +270,15 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         const line = find(state.lines, payload.lineId, 'Line'); activeOrigin(state, line.originId);
         if (!TYPES.includes(payload.type) || !['henkaten', 'stop'].includes(payload.status)) fail('Status/4M tidak valid.');
         if (!LEVELS.includes(payload.approvalLevel)) fail('Level approval tidak valid.');
+        const categories = payload.categories || (payload.category ? [payload.category] : []);
+        const managementIds = payload.managementIds || (payload.managementId ? [payload.managementId] : []);
+        if (!Array.isArray(categories) || !categories.length || categories.some(category => !CATEGORIES.includes(category)) || new Set(categories).size !== categories.length) fail('Pilih kategori yang valid dan tidak ganda.');
+        if (!Array.isArray(managementIds) || !managementIds.length || new Set(managementIds).size !== managementIds.length) fail('Pilih tabel Henkaten yang valid dan tidak ganda.');
+        const tables = managementIds.map(id => find(state.management.filter(row => row.originId === line.originId), id, 'Tabel Henkaten'));
         state.incidents.push({ ...payload, id: uid(), abnormality: text(payload.abnormality, 'Abnormality'),
-            category: text(payload.category, 'Kategori'), createdBy: `${state.role} Trial`, date: stamp,
+            categories, category: categories.join(', '), managementIds, managementId: managementIds[0],
+            tables: tables.map(row => ({id:row.id,table_no:row.tableNo,henkaten_item:row.name})),
+            createdBy: `${state.role} Trial`, date: stamp,
             attachments: payload.attachments || [], troubleshoot: null, approvals: {}, events: [] });
     } else if (action === 'incident.troubleshoot') {
         const item = find(state.incidents, payload.id, 'Kejadian');

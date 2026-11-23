@@ -17,6 +17,37 @@ class Henkaten extends Model
     
     protected $guarded = ['id'];
 
+    public const CATEGORIES = ['Safety Issue', 'Productivity Issue', 'Cost Issue', 'Quality Issue', 'Other'];
+
+    protected $casts = ['categories' => 'array', 'henkaten_tables' => 'array'];
+
+    public function categoryNames(): array
+    {
+        return $this->categories ?: array_values(array_filter([$this->attributes['category'] ?? null]));
+    }
+
+    public function getCategoryAttribute($value): ?string
+    {
+        return $this->categories ? implode(', ', $this->categories) : $value;
+    }
+
+    public function tableSelections(): \Illuminate\Support\Collection
+    {
+        if ($this->henkaten_tables) {
+            return collect($this->henkaten_tables);
+        }
+
+        $table = $this->relationLoaded('henkatenManagement') || $this->henkaten_management_id
+            ? $this->henkatenManagement : null;
+
+        return collect($table ? [$table->only(['id', 'table_no', 'henkaten_item'])] : []);
+    }
+
+    public function getTableNumbersAttribute(): string
+    {
+        return $this->tableSelections()->pluck('table_no')->filter()->unique()->implode(', ');
+    }
+
     public function troubleshoot()
     {
         return $this->hasOne(Troubleshoot::class);

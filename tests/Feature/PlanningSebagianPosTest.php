@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\EmployeeActive;
 use App\Models\EmployeeSkill;
 use App\Models\Line;
 use App\Models\MhActive;
 use App\Models\Origin;
+use App\Models\PicActive;
 use App\Models\Position;
 use App\Models\Shift;
 use App\Models\Skill;
@@ -65,7 +67,7 @@ class PlanningSebagianPosTest extends TestCase
 
         foreach (range(1, 6) as $i) {
             $pegawai = Employee::create([
-                'name' => 'Operator ' . $i,
+                'name' => 'Operator '.$i,
                 'npk' => str_pad((string) $i, 6, '0', STR_PAD_LEFT),
                 'role' => 'Operator',
                 'status' => 'active',
@@ -91,9 +93,9 @@ class PlanningSebagianPosTest extends TestCase
     /**
      * @param  array<int, string>  $isiPos  nomor pos => employee id ('' untuk kosong)
      */
-    private function kirim(array $isiPos)
+    private function kirim(array $isiPos, array $overrides = [])
     {
-        return $this->actingAs($this->user())->post('/employee/planning/store', [
+        return $this->actingAs($this->user())->post('/employee/planning/store', array_replace([
             'origin' => $this->origin->id,
             'shift' => $this->shift->id,
             'line' => $this->line->id,
@@ -102,7 +104,7 @@ class PlanningSebagianPosTest extends TestCase
             'pic_name' => [$this->operator[5]->id],
             'mh_name' => $this->operator[6]->id,
             'active_from' => now()->addDay()->toDateString(),
-        ]);
+        ], $overrides));
     }
 
     public function test_empat_dari_tujuh_pos_terisi_tetap_tersimpan(): void
@@ -150,10 +152,136 @@ class PlanningSebagianPosTest extends TestCase
         $this->assertCount(2, $terpasang);
     }
 
-    public function test_semua_pos_kosong_ditolak_dengan_pesan(): void
+    public function test_planning_bisa_hanya_berisi_operator_tanpa_jp_dan_mh(): void
     {
-        $this->kirim([1 => '', 2 => '', 3 => ''])
-            ->assertSessionHas('error', 'Pos tidak boleh kosong!');
+        $this->kirim([1 => '', 2 => $this->operator[1]->id, 3 => '0'], ['pic_name' => [''], 'mh_name' => '0'])
+            ->assertSessionHasNoErrors()->assertSessionMissing('error')->assertSessionHas('success');
+
+        $this->assertSame(1, EmployeeActive::count());
+        $this->assertSame(0, PicActive::count());
+        $this->assertSame(0, MhActive::count());
+    }
+
+    public function test_seluruh_penempatan_boleh_kosong_tanpa_menghapus_planning_yang_ada(): void
+    {
+        $this->kirim([1 => $this->operator[1]->id], ['pic_name' => null, 'mh_name' => null]);
+        $assignment = EmployeeActive::sole();
+
+        $this->kirim([1 => '', 2 => null, 3 => '0'], ['pic_name' => ['0'], 'mh_name' => null])
+            ->assertSessionHasNoErrors()->assertSessionMissing('error')
+            ->assertSessionHas('success', 'Tidak ada penempatan yang ditambahkan.');
+
+        $this->assertSame(1, EmployeeActive::count());
+        $this->assertNotNull($assignment->fresh());
+        $this->assertSame(0, PicActive::count());
+        $this->assertSame(0, MhActive::count());
+    }
+
+    public function test_array_penempatan_boleh_tidak_dikirim(): void
+    {
+        $this->actingAs($this->user())->post('/employee/planning/store', [
+            'origin' => $this->origin->id, 'shift' => $this->shift->id, 'line' => $this->line->id,
+            'active_from' => now()->addDay()->toDateString(),
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error')->assertSessionHas('success');
+
+        $this->assertSame(0, EmployeeActive::count());
+        $this->assertSame(0, PicActive::count());
+        $this->assertSame(0, MhActive::count());
+    }
+
+    /** @dataProvider penanggungJawab */
+    public function test_planning_hanya_jp_atau_mh_tetap_terlihat_di_papan(string $field, string $model): void
+    {
+        $data = ['employee_id' => null, 'pos' => null, 'pic_name' => null, 'mh_name' => null];
+        $data[$field] = $field === 'pic_name' ? [$this->operator[5]->id] : $this->operator[5]->id;
+        $this->kirim([], $data)->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $this->assertSame(0, EmployeeActive::count());
+        $this->assertSame(1, $model::count());
+        $this->get('/employee/planning/'.$this->origin->id.'?active_from='.now()->addDay()->toDateString())
+            ->assertOk()->assertSeeText($this->operator[5]->name)
+            ->assertViewHas('groupedArray', fn ($groups) => count($groups) === 1 && count(reset($groups)) === 0);
+    }
+
+    public static function penanggungJawab(): array
+    {
+        return [['pic_name', PicActive::class], ['mh_name', MhActive::class]];
+    }
+
+    public function test_pos_kosong_bisa_diisi_dan_dikosongkan_lagi_di_planning_hanya_jp(): void
+    {
+        $this->kirim([1 => '', 2 => ''], ['mh_name' => null])->assertSessionMissing('error');
+        $positions = $this->line->position()->orderBy('pos')->take(2)->pluck('id')->all();
+        $payload = ['line' => $this->line->id, 'shift' => $this->shift->id,
+            'active_from' => now()->addDay()->toDateString(), 'pos_id' => $positions,
+            'employee_id' => ['', $this->operator[1]->id]];
+
+        $html = $this->get('/employee/planning/'.$this->origin->id.'?active_from='.$payload['active_from'])
+            ->assertOk()->getContent();
+        $this->assertSame(7, substr_count($html, 'name="pos_id[]"'));
+
+        $this->post('/employee/planning/employees', $payload)->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame($positions[1], EmployeeActive::sole()->pos_id);
+
+        $payload['employee_id'] = ['', ''];
+        $this->post('/employee/planning/employees', $payload)->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame(0, EmployeeActive::count());
+        $this->assertSame(1, PicActive::count());
+    }
+
+    public function test_pos_yang_sudah_absen_tidak_bisa_dikosongkan(): void
+    {
+        $this->kirim([1 => $this->operator[1]->id])->assertSessionMissing('error');
+        $assignment = EmployeeActive::sole();
+        $attendance = Attendance::create(['employee_active_id' => $assignment->id, 'time_in' => '06:00:00']);
+
+        $this->post('/employee/planning/employees', [
+            'line' => $this->line->id, 'shift' => $this->shift->id,
+            'active_from' => $assignment->active_from, 'pos_id' => [$assignment->pos_id], 'employee_id' => [''],
+        ])->assertSessionHas('error');
+
+        $this->assertNotNull($assignment->fresh());
+        $this->assertNotNull($attendance->fresh());
+    }
+
+    public function test_line_asan_tetap_boleh_diisi_sebagian(): void
+    {
+        $this->line->update(['name' => 'ASAN01']);
+        $this->kirim([1 => '', 2 => $this->operator[1]->id, 3 => '', 4 => '', 5 => '', 6 => ''], [
+            'pic_name' => null, 'mh_name' => null,
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame(1, EmployeeActive::count());
+    }
+
+    public function test_penanggung_jawab_yang_diisi_tetap_harus_valid(): void
+    {
+        $this->kirim([1 => $this->operator[1]->id], ['pic_name' => ['tidak-ada'], 'mh_name' => 'tidak-ada'])
+            ->assertSessionHasErrors(['pic_name.0', 'mh_name']);
+        $this->assertSame(0, EmployeeActive::count());
+    }
+
+    /** @dataProvider ruteHapus */
+    public function test_planning_tanpa_operator_bisa_dihapus_tanpa_menyentuh_periode_lain(string $path, bool $allShifts): void
+    {
+        $this->kirim([1 => ''])->assertSessionMissing('error');
+        $jp = PicActive::sole();
+        $future = $jp->replicate();
+        $future->active_from = now()->addWeeks(2)->toDateString();
+        $future->expired_at = now()->addWeeks(2)->endOfWeek()->toDateString();
+        $future->save();
+
+        $this->delete($path, ['line' => $this->line->id, 'shift' => $this->shift->id,
+            'active_from' => $allShifts ? [$jp->active_from] : $jp->active_from,
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $this->assertNull($jp->fresh());
+        $this->assertSame(0, MhActive::count());
+        $this->assertNotNull($future->fresh());
+    }
+
+    public static function ruteHapus(): array
+    {
+        return [['/employee/planning/destroy', false], ['/employee/planning/destroyLine', true]];
     }
 
     public function test_halaman_planning_tidak_memasang_required_pada_select_pos(): void
@@ -164,11 +292,12 @@ class PlanningSebagianPosTest extends TestCase
          * sebagian, jadi atribut itu memang tidak pada tempatnya.
          */
         $html = $this->actingAs($this->user())
-            ->get('/employee/planning/' . $this->origin->id)
+            ->get('/employee/planning/'.$this->origin->id)
             ->assertOk()
             ->getContent();
 
         $this->assertStringContainsString('name="employee_id[]"', $html);
         $this->assertStringNotContainsString('name="employee_id[]" required', $html);
+        $this->assertDoesNotMatchRegularExpression('/<select\b[^>]*name="(?:employee_id\[\]|pic_name\[\]|mh_name)"[^>]*\brequired\b/s', $html);
     }
 }

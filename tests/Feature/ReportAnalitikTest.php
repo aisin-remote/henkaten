@@ -73,6 +73,20 @@ class ReportAnalitikTest extends TestCase
         $response->assertOk()->assertSeeText('Kasus DC')->assertDontSeeText('Kasus MA rahasia');
     }
 
+    public function test_pareto_menghitung_setiap_kategori_tanpa_menggandakan_total_kejadian(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+        $line = $this->buatLine($origin, 'DCAA01');
+        $multiple = $this->lapor($line, 'machine', 'Cost Issue', 'Dua kategori', '2026-11-23 08:00:00');
+        $multiple->update(['categories' => ['Cost Issue', 'Quality Issue']]);
+        $this->lapor($line, 'man', 'Cost Issue', 'Kategori lama', '2026-11-23 09:00:00');
+
+        $this->actingAs($this->buatUser($origin))->get(route('dashboard.report', [
+            'originId' => $origin->id, 'month' => '2026-11',
+        ]))->assertOk()->assertViewHas('totalRecords', 2)
+            ->assertViewHas('paretoCategories', fn ($rows) => $rows->pluck('total', 'label')->all() === ['Cost Issue' => 2, 'Quality Issue' => 1]);
+    }
+
     private function buatLine(Origin $origin, string $name): Line
     {
         return Line::create([

@@ -160,6 +160,7 @@ class EmployeeController extends Controller
             $lines = Line::select('name','id')->where('origin_id', $empOrigin)->get();
 
         return view('pages.website.attendance', [
+            'originId' => $empOrigin,
             'pics' => $activePics,
             'employees' => $activeEmployees,
             'shift' => $shift,
@@ -593,7 +594,7 @@ class EmployeeController extends Controller
                 ->whereDate('employee_active.expired_at', '>=', $firstDay)
                 ->get();
 
-        $activePic = PicActive::with('employee:id,name')
+        $activePic = PicActive::with(['employee:id,name', 'line:id,name', 'shift:id,name'])
                 ->whereDate('active_from', '<=', $lastDay)
                 ->whereDate('expired_at', '>=', $firstDay)
                 ->whereHas('line', function($query) use ($empOrigin){
@@ -601,7 +602,7 @@ class EmployeeController extends Controller
                 })
                 ->get();
 
-        $activeMh = MhActive::with('employee:id,name')
+        $activeMh = MhActive::with(['employee:id,name', 'line:id,name', 'shift:id,name'])
                 ->whereDate('active_from', '<=', $lastDay)
                 ->whereDate('expired_at', '>=', $firstDay)
                 ->whereHas('line', function($query) use ($empOrigin){
@@ -613,6 +614,15 @@ class EmployeeController extends Controller
         $groupedEmployees = $activeEmployees->groupBy(function ($employee) {
             return $employee->shift_name . '|' . $employee->line_name . '|' . Carbon::parse($employee->active_from)->format('Y-m-d') . '|' . Carbon::parse($employee->expired_at)->format('Y-m-d') . '|' . $employee->line_id . '|' . $employee->shift_id;
         });
+
+        foreach ($activePic->concat($activeMh) as $assignment) {
+            $key = implode('|', [$assignment->shift->name, $assignment->line->name,
+                Carbon::parse($assignment->active_from)->format('Y-m-d'),
+                Carbon::parse($assignment->expired_at)->format('Y-m-d'), $assignment->line_id, $assignment->shift_id]);
+            if (! $groupedEmployees->has($key)) {
+                $groupedEmployees->put($key, collect());
+            }
+        }
 
         // Convert the grouped collection to a standard array
         $groupedArray = $groupedEmployees->toArray();
@@ -648,18 +658,27 @@ class EmployeeController extends Controller
             return redirect()->back()->with('error', 'Line tidak boleh kosong!');
         }
 
+        foreach (['employee_id', 'pic_name'] as $field) {
+            if (is_array($request->input($field))) {
+                $request->merge([$field => array_map(fn ($value) => $value === '0' || $value === 0 ? null : $value, $request->input($field))]);
+            }
+        }
+        if ($request->input('mh_name') === '0' || $request->input('mh_name') === 0) {
+            $request->merge(['mh_name' => null]);
+        }
+
         $request->validate([
             'shift' => 'required|exists:shifts,id',
             'line' => 'required|exists:lines,id',
-            'employee_id' => 'required|array',
-            'pos' => 'required|array',
+            'employee_id' => 'nullable|array',
+            'employee_id.*' => 'nullable|string|exists:employees,id',
+            'pos' => 'nullable|array',
             'pos.*' => 'required|distinct',
+            'pic_name' => 'nullable|array|max:1',
+            'pic_name.*' => 'nullable|string|exists:employees,id',
+            'mh_name' => 'nullable|string|exists:employees,id',
             'active_from' => 'required|date',
         ]);
-
-        if($request->mh_name == null || !$request->mh_name || $request->mh_name == '0'){
-            return redirect()->back()->with('error', 'MH tidak boleh kosong!');
-        }
 
         // get origin id
         if(json_decode(auth()->user()->origin_id)){
@@ -672,43 +691,16 @@ class EmployeeController extends Controller
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
         
-        $employees = array_filter($request->employee_id, function($item) {
+        $employeeIds = $request->input('employee_id') ?? [];
+        $employees = array_filter($employeeIds, function($item) {
             return $item !== '0' && $item !== 0 && $item !== null && $item !== '';
         });
-        $pic = $request->pic_name ?? [];
-        $pos = $request->pos;
+        $picId = $request->input('pic_name.0');
+        $mhId = $request->input('mh_name');
+        $pos = $request->input('pos') ?? [];
 
-        if (array_keys($request->employee_id) !== array_keys($pos)) {
+        if (array_keys($employeeIds) !== array_keys($pos)) {
             return redirect()->back()->with('error', 'Jumlah operator dan pos tidak cocok!');
-        }
-
-        // get line name
-        $lineName = Line::where('id', $request->line)->value('name');
-
-        if($empOrigin !== env('ORIGIN_ELC')){
-            if(empty($employees)){
-                return redirect()->back()->with('error', 'Pos tidak boleh kosong!');
-            }
-        }else{
-            if($lineName == 'ASAN01' || $lineName == 'ASAN02'){
-                if(($request->employee_id[0] ?? '0') == '0'){
-                    return redirect()->back()->with('error', 'Isi karyawan pos 1!');
-                }else if(($request->employee_id[1] ?? '0') == '0'){
-                    return redirect()->back()->with('error', 'Isi karyawan pos 2!');
-                }else if(($request->employee_id[2] ?? '0') == '0'){
-                    return redirect()->back()->with('error', 'Isi karyawan pos 3!');
-                }else if(($request->employee_id[3] ?? '0') == '0'){
-                    return redirect()->back()->with('error', 'Isi karyawan pos 4!');
-                }else if(($request->employee_id[4] ?? '0') == '0'){
-                    return redirect()->back()->with('error', 'Isi karyawan pos 5!');
-                }else if(($request->employee_id[5] ?? '0') == '0'){
-                    return redirect()->back()->with('error', 'Isi karyawan pos 6!');
-                }
-            }else{
-                if(empty($employees)){
-                    return redirect()->back()->with('error', 'Isi karyawan pos 1!');
-                }
-            }
         }
 
         // count same value of input
@@ -834,9 +826,9 @@ class EmployeeController extends Controller
             }
 
             // add to pic table
-            if(($pic[0] ?? '0') !== "0"){
+            if ($picId) {
                 PicActive::create([
-                    'employee_id' => $pic[0],
+                    'employee_id' => $picId,
                     'shift_id' => $request->shift,
                     'line_id' => $request->line,
                     'active_from' => $activeFrom,
@@ -845,19 +837,21 @@ class EmployeeController extends Controller
             }
 
             // add to mh table
-            MhActive::create([
-                'employee_id' => $request->mh_name,
-                'shift_id' => $request->shift,
-                'line_id' => $request->line,
-                'active_from' => $activeFrom,
-                'expired_at' => $endDate
-            ]);
+            if ($mhId) {
+                MhActive::create([
+                    'employee_id' => $mhId,
+                    'shift_id' => $request->shift,
+                    'line_id' => $request->line,
+                    'active_from' => $activeFrom,
+                    'expired_at' => $endDate
+                ]);
+            }
 
             DB::commit();
             return redirect()->route('employeePlanning.index', [
                 'originId' => $empOrigin,
                 'active_from' => $activeFrom,
-            ])->with('success', 'Planning berhasil dibuat!');
+            ])->with('success', $employees || $picId || $mhId ? 'Planning berhasil dibuat!' : 'Tidak ada penempatan yang ditambahkan.');
         } catch (\Throwable $th) {
             DB::rollBack();
             return redirect()->back()->with('error', $th->getMessage());
@@ -867,22 +861,28 @@ class EmployeeController extends Controller
     /** Replace planning operators while preserving unchanged assignments and attendance. */
     public function updatePlanningEmployees(Request $request)
     {
+        if (is_array($request->input('employee_id'))) {
+            $request->merge(['employee_id' => array_map(fn ($value) => $value === '0' || $value === 0 ? null : $value, $request->input('employee_id'))]);
+        }
+
         $request->validate([
             'line' => 'required|string',
             'shift' => 'required|string',
             'active_from' => 'required|date',
             'employee_id' => 'required|array|min:1',
-            'employee_id.*' => 'required|string|exists:employees,id',
+            'employee_id.*' => 'nullable|string|exists:employees,id',
             'pos_id' => 'required|array|min:1',
             'pos_id.*' => 'required|string|distinct',
         ]);
 
-        if (count($request->employee_id) !== count($request->pos_id)) {
+        if (array_keys($request->employee_id) !== array_keys($request->pos_id)) {
             return redirect()->back()->with('error', 'Jumlah operator dan pos tidak cocok!');
         }
 
+        $employees = array_filter($request->employee_id);
+
         // Satu orang tidak bisa menempati dua pos pada planning yang sama.
-        $kembar = collect($request->employee_id)->duplicates();
+        $kembar = collect($employees)->duplicates();
         if ($kembar->isNotEmpty()) {
             return redirect()->back()->with('error', 'Ada operator yang dipilih lebih dari sekali!');
         }
@@ -904,20 +904,25 @@ class EmployeeController extends Controller
                 ->lockForUpdate()
                 ->get();
 
-            if ($lama->isEmpty()) {
+            // JP/MH-only planning still has a period even when every operator position is empty.
+            $expiredAt = $lama->first()?->expired_at
+                ?? PicActive::where('line_id', $request->line)->where('shift_id', $request->shift)
+                    ->where('active_from', $request->active_from)->value('expired_at')
+                ?? MhActive::where('line_id', $request->line)->where('shift_id', $request->shift)
+                    ->where('active_from', $request->active_from)->value('expired_at');
+
+            if (! $expiredAt) {
                 DB::rollBack();
                 return redirect()->back()->with('error', 'Planning tidak ditemukan!');
             }
 
-            // periode diambil dari baris lama supaya tanggal berakhirnya tidak berubah
-            $expiredAt = $lama->first()->expired_at;
             $requestedShift = Shift::findOrFail($request->shift);
             $conflict = EmployeeActive::findPositionConflict(
                 $request->line,
                 $requestedShift,
                 $request->active_from,
                 $expiredAt,
-                array_values($request->pos_id),
+                array_values(array_intersect_key($request->pos_id, $employees)),
                 $lama->pluck('id')->all()
             );
 
@@ -928,7 +933,7 @@ class EmployeeController extends Controller
             }
 
             $retained = collect();
-            foreach ($request->employee_id as $i => $employeeId) {
+            foreach ($employees as $i => $employeeId) {
                 $existing = $lama->first(fn ($assignment) => $assignment->employee_id === $employeeId
                     && $assignment->pos_id === $request->pos_id[$i]);
                 if ($existing) {
@@ -953,7 +958,7 @@ class EmployeeController extends Controller
 
             EmployeeActive::whereIn('id', $removed->pluck('id'))->delete();
 
-            foreach ($request->employee_id as $i => $employeeId) {
+            foreach ($employees as $i => $employeeId) {
                 if ($retained->contains('pos_id', $request->pos_id[$i])) {
                     continue;
                 }
@@ -1088,6 +1093,14 @@ class EmployeeController extends Controller
             // Satu planning hanya memiliki satu PIC dan satu MH pada tujuan.
             // Operator tujuan tidak dihapus; benturan pos sudah ditolak di atas.
             $isSamePlanning = $lineId == $newLineId && $shiftId == $newShift;
+
+            if (! $isSamePlanning && $this->planningHasAttendance(fn ($query) => $query
+                ->where('line_id', $lineId)->where('shift_id', $shiftId)->where('expired_at', $expired))) {
+                DB::rollBack();
+
+                return response()->json(['status' => 'error',
+                    'message' => 'Planning sudah memiliki riwayat absensi. Buat planning baru untuk memindahkan line atau shift.'], 422);
+            }
 
             if (!$isSamePlanning) {
                 PicActive::where('line_id', $newLineId)
@@ -1473,9 +1486,15 @@ class EmployeeController extends Controller
                 ->where('line_id', $request->line)
                 ->whereIn('active_from', $request->active_from);
 
+            if ($this->planningHasAttendance($kriteria)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', 'Planning sudah memiliki riwayat absensi dan tidak dapat dihapus.');
+            }
+
             $jumlahOperator = EmployeeActive::where($kriteria)->count();
 
-            if ($jumlahOperator === 0) {
+            if ($jumlahOperator === 0 && ! PicActive::where($kriteria)->exists() && ! MhActive::where($kriteria)->exists()) {
                 DB::rollBack();
 
                 return redirect()->to(url()->previous())
@@ -1484,13 +1503,6 @@ class EmployeeController extends Controller
 
             EmployeeActive::where($kriteria)->delete();
 
-            /*
-             * PicActive & MhActive juga dibatasi active_from.
-             *
-             * destroyPlanning() menghapus keduanya hanya dengan line + shift,
-             * tanpa periode — itu ikut membuang JP/MH periode lain. Di sini
-             * tidak diulang.
-             */
             PicActive::where($kriteria)->delete();
             MhActive::where($kriteria)->delete();
 
@@ -1508,19 +1520,26 @@ class EmployeeController extends Controller
 
     public function destroyPlanning(Request $request)
     {
+        $request->validate([
+            'line' => 'required|string',
+            'shift' => 'required|string',
+            'active_from' => 'required|date',
+        ]);
+
         try {
             DB::beginTransaction();
 
-            for($i = 0; $i < count($request->employees_id); $i++){
-                // delete employee
-                EmployeeActive::where('employee_id', $request->employees_id[$i])->where('active_from', $request->active_from)->delete();
+            $criteria = fn ($query) => $query->where('line_id', $request->line)->where('shift_id', $request->shift)
+                ->where('active_from', $request->active_from);
+            if ($this->planningHasAttendance($criteria)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', 'Planning sudah memiliki riwayat absensi dan tidak dapat dihapus.');
             }
 
-            // delete pic
-            PicActive::where('shift_id', $request->shift)->where('line_id', $request->line)->delete();
-
-            // delete MH
-            MhActive::where('shift_id', $request->shift)->where('line_id', $request->line)->delete();
+            foreach ([EmployeeActive::class, PicActive::class, MhActive::class] as $model) {
+                $model::where($criteria)->delete();
+            }
 
             DB::commit();
             return redirect()->to(url()->previous())->with('success', 'Planning deleted successfully!');
@@ -1528,6 +1547,12 @@ class EmployeeController extends Controller
             DB::rollback();
             return redirect()->to(url()->previous())->with('error', $th->getMessage());
         }
+    }
+
+    private function planningHasAttendance(\Closure $scope): bool
+    {
+        return EmployeeActive::where($scope)->whereHas('attendance')->exists()
+            || PicActive::where($scope)->whereHas('attendance')->exists();
     }
 
     public function destroyEmployee($id)

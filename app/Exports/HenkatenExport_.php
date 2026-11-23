@@ -62,7 +62,7 @@ class HenkatenExport implements FromCollection, WithCustomStartCell, WithEvents
                     $sheet->getColumnDimension('H')->setOutlineLevel(1)->setVisible(true)->setCollapsed(false);
                     
                     $sheet->setCellValue('I' . $row, $henkaten->category);
-                    $sheet->setCellValue('J' . $row, $henkaten->henkatenManagement->table_no);
+                    $sheet->setCellValue('J' . $row, $henkaten->table_numbers);
                     
                     $sheet->mergeCells('K' . $row . ':P' . $row);
                     $sheet->setCellValue('K' . $row, $henkaten->troubleshoot->troubleshoot);

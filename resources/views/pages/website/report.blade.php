@@ -113,7 +113,7 @@
 
         <div class="col-12 col-xl-6">
             <section class="card h-100">
-                <div class="card-header report-panel-title"><div><h4 class="card-title">Pareto kategori</h4><small>Klik kategori untuk menelusuri kasus</small></div></div>
+                <div class="card-header report-panel-title"><div><h4 class="card-title">Pareto kategori</h4><small>Satu kejadian dapat masuk beberapa kategori</small></div></div>
                 <div class="card-body">
                     @if ($paretoCategories->isNotEmpty())
                         <div class="report-bars">

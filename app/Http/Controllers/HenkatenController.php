@@ -31,6 +31,8 @@ use App\Services\WhatsAppMessage;
 use App\Services\WeeklyPlanningRotation;
 use PhpMqtt\Client\ConnectionSettings;
 use App\Imports\HenkatenManagementImport;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 
 class HenkatenController extends Controller
 {
@@ -145,17 +147,20 @@ class HenkatenController extends Controller
                 ->with('error', 'Belum memilih status HENKATEN atau STOP!');
         }
 
-        if ($request->category === '0') {
-            return redirect()
-                ->back()
-                ->with('error', 'Belum memilih kategori!');
-        }
-
-        if ($request->henkatenManagement === '0') {
-            return redirect()
-                ->back()
-                ->with('error', 'Belum memilih tabel henkaten management!');
-        }
+        $request->merge([
+            'category' => Arr::wrap($request->input('category')),
+            'henkatenManagement' => Arr::wrap($request->input('henkatenManagement')),
+        ]);
+        $request->validate([
+            'line' => ['required', Rule::exists('lines', 'id')->where('origin_id', $empOrigin)],
+            'type' => ['required', Rule::in(['man', 'machine', 'method', 'material'])],
+            'category' => ['required', 'array', 'min:1', 'max:5'],
+            'category.*' => ['required', 'string', 'distinct', Rule::in(Henkaten::CATEGORIES)],
+            'henkatenManagement' => ['required', 'array', 'min:1'],
+            'henkatenManagement.*' => ['required', 'string', 'distinct', Rule::exists('henkaten_managements', 'id')->where('origin_id', $empOrigin)],
+        ]);
+        $categories = array_values($request->category);
+        $tableIds = array_values($request->henkatenManagement);
 
         if (!$shiftId) {
             return redirect()
@@ -167,6 +172,8 @@ class HenkatenController extends Controller
             DB::beginTransaction();
 
             $lockedLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            $selectedTables = HenkatenManagement::where('origin_id', $empOrigin)->whereIn('id', $tableIds)
+                ->lockForUpdate()->get()->keyBy('id');
 
             // storing image
             if ($request->has('photo')) {
@@ -181,8 +188,12 @@ class HenkatenController extends Controller
                 'status' => $request->status,
                 'shift_id' => $shiftId,
                 'line_id' => $request->line,
-                'category' => $request->category,
-                'henkaten_management_id' => $request->henkatenManagement,
+                // The legacy ENUM does not include Quality Issue; categories is the complete selection.
+                'category' => $categories[0] === 'Quality Issue' ? null : $categories[0],
+                'categories' => $categories,
+                'henkaten_management_id' => $tableIds[0],
+                // Keep the selected table labels with the event, including after master edits.
+                'henkaten_tables' => collect($tableIds)->map(fn ($id) => $selectedTables->get($id)->only(['id', 'table_no', 'henkaten_item']))->all(),
                 'abnormality' => $request->abnormality,
                 'photo' => $docName,
                 'start_date' => $startDate,
@@ -719,6 +730,7 @@ class HenkatenController extends Controller
             $historyQuery->where(function ($query) use ($search) {
                 $query->where('abnormality', 'like', "%{$search}%")
                     ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhere('categories', 'like', "%{$search}%")
                     ->orWhereHas('line', fn($line) => $line->where('name', 'like', "%{$search}%"));
             });
         }

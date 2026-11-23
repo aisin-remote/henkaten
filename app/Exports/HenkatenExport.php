@@ -71,7 +71,7 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
             optional($h->line)->name,
             $h->abnormality,
             $h->category,
-            optional($h->henkatenManagement)->table_no,
+            $h->table_numbers,
             optional($ts)->troubleshoot,
             optional($ts)->created_at ? $ts->created_at->format('Y-m-d H:i:s') : null,
             $h->approval?->ldr ? 'Solved' : 'Waiting Troubleshoot',
@@ -99,4 +99,4 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
 
         return [];
     }
-}   
+}

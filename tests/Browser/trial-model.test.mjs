@@ -61,6 +61,23 @@ test('attendance scan finds current planning and repeated scans do not duplicate
     assert.equal(state.attendance.filter(row=>row.employeeId==='emp-2').length, 1);
 });
 
+test('planning allows optional operators, JP and MH without creating empty assignments', () => {
+    const state = act(seedTrial(now), 'context', {role:'SPV'});
+    const base = {...state.planning[0],id:undefined,from:'2026-12-01',to:'2026-12-05'};
+    for (const staffing of [
+        {assignments:base.assignments.slice(0,1),jpId:'',mhId:''},
+        {assignments:[],jpId:'emp-5',mhId:''},
+        {assignments:[],jpId:'',mhId:'emp-6'},
+    ]) {
+        const saved = act(state, 'planning.save', {...base,...staffing});
+        assert.equal(saved.planning.length,state.planning.length+1);
+        assert.deepEqual(saved.planning.at(-1).assignments,staffing.assignments);
+    }
+    const empty = act(state, 'planning.save', {...base,assignments:[{posId:'pos-1-1',employeeId:''}],jpId:'',mhId:''});
+    assert.deepEqual(empty.planning,state.planning);
+    assert.throws(() => act(state,'planning.save',{...base,assignments:[],jpId:'unknown',mhId:''}), /tidak ditemukan/);
+});
+
 test('master changes, origin status and reporting stay inside the supplied snapshot', () => {
     let state = seedTrial(now);
     assert.throws(() => act(state, 'master.save', {collection:'origins',row:{name:'BARU'}}), /Admin/);
@@ -76,6 +93,28 @@ test('master changes, origin status and reporting stay inside the supplied snaps
     assert.equal(metrics.done, 1);
     assert.equal(metrics.pending, 2);
     assert.equal(metrics.total, 3);
+});
+
+test('incidents accept multiple categories and tables, counting each category once per event', () => {
+    let state = seedTrial(now);
+    state.management.push({...state.management[0],id:'management-extra',tableNo:'HK-02',name:'Cek tool'});
+    const payload = {lineId:'line-1',type:'machine',status:'henkaten',approvalLevel:'Manager',
+        abnormality:'Sensor error',categories:['Cost Issue','Quality Issue'],managementIds:['management-1','management-extra']};
+    const saved = act(state,'incident.create',payload);
+    const incident = saved.incidents.at(-1);
+    assert.deepEqual(incident.categories,payload.categories);
+    assert.deepEqual(incident.tables.map(row=>row.table_no),[state.management[0].tableNo,'HK-02']);
+    assert.equal(incident.category,'Cost Issue, Quality Issue');
+    const metrics = reportMetrics(saved.incidents);
+    assert.equal(metrics.total,state.incidents.length+1);
+    assert.equal(metrics.categories.find(([label])=>label==='Cost Issue')[1],1);
+    assert.equal(metrics.categories.find(([label])=>label==='Quality Issue')[1],1);
+    assert.throws(()=>act(state,'incident.create',{...payload,categories:[]}),/kategori/);
+    assert.throws(()=>act(state,'incident.create',{...payload,managementIds:['management-1','unknown']}),/tidak ditemukan/);
+    assert.throws(()=>act(state,'incident.create',{...payload,categories:['Cost Issue','Cost Issue']}),/kategori/);
+    const foreign = {...state.management[0],id:'foreign',originId:'origin-2'};
+    state.management.push(foreign);
+    assert.throws(()=>act(state,'incident.create',{...payload,managementIds:[foreign.id]}),/tidak ditemukan/);
 });
 
 test('local import validates the entire batch before saving any rows', () => {

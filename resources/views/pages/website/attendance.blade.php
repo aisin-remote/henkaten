@@ -10,6 +10,7 @@
 
     <div class="toolbar">
         <div class="me-auto"><h1>Attendance</h1><div class="sub">Kehadiran operator per shift</div></div>
+        <a class="btn btn-light" href="{{ route('attendance.history', $originId) }}"><i class="ti ti-history"></i> Riwayat attendance</a>
         <div class="seg"><button type="button" class="on">{{ $shift->name ?? 'Shift aktif' }}</button></div>
     </div>
 

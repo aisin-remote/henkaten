@@ -229,9 +229,11 @@
 
                 <div class="d-flex align-items-center mb-2">
                     <span class="d-label">Operator ({{ count($anggota) }})</span>
-                    <button type="button" class="btn btn-light btn-sm ms-auto" data-mode-ubah>
-                        <i class="ti ti-pencil"></i> Ubah
-                    </button>
+                    @if ($lines->firstWhere('id', $lineId)?->position->isNotEmpty())
+                        <button type="button" class="btn btn-light btn-sm ms-auto" data-mode-ubah>
+                            <i class="ti ti-pencil"></i> Ubah
+                        </button>
+                    @endif
                 </div>
 
                 {{-- tampilan baca --}}
@@ -265,15 +267,19 @@
                             Ada penempatan ganda. Pilih satu operator yang benar untuk setiap pos, lalu simpan.
                         </p>
                     @endif
-                    @foreach ($operatorPerPos as $emp)
+                    @foreach ($lines->firstWhere('id', $lineId)?->position->sortBy('pos') ?? [] as $position)
+                        @php $emp = $operatorPerPos->firstWhere('pos_id', $position->id); @endphp
                         <div class="mb-2">
                             <label class="form-label" for="emp-{{ $modalId }}-{{ $loop->index }}">
-                                Pos {{ $emp->pos ?? $loop->iteration }}
+                                Pos {{ $position->pos }}
                             </label>
-                            <input type="hidden" name="pos_id[]" value="{{ $emp->pos_id ?? $emp->pos }}">
+                            <input type="hidden" name="pos_id[]" value="{{ $position->id }}">
                             <select class="form-select form-select-sm" name="employee_id[]"
-                                id="emp-{{ $modalId }}-{{ $loop->index }}" data-operator-select required>
-                                <option value="{{ $emp->employee_id }}">{{ $emp->name }}</option>
+                                id="emp-{{ $modalId }}-{{ $loop->index }}" data-operator-select>
+                                <option value="">Belum diisi</option>
+                                @if ($emp)
+                                    <option value="{{ $emp->employee_id }}" selected>{{ $emp->name }}</option>
+                                @endif
                             </select>
                         </div>
                     @endforeach
@@ -286,7 +292,7 @@
                     </div>
 
                     <small class="text-muted d-block mt-2">
-                        Pos tidak berubah — hanya orang yang mengisinya yang ditukar.
+                        Pos boleh dikosongkan selama penempatannya belum memiliki riwayat kehadiran.
                     </small>
                 </form>
             </div>
@@ -349,7 +355,7 @@
             <div class="drawer-head">
                 <div>
                     <h5 class="mb-0">Buat planning</h5>
-                    <small class="text-muted">Pilih line &amp; shift, lalu isi posnya</small>
+                    <small class="text-muted">POS, JP, dan MH boleh dikosongkan</small>
                 </div>
                 <button type="button" class="btn btn-light btn-sm" data-close aria-label="Tutup">
                     <i class="ti ti-x"></i>
@@ -393,7 +399,7 @@
 
                 <div class="mb-3">
                     <label class="form-label" for="pic_name">JP</label>
-                    <select class="select2 form-select" id="pic_name" name="pic_name[]" required>
+                    <select class="select2 form-select" id="pic_name" name="pic_name[]">
                         <option value="">Pilih JP</option>
                         @foreach ($pics as $pic)
                             <option value="{{ $pic->id }}">{{ $pic->name }}</option>
@@ -403,7 +409,7 @@
 
                 <div class="mb-3">
                     <label class="form-label" for="mh_name">MH</label>
-                    <select class="select2 form-select" id="mh_name" name="mh_name" required>
+                    <select class="select2 form-select" id="mh_name" name="mh_name">
                         <option value="">Pilih MH</option>
                         @foreach ($operators as $o)
                             <option value="{{ $o->id }}">{{ $o->name }}</option>
@@ -584,7 +590,7 @@
             if (e.target.closest('[data-mode-ubah]')) {
                 panel.querySelectorAll('[data-operator-select]:not([data-loaded])').forEach(select => {
                     const current = select.value;
-                    select.innerHTML = employees.map(employee =>
+                    select.innerHTML = '<option value="">Belum diisi</option>' + employees.map(employee =>
                         `<option value="${escapePlanningHtml(employee.id)}">${escapePlanningHtml(employee.name)}</option>`
                     ).join('');
                     select.value = current;

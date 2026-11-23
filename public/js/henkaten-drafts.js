@@ -44,11 +44,14 @@
             const current = fields(form);
             for (const item of saved.fields) {
                 if (!item || typeof item.name !== 'string' || !Number.isInteger(item.index)) continue;
-                const el = current.filter(el => el.name === item.name)[item.index];
-                if (!el || el.type !== item.type) continue;
+                const name = {category:'category[]',henkatenManagement:'henkatenManagement[]'}[item.name] || item.name;
+                const el = current.filter(el => el.name === name)[item.index];
+                const legacySelection = el?.multiple && name !== item.name && item.type === 'select-one';
+                if (!el || (el.type !== item.type && !legacySelection)) continue;
                 if (['radio', 'checkbox'].includes(el.type)) el.checked = !!item.checked;
                 else if (el.tagName === 'SELECT' && el.multiple) {
-                    for (const option of el.options) option.selected = Array.isArray(item.value) && item.value.includes(option.value);
+                    const selected = Array.isArray(item.value) ? item.value : [item.value];
+                    for (const option of el.options) option.selected = selected.includes(option.value);
                 } else el.value = item.value;
                 if (window.jQuery) jQuery(el).trigger('change');
                 else el.dispatchEvent(new Event('change', { bubbles: true }));

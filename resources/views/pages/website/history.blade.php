@@ -271,7 +271,7 @@
                                 @endif
                             </td>
                             <td>{{ $henkaten->category ?: '—' }}</td>
-                            <td class="text-center">{{ optional($henkaten->henkatenManagement)->table_no ?: '—' }}</td>
+                            <td class="text-center">{{ $henkaten->table_numbers ?: '—' }}</td>
                             <td class="history-copy">{{ $troubleshoot?->troubleshoot ?: 'N/A' }}</td>
                             <td class="text-center">
                                 @if ($troubleshoot?->photo)

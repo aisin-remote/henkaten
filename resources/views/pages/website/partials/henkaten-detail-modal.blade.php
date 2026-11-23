@@ -71,8 +71,7 @@
     }
 
     $detailValue = fn($value) => filled($value) ? strtoupper((string) $value) : '—';
-    $tableItem = optional($henkaten->henkatenManagement)->henkaten_item;
-    $tableNo = optional($henkaten->henkatenManagement)->table_no;
+    $selectedTables = $henkaten->tableSelections();
 @endphp
 
 <template class="modal-tunda" data-modal-id="{{ $hid }}Detail">
@@ -136,7 +135,11 @@
                             <div class="line-detail-grid">
                                 <div class="line-detail-field is-wide">
                                     <span>Henkaten table</span>
-                                    <strong>{{ $tableItem ? $tableItem . ($tableNo ? ' · Table no. ' . $tableNo : '') : '—' }}</strong>
+                                    @forelse ($selectedTables as $table)
+                                        <strong>{{ ($table['henkaten_item'] ?: '—') . (!empty($table['table_no']) ? ' · Table no. ' . $table['table_no'] : '') }}</strong>
+                                    @empty
+                                        <strong>—</strong>
+                                    @endforelse
                                 </div>
                                 <div class="line-detail-field is-wide">
                                     <span>Isi abnormality</span>
