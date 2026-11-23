@@ -209,7 +209,7 @@
                                 <select class="select2 form-control select2-hidden-accessible category"
                                     style="width: 100%" tabindex="-1" aria-hidden="true"
                                     id="{{ $modal['modalId'] }}Category" name="category[]" multiple required
-                                    data-placeholder="Pilih satu atau beberapa kategori" data-close-on-select="false">
+                                    data-placeholder="Pilih satu atau beberapa kategori" data-close-on-select="true">
                                     @foreach (\App\Models\Henkaten::CATEGORIES as $category)
                                         <option value="{{ $category }}">{{ $category }}</option>
                                     @endforeach
@@ -221,7 +221,7 @@
                                 <select class="select2 form-control select2-hidden-accessible hanketenManagement"
                                     style="width: 100%" tabindex="-1" aria-hidden="true"
                                     id="{{ $modal['modalId'] }}TableManagement" name="henkatenManagement[]" multiple required
-                                    data-placeholder="Pilih satu atau beberapa tabel" data-close-on-select="false">
+                                    data-placeholder="Pilih satu atau beberapa tabel" data-close-on-select="true">
                                     @foreach ($henkatenManagements as $henkaten)
                                         <option value="{{ $henkaten->id }}">{{ $henkaten->table_no ? $henkaten->table_no.' · ' : '' }}{{ $henkaten->henkaten_item }}</option>
                                     @endforeach
