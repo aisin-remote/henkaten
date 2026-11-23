@@ -4,12 +4,15 @@ namespace Tests\Feature;
 
 use App\Jobs\SendWhatsAppNotification;
 use App\Models\Approval;
+use App\Models\Employee;
 use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
 use App\Models\Line;
 use App\Models\Origin;
 use App\Models\Shift;
+use App\Models\Troubleshoot;
 use App\Models\User;
+use App\Models\WhatsAppDelivery;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -118,6 +121,41 @@ class HenkatenWhatsAppQueueTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
         DB::rollBack();
         $this->assertDatabaseCount('jobs', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_man_approval_queues_every_operator_replacement_in_one_message(): void
+    {
+        $incident = Henkaten::create([
+            'line_id' => $this->line->id, '4M' => 'man', 'status' => 'henkaten',
+            'date' => now(), 'is_done' => '0', 'abnormality' => 'Pergantian MP',
+        ]);
+        Approval::create(['henkaten_id' => $incident->id, 'status' => 'Leader']);
+        $employees = collect(['Rama', 'Fajar', 'Agus', 'Jeri'])->map(fn ($name, $index) => Employee::create([
+            'name' => $name, 'npk' => '00300'.$index, 'role' => 'Operator', 'status' => 'active',
+            'photo' => 'test.png', 'origin_id' => $this->line->origin_id,
+        ]));
+        foreach ([[0, 1], [2, 3]] as [$before, $after]) {
+            Troubleshoot::create([
+                'henkaten_id' => $incident->id, 'troubleshoot' => 'Ganti MP dan briefing pekerjaan',
+                'employee_before_id' => $employees[$before]->id, 'employee_after_id' => $employees[$after]->id,
+                'result_check' => 'ok', 'inspection_report' => 'no need',
+                'before_treatment' => 'ng', 'after_treatment' => 'ok', 'done_by' => $employees[0]->id,
+            ]);
+        }
+
+        $this->actingAs($this->user)->post(route('dashboard.troubleshootApproval'), [
+            'henkaten_id' => $incident->id, 'origin' => $this->line->origin_id,
+        ])->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+
+        $delivery = WhatsAppDelivery::sole();
+        $this->assertSame('approval', $delivery->kind);
+        $this->assertSame(2, substr_count($delivery->message, 'MP DIGANTI'));
+        foreach ($employees as $employee) {
+            $this->assertStringContainsString($employee->name.' (NPK '.$employee->npk.')', $delivery->message);
+        }
+        $this->assertStringContainsString("MP DIGANTI         : Rama (NPK 003000)\nMP PENGGANTI       : Fajar (NPK 003001)", $delivery->message);
+        $this->assertDatabaseCount('jobs', 1);
         Http::assertNothingSent();
     }
 

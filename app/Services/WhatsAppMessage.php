@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Employee;
 use App\Models\Henkaten;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -41,6 +42,20 @@ class WhatsAppMessage
         self::append($lines, 'AFTER TREATMENT', $troubleshoot?->after_treatment);
         self::append($lines, 'PIC QUALITY', $troubleshoot?->pic_quality);
         self::append($lines, 'DONE BY', $troubleshoot?->done_by);
+
+        if ($incident->{'4M'} === 'man') {
+            // MAN stores one troubleshoot row for each operator replacement.
+            $incident->loadMissing(['troubleshoots.manBefore', 'troubleshoots.manAfter']);
+            foreach ($incident->troubleshoots as $replacement) {
+                if (! $replacement->employee_before_id && ! $replacement->employee_after_id) {
+                    continue;
+                }
+
+                $lines[] = '';
+                self::append($lines, 'MP DIGANTI', self::employee($replacement->manBefore));
+                self::append($lines, 'MP PENGGANTI', self::employee($replacement->manAfter));
+            }
+        }
 
         $lines[] = '```';
         $lines[] = '';
@@ -127,6 +142,15 @@ class WhatsAppMessage
         if ($value !== '' && $value !== '-') {
             $lines[] = str_pad($label, 18).' : '.$value;
         }
+    }
+
+    private static function employee(?Employee $employee): string
+    {
+        if (! $employee) {
+            return 'Tidak tersedia';
+        }
+
+        return $employee->name.(filled($employee->npk) ? ' (NPK '.$employee->npk.')' : '');
     }
 
     private static function clean(mixed $value): string

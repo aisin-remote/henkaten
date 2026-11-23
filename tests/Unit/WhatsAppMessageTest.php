@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\Employee;
 use App\Models\Henkaten;
 use App\Models\Line;
 use App\Models\Origin;
@@ -50,6 +51,61 @@ class WhatsAppMessageTest extends TestCase
         $this->assertStringContainsString('DONE BY            : Teknisi A', $message);
         $this->assertSame(4, substr_count($message, '```'));
         $this->assertStringContainsString('------ BY AISIN BISA ------', $message);
+        $this->assertStringNotContainsString('MP DIGANTI', $message);
+    }
+
+    public function test_man_progress_lists_every_replacement_with_names_npk_and_aligned_columns(): void
+    {
+        $incident = $this->incident();
+        $incident->{'4M'} = 'man';
+        $replacements = collect([
+            $this->replacement('Rama *Eka*', '003067', 'Fajar', '002950'),
+            $this->replacement('Agus', '002917', 'Jeri', '002854'),
+        ]);
+        $incident->setRelation('troubleshoot', $replacements->first());
+        $incident->setRelation('troubleshoots', $replacements);
+
+        $message = WhatsAppMessage::progress($incident, 'Leader');
+
+        $this->assertStringContainsString("MP DIGANTI         : Rama Eka (NPK 003067)\nMP PENGGANTI       : Fajar (NPK 002950)", $message);
+        $this->assertStringContainsString("MP DIGANTI         : Agus (NPK 002917)\nMP PENGGANTI       : Jeri (NPK 002854)", $message);
+        $this->assertSame(2, substr_count($message, 'MP DIGANTI'));
+        $this->assertSame(4, substr_count($message, '```'));
+        $handlingBlock = explode('```', $message)[3];
+        foreach (explode("\n", $handlingBlock) as $line) {
+            if (str_contains($line, ':')) {
+                $this->assertSame(19, strpos($line, ':'), $line);
+            }
+        }
+    }
+
+    public function test_man_progress_handles_missing_employee_data(): void
+    {
+        $incident = $this->incident();
+        $incident->{'4M'} = 'man';
+        $replacement = $this->replacement('Rama', '003067', 'Fajar', '002950');
+        $replacement->setRelation('manBefore', null);
+        $replacement->manAfter->npk = null;
+        $incident->setRelation('troubleshoot', $replacement);
+        $incident->setRelation('troubleshoots', collect([$replacement]));
+
+        $message = WhatsAppMessage::progress($incident, 'Leader');
+
+        $this->assertStringContainsString('MP DIGANTI         : Tidak tersedia', $message);
+        $this->assertStringContainsString("MP PENGGANTI       : Fajar\n", $message);
+    }
+
+    public function test_man_progress_without_replacement_does_not_invent_employee_data(): void
+    {
+        $incident = $this->incident();
+        $incident->{'4M'} = 'man';
+        $unmapped = (new Troubleshoot)->setRelation('manBefore', null)->setRelation('manAfter', null);
+        $incident->setRelation('troubleshoots', collect([$unmapped]));
+
+        $message = WhatsAppMessage::progress($incident, 'Leader');
+
+        $this->assertStringNotContainsString('MP DIGANTI', $message);
+        $this->assertStringNotContainsString('MP PENGGANTI', $message);
     }
 
     public function test_daily_summary_includes_totals_and_backlog(): void
@@ -97,6 +153,18 @@ class WhatsAppMessageTest extends TestCase
                 $this->assertSame(13, strpos($line, ':'), $line);
             }
         }
+    }
+
+    private function replacement(string $beforeName, string $beforeNpk, string $afterName, string $afterNpk): Troubleshoot
+    {
+        $replacement = (new Troubleshoot)->forceFill([
+            'employee_before_id' => 'before-'.$beforeNpk,
+            'employee_after_id' => 'after-'.$afterNpk,
+        ]);
+        $replacement->setRelation('manBefore', (new Employee)->forceFill(['name' => $beforeName, 'npk' => $beforeNpk]));
+        $replacement->setRelation('manAfter', (new Employee)->forceFill(['name' => $afterName, 'npk' => $afterNpk]));
+
+        return $replacement;
     }
 
     private function incident(): Henkaten

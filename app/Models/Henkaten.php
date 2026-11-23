@@ -53,6 +53,11 @@ class Henkaten extends Model
         return $this->hasOne(Troubleshoot::class);
     }
 
+    public function troubleshoots()
+    {
+        return $this->hasMany(Troubleshoot::class);
+    }
+
     public function shift()
     {
         return $this->belongsTo(Shift::class);
