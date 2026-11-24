@@ -79,6 +79,13 @@ arah dibangun offline: `AS1.json` (arah 0), `AS1@1.json` .. `AS1@3.json`, dan
 `worker@N.svg`. Halaman memuat arah `?arah=N`; tombol putar mengambil halaman
 yang sama dengan arah lain sekali, lalu menyimpannya di memori.
 
+Operator memakai model manusia berproporsi ramping, seragam navy, sepatu kerja,
+dan helm biru. Bayangan permukaannya dihitung dari mesh saat build, lalu disimpan
+sebagai SVG untuk empat sudut pandang. Tinggi model 16,5 unit dunia, sedikit
+lebih kecil dari model sebelumnya (17 unit). Warna status MAN ditampilkan pada
+cincin di kaki, tanpa mengganti warna helm atau seragam. Posisi, kartu identitas,
+kehadiran, dan animasi memakai data serta handler yang sama seperti sebelumnya.
+
 Jenis dan nama tiap tapak ada di `tools/anatomy/jenis.json`, dibaca dari
 denahnya (bukan OCR) dan dikunci ke sha256 gambar. Tapak tanpa bacaan, atau
 yang bentuknya bukan persegi (conveyor U, chute miring), tetap digambar sebagai
@@ -106,6 +113,7 @@ Pemeriksaan:
 
 ```sh
 python tools/anatomy/test_layouts.py
+node --test tests/Browser/line-map-worker.test.mjs
 php81 artisan test --filter=LineMapIso
 ```
 
