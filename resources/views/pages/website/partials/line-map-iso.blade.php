@@ -121,7 +121,7 @@
             // kotak gambar ikut menampung ujung jalannya, supaya tidak terpotong di tepi
             foreach ([[0, 0], [$wx, $wy]] as [$ox, $oy]) {
                 $screen[] = [$sx + $ox - 14, $sy + $oy + 8];
-                $screen[] = [$sx + $ox + 14, $sy + $oy + 18 * $layout['z']];
+                $screen[] = [$sx + $ox + 14, $sy + $oy + 21 * $layout['z']];
             }
         }
         $scene = collect();
@@ -220,7 +220,7 @@
                         <g @class(['iso-jalan' => ($data['wx'] ?? 0) || ($data['wy'] ?? 0)])
                             style="--wx:{{ $data['wx'] ?? 0 }};--wy:{{ $data['wy'] ?? 0 }}">
                             {{-- patungnya kurus: kotak tembus pandang ini yang jadi sasaran klik, ikut jalan --}}
-                            <rect x="-9" y="-38" width="18" height="42" fill="transparent"/>
+                            <rect x="-11" y="-44" width="22" height="52" fill="transparent"/>
                             <g class="iso-kerja">{!! $layout['worker'] !!}</g>
                         </g>
                     </g>

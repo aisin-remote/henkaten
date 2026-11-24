@@ -4,7 +4,7 @@ import test from 'node:test';
 import { worker } from '../../tools/anatomy/worker.mjs';
 
 for (const [direction, azimuth] of [45, 135, 225, 315].entries()) {
-  test(`operator direction ${direction} fits the existing hit target and ships the current model`, () => {
+  test(`operator direction ${direction} fits the hit target and ships the current model`, () => {
     const svg = worker({ origin: [0, 0], scale: 2, azimuth, elevation: 38 });
     const suffix = direction ? `@${direction}` : '';
     assert.equal(readFileSync(new URL(`../../resources/maps/worker${suffix}.svg`, import.meta.url), 'utf8'), svg);
@@ -13,8 +13,8 @@ for (const [direction, azimuth] of [45, 135, 225, 315].entries()) {
     for (const [, path] of svg.matchAll(/ d="([^"]+)"/g)) {
       const coordinates = path.match(/-?\d+(?:\.\d+)?/g).map(Number);
       for (let i = 0; i < coordinates.length; i += 2) {
-        assert.ok(Math.abs(coordinates[i]) <= 9, 'width exceeds the operator click target');
-        assert.ok(coordinates[i + 1] >= -38 && coordinates[i + 1] <= 6, 'operator could be clipped');
+        assert.ok(Math.abs(coordinates[i]) <= 11, 'width exceeds the operator click target');
+        assert.ok(coordinates[i + 1] >= -44 && coordinates[i + 1] <= 8, 'operator could be clipped');
       }
     }
     for (const part of ['iso-lengan-a', 'iso-lengan-b', 'iso-kaki-a', 'iso-kaki-b']) {
