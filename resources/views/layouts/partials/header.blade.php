@@ -20,6 +20,7 @@
         request()->is('skillMatrix*') => 'Skill Matrix',
         request()->is('skill*') => 'Master Skill',
         request()->is('lines*') => 'Master Line',
+        request()->is('machines*') => 'Master Mesin',
         request()->is('standard*') => 'Standard',
         request()->is('opl*') => 'OPL',
         request()->is('yell*') => 'Yel-yel',

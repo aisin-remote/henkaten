@@ -104,6 +104,8 @@ class WhatsAppMessage
 
                 $lines[] = '```';
                 $lines[] = '- Line       : '.self::clean($incident->line?->name);
+                if ($incident->case_number) $lines[] = '  No. kasus  : '.self::clean($incident->case_number);
+                if ($incident->machine_label) $lines[] = '  Mesin      : '.self::clean($incident->machine_label);
                 $lines[] = '  Description: '.self::clean($incident->abnormality);
                 $lines[] = '  Status     : '.self::clean($item['stage']);
                 $lines[] = '  Date       : '.self::clean(self::eventDate($incident->date ?? $incident->created_at));
@@ -135,9 +137,11 @@ class WhatsAppMessage
         $tableNumbers = $incident->table_numbers;
 
         return [
+            ...($incident->case_number ? ['NO KASUS      : '.self::clean($incident->case_number)] : []),
             'LINE          : '.self::clean($incident->line?->name),
             'LINE STATUS   : '.self::clean($status),
             '4M            : '.self::clean($incident->{'4M'}),
+            ...($incident->machine_label ? ['MESIN         : '.self::clean($incident->machine_label)] : []),
             'Category      : '.self::clean($incident->category),
             ...($tableNumbers !== '' ? ['TABLE NO      : '.self::clean($tableNumbers)] : []),
             'ABNORMALITY   : '.self::clean($incident->abnormality),

@@ -9,6 +9,7 @@ use App\Models\EmployeeActive;
 use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
 use App\Models\Line;
+use App\Models\Machine;
 use App\Models\MhActive;
 use App\Models\Origin;
 use App\Models\PicActive;
@@ -242,7 +243,7 @@ class DashboardController extends Controller
             ->filter(fn ($problem) => $problem->is_done === '0'
                 || in_array($problem->line->{'status_'.$problem->{'4M'}}, ['henkaten', 'stop'], true));
 
-        $latestIncidents = Henkaten::with('line:id,name')
+        $latestIncidents = Henkaten::with(['line:id,name', 'reference'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($query) => $query->lengkap(),
@@ -356,7 +357,7 @@ class DashboardController extends Controller
 
         $now = Carbon::now();
         $currentDate = $now->toDateString();
-        $histories = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval'])
+        $histories = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference'])
             ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
             ->where('line_id', $lineId->id)
             ->visibleDuringShift($now)
@@ -435,6 +436,7 @@ class DashboardController extends Controller
             ->values();
 
         [$lineSebelum, $lineSesudah] = Line::tetangga($daftarLine, $line->id);
+        $mapMachines = Machine::with('mapPosition')->where('line_id', $line->id)->where('origin_id', $empOrigin)->orderBy('code')->get();
 
         return view('pages.website.line', [
             'origin' => $origins,
@@ -453,6 +455,8 @@ class DashboardController extends Controller
             'pendingHistoryCount' => $pendingHistoryCount,
             'manHenkaten' => $manHenkaten,
             'henkatenManagements' => HenkatenManagement::where('origin_id', $empOrigin)->get(),
+            'machines' => $mapMachines->where('is_active', true), 'mapMachines' => $mapMachines,
+            'machineMapVersion' => $this->dashboardNotifier->version(),
             'daftarLine' => $daftarLine,
             'lineSebelum' => $lineSebelum,
             'lineSesudah' => $lineSesudah,
@@ -534,7 +538,7 @@ class DashboardController extends Controller
         $reportDurations = ReportDurations::summarize($timedRecords);
 
         $records = (clone $baseRecords)
-            ->with(['line:id,name', 'shift:id,name'])
+            ->with(['line:id,name', 'shift:id,name', 'reference'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($query) => $query->lengkap(),

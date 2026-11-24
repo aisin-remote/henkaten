@@ -29,6 +29,8 @@ use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
 use App\Services\WhatsAppMessage;
 use App\Services\WhatsAppGroups;
+use App\Services\HenkatenNumber;
+use App\Models\Machine;
 use App\Services\WeeklyPlanningRotation;
 use PhpMqtt\Client\ConnectionSettings;
 use App\Imports\HenkatenManagementImport;
@@ -135,6 +137,8 @@ class HenkatenController extends Controller
             $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
         }
         
+        abort_unless(in_array($empOrigin, auth()->user()->activeOriginIds(), true), 403);
+
         $docName = null;
         
         $groupId = WhatsAppGroups::forOrigin($empOrigin);
@@ -155,6 +159,8 @@ class HenkatenController extends Controller
         $request->validate([
             'line' => ['required', Rule::exists('lines', 'id')->where('origin_id', $empOrigin)],
             'type' => ['required', Rule::in(['man', 'machine', 'method', 'material'])],
+            'machine_id' => ['nullable', 'uuid', 'prohibited_unless:type,machine', Rule::exists('machines', 'id')
+                ->where('origin_id', $empOrigin)->where('line_id', $request->line)->where('is_active', true)],
             'category' => ['required', 'array', 'min:1', 'max:5'],
             'category.*' => ['required', 'string', 'distinct', Rule::in(Henkaten::CATEGORIES)],
             'henkatenManagement' => ['required', 'array', 'min:1'],
@@ -173,6 +179,11 @@ class HenkatenController extends Controller
             DB::beginTransaction();
 
             $lockedLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            $machine = $request->filled('machine_id') ? Machine::whereKey($request->machine_id)
+                ->where('origin_id', $empOrigin)->where('line_id', $request->line)->where('is_active', true)->lockForUpdate()->first() : null;
+            if ($request->filled('machine_id') && ! $machine) {
+                throw new \RuntimeException('Mesin sudah berpindah atau nonaktif. Pilih ulang atau kosongkan pilihan mesin.');
+            }
             $selectedTables = HenkatenManagement::where('origin_id', $empOrigin)->whereIn('id', $tableIds)
                 ->lockForUpdate()->get()->keyBy('id');
 
@@ -202,6 +213,9 @@ class HenkatenController extends Controller
                 'date' => Carbon::now(),
                 'is_done' => '0',
             ]);
+
+            $henkaten->setRelation('line', $lockedLine);
+            HenkatenNumber::assign($henkaten, $machine);
 
             $this->lineStatuses->sync($lockedLine, $request->type);
             $lockedLine->save();
@@ -250,6 +264,7 @@ class HenkatenController extends Controller
             $henkaten = Henkaten::whereKey($request->id)->lockForUpdate()->firstOrFail();
             $type = $henkaten->{'4M'};
 
+            $henkaten->reference()->delete();
             $henkaten->delete();
 
             $this->lineStatuses->sync($line, $type);
@@ -720,7 +735,7 @@ class HenkatenController extends Controller
 
         $incidentId = request()->validate(['incident' => 'nullable|string|max:191'])['incident'] ?? null;
         $linkedIncident = $incidentId ? (clone $baseHistory)
-            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee'])->findOrFail($incidentId) : null;
+            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference'])->findOrFail($incidentId) : null;
 
         $historyTotal = (clone $baseHistory)->count();
         $myActionTotal = (clone $baseHistory)->needsActionFor(auth()->user()->role)->count();
@@ -739,7 +754,7 @@ class HenkatenController extends Controller
             ->get(['date', 'status']);
 
         $historyQuery = (clone $baseHistory)
-            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee']);
+            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference']);
         if ($linkedIncident) {
             $historyQuery->whereKey($linkedIncident->id);
         }
@@ -749,6 +764,8 @@ class HenkatenController extends Controller
                 $query->where('abnormality', 'like', "%{$search}%")
                     ->orWhere('category', 'like', "%{$search}%")
                     ->orWhere('categories', 'like', "%{$search}%")
+                    ->orWhereHas('reference', fn ($reference) => $reference->where('case_number', 'like', "%{$search}%")
+                        ->orWhere('machine_code', 'like', "%{$search}%")->orWhere('machine_name', 'like', "%{$search}%"))
                     ->orWhereHas('line', fn($line) => $line->where('name', 'like', "%{$search}%"));
             });
         }

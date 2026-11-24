@@ -41,7 +41,7 @@
             <i class="ti ti-search"></i>
             <input type="search" class="form-control form-control-sm" name="q" form="historyFilterForm"
                 value="{{ request('q') }}"
-                placeholder="Cari line atau abnormality..." aria-label="Cari riwayat">
+                placeholder="Cari nomor kasus, mesin, line, atau abnormality..." aria-label="Cari riwayat">
         </div>
 
         <div class="seg" role="group" aria-label="Saring status">
@@ -262,7 +262,11 @@
                             <td><span class="badge {{ $peta4M[$kategori4M($henkaten)][1] ?? 'bg-light-secondary' }}">{{ strtoupper($henkaten->{'4M'} ?? '-') }}</span></td>
                             <td><b>{{ optional($henkaten->line)->name ?? '-' }}</b></td>
                             <td class="text-nowrap">{{ \Carbon\Carbon::parse($henkaten->date)->format('H:i:s') }}</td>
-                            <td class="history-copy">{{ $henkaten->abnormality }}</td>
+                            <td class="history-copy">
+                                @if ($henkaten->case_number)<a class="d-block fw-semibold mb-1" href="{{ route('henkaten.show', $henkaten) }}">{{ $henkaten->case_number }}</a>@endif
+                                {{ $henkaten->abnormality }}
+                                @if ($henkaten->machine_label)<small class="d-block text-muted mt-1">{{ $henkaten->machine_label }}</small>@endif
+                            </td>
                             <td class="text-center">
                                 @if ($henkaten->photo)
                                     <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$henkaten->photo) }}" data-attachment="{{ $henkaten->photo }}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Lihat</a>

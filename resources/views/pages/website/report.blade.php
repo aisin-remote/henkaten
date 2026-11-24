@@ -210,7 +210,7 @@
                             <td><a class="report-table-link" href="{{ $historyUrl(['line' => $item->line_id]) }}"><span class="badge bg-light-primary">{{ optional($item->line)->name ?? '—' }}</span></a></td>
                             <td>{{ optional($item->shift)->name ?? '—' }}</td>
                             <td><a class="report-table-link" href="{{ $historyUrl(['type' => strtolower((string) $item->{'4M'})]) }}"><span class="badge bg-light-info">{{ $types[strtolower((string) $item->{'4M'})] ?? strtoupper((string) $item->{'4M'}) }}</span></a></td>
-                            <td>{{ $item->abnormality ?: '—' }}</td>
+                            <td>@if ($item->case_number)<a class="d-block small fw-semibold mb-1" href="{{ route('henkaten.show', $item) }}">{{ $item->case_number }}</a>@endif{{ $item->abnormality ?: '—' }}@if ($item->machine_label)<small class="d-block text-muted mt-1">{{ $item->machine_label }}</small>@endif</td>
                             <td><span class="badge {{ $statusClass }}">{{ $statusLabel }}</span></td>
                             <td class="text-nowrap">{{ $durationLabel($times['handling']) }}</td>
                             <td class="text-nowrap">

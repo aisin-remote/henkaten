@@ -1,5 +1,40 @@
 # Denah ISO halaman Line
 
+## Hubungkan Master Mesin
+
+Pada Master Mesin, tambah atau ubah mesin, pilih line, lalu pilih **Objek pada map**
+dari denah atau daftar objek. Pengaitan ini opsional. Satu objek pada satu line
+hanya boleh dikaitkan ke satu mesin. Setelah itu pilih mesin tersebut saat
+melaporkan Henkaten MACHINE.
+
+Objek yang punya kasus terbuka berkedip kuning untuk Henkaten atau merah untuk
+Stop, baik di Denah maupun Iso. Beberapa kasus pada mesin yang sama digabung,
+dengan Stop sebagai prioritas. Kasus menunggu approval masih berkedip; kedip
+berhenti setelah troubleshoot dan approval yang diwajibkan lengkap. Status
+overall line yang ditahan sampai akhir shift tidak menahan alarm per mesin.
+Kasus tanpa pilihan mesin tidak menyalakan semua objek di map.
+
+Pembaruan indikator memakai sinyal SSE yang sama dengan dashboard, lalu mengambil
+status mesin line saja. Tidak memuat ulang form atau halaman. Ada sinkronisasi
+cadangan setiap menit ketika tab terlihat. Tombol **Jeda kedip** menghentikan
+animasi dengan warna peringatan tetap terlihat; preferensi reduced motion juga
+dihormati.
+
+Tautan menyimpan identitas gambar dan tapak objek. Mesin yang pindah line perlu
+dipilihkan objek baru. Jika gambar atau tapak berubah, tautan lama diabaikan agar
+tidak menandai objek yang salah. Denah tanpa model objek tetap bisa dipakai
+seperti semula; mesin bisa didaftarkan tanpa tautan map.
+
+Migration tambahan hanya membuat `machine_map_positions` dan tidak mengubah
+tabel lama atau charset database:
+
+```sh
+php81 artisan migrate --path=database/migrations/2026_11_24_000002_create_machine_map_positions.php
+php81 artisan route:clear
+```
+
+## Sumber denah
+
 Tapak mesin, chute, meja, dan conveyor ditelusuri dari gambar denah di
 `public/assets/images`. Posisi operator tetap berasal dari koordinat pos yang
 dipakai tampilan Denah. Kode dan tulisan asli diproyeksikan ke permukaan objek.

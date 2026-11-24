@@ -83,7 +83,7 @@
         @endphp
         <div class="d-issue">
             <span class="sh {{ $isStop ? 'sh-x' : 'sh-triangle' }}" style="--s:30px"></span>
-            <div class="me-auto"><div class="d-issue-title">{{ strtoupper($historyStatus) }} · {{ $history->line->name ?? '-' }} <span class="badge {{ $incidentBadge }}">{{ $incidentStage }}</span></div><div class="d-issue-sub">{{ $history->{'4M'} ?? '-' }} · {{ $history->abnormality ?? '-' }}</div></div>
+            <div class="me-auto"><div class="d-issue-title">{{ strtoupper($historyStatus) }} · {{ $history->line->name ?? '-' }} <span class="badge {{ $incidentBadge }}">{{ $incidentStage }}</span></div><div class="d-issue-sub">{{ $history->{'4M'} ?? '-' }} · {{ $history->abnormality ?? '-' }}</div>@if ($history->case_number)<small class="text-muted">{{ $history->case_number }}@if ($history->machine_label) · {{ $history->machine_label }}@endif</small>@endif</div>
             <div class="d-issue-dur">{{ $duration }}</div>
             <a class="btn btn-light btn-sm" href="{{ route('dashboard.line', ['lineId' => $history->line_id, 'originId' => $origin->id]) }}">Lihat</a>
         </div>

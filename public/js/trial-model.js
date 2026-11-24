@@ -3,7 +3,7 @@ export const TYPES = ['man', 'machine', 'method', 'material'];
 export const ROLES = ['ADMIN', 'JP', 'LDR', 'SPV', 'MGR'];
 export const LEVELS = ['Leader', 'Supervisor', 'Manager'];
 export const CATEGORIES = ['Safety Issue', 'Productivity Issue', 'Cost Issue', 'Quality Issue', 'Other'];
-export const COLLECTIONS = ['origins', 'lines', 'employees', 'skills', 'minimumSkills', 'management', 'yells', 'themes', 'documents'];
+export const COLLECTIONS = ['origins', 'lines', 'machines', 'employees', 'skills', 'minimumSkills', 'management', 'yells', 'themes', 'documents'];
 const rank = { off: 0, running: 1, henkaten: 2, stop: 3 };
 const requiredApprovals = level => LEVELS.slice(0, LEVELS.indexOf(level) + 1);
 export const today = (now = new Date()) => {
@@ -48,22 +48,50 @@ export function seedTrial(now = new Date()) {
     incidents[2].troubleshoot = { ...incidents[1].troubleshoot, description: 'Instruksi kerja diperjelas dan diuji ulang.', date: ago(0.4) };
     for (const level of LEVELS) incidents[2].approvals[level] = { name: `${level} Contoh`, date: ago(0.2) };
     incidents[2].closedAt = ago(0.2);
-    return {
+    return normalizeTrial({
         version: VERSION, revision: 0, role: 'JP', originId: 'origin-1', shiftId: 'shift-1',
         seededAt: new Date(now).toISOString(),
         origins: [{ id: 'origin-1', name: 'PLANT CONTOH', active: true }, { id: 'origin-2', name: 'PLANT KEDUA', active: true }],
         lines, employees,
+        machines: [{ id:'machine-1', code:'MESIN-001', name:'Mesin perakitan contoh', originId:'origin-1', lineId:'line-1', position:'Pos 1', active:true,
+            mapObjectId:0,mapKey:'63aab3117910704b7e8c9514f175a40fe43047acd25e66017a1968846b287406' }],
         shifts: [{ id: 'shift-1', name: 'Shift 1', start: '06:00', end: '14:15' }, { id: 'shift-2', name: 'Shift 2', start: '14:15', end: '22:15' }, { id: 'shift-3', name: 'Shift 3', start: '22:15', end: '06:00' }],
         planning: [{ id: 'plan-1', lineId: 'line-1', shiftId: 'shift-1', from: today(week), to: today(end), jpId: 'emp-5', mhId: 'emp-6', assignments: [{ posId: 'pos-1-1', employeeId: 'emp-1' }, { posId: 'pos-1-2', employeeId: 'emp-2' }] }],
         attendance: [{ id: 'attendance-1', planId: 'plan-1', employeeId: 'emp-1', date, timeIn: new Date(now).toISOString(), timeOut: null }],
-        incidents,
+        incidents: incidents.map((item, i) => i === 0 ? {...item, machineId:'machine-1', machineCode:'MESIN-001', machineName:'Mesin perakitan contoh', lineName:'LINE A01'} : item),
         skills: [{ id: 'skill-1', originId: 'origin-1', name: 'Pemeriksaan visual', level: 2 }],
         minimumSkills: [{ id: 'minimum-1', originId: 'origin-1', lineId: 'line-1', posId: 'pos-1-1', skillId: 'skill-1' }],
         management: [{ id: 'management-1', originId: 'origin-1', tableNo: 'HK-01', name: 'Perubahan kondisi mesin', type: 'machine' }],
         yells: [{ id: 'yell-1', day: new Date(now).getDate(), first: 'Periksa safety device sebelum bekerja.', second: 'Ikuti instruksi kerja di setiap pos.', third: 'Laporkan kondisi abnormal kepada JP.' }],
         themes: [{ id: 'theme-1', name: 'Bekerja aman di setiap shift', from: date, to: `${new Date(now).getFullYear()}-12-31` }],
         documents: [], briefing: {}, settings: { reminderHours: 24, dailyAt: '07:00', company: 'Perusahaan Contoh' },
-    };
+    });
+}
+
+const caseDay = value => {
+    const parts = new Intl.DateTimeFormat('en', {timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));
+    return ['year','month','day'].map(type => parts.find(part => part.type === type).value).join('');
+};
+function nextCaseNumber(state, date) {
+    const day = caseDay(date);
+    const number = (state.caseSequences[day] || 0) + 1;
+    state.caseSequences[day] = number;
+    return `HK-${day}-${String(number).padStart(3, '0')}`;
+}
+export function normalizeTrial(snapshot) {
+    const state = structuredClone(snapshot);
+    if (!state || typeof state !== 'object') return validateSnapshot(state);
+    state.machines ??= [];
+    validateSnapshot(state);
+    state.caseSequences ??= {};
+    for (const item of state.incidents || []) {
+        const match = item.caseNumber?.match(/^HK-(\d{8})-(\d+)$/);
+        if (match) state.caseSequences[match[1]] = Math.max(state.caseSequences[match[1]] || 0, Number(match[2]));
+    }
+    for (const item of [...(state.incidents || [])].sort((a,b) => (a.createdAt || a.date).localeCompare(b.createdAt || b.date) || a.id.localeCompare(b.id))) {
+        item.caseNumber ||= nextCaseNumber(state, item.createdAt || item.date);
+    }
+    return state;
 }
 
 export function validateSnapshot(state) {
@@ -135,7 +163,7 @@ const shiftOverlap = (a, b) => timeRanges(a).some(([start, end]) => timeRanges(b
 
 function saveMaster(state, collection, row) {
     if (!COLLECTIONS.includes(collection)) fail('Jenis master tidak dikenal.');
-    if (!canEditMaster(state.role)) fail('Pilih peran Admin atau MGR untuk mengelola master.');
+    if (!(collection === 'machines' ? ['ADMIN','LDR','SPV','MGR'].includes(state.role) : canEditMaster(state.role))) fail(collection === 'machines' ? 'Pilih peran LDR, SPV, MGR, atau Admin untuk mengelola mesin.' : 'Pilih peran Admin atau MGR untuk mengelola master.');
     const current = row.id ? find(state[collection], row.id, 'Data master') : null;
     const record = { ...row, id: current?.id || uid() };
     if (collection !== 'minimumSkills' && collection !== 'yells') record.name = text(record.name, 'Nama');
@@ -155,6 +183,25 @@ function saveMaster(state, collection, row) {
         const removed = (current?.positions || []).filter(pos => !record.positions.some(item => item.id === pos.id));
         if (state.planning.some(plan => plan.lineId === record.id && plan.assignments.some(item => removed.some(pos => pos.id === item.posId)))) fail('Pos masih dipakai planning. Ubah planning terlebih dahulu.');
         record.off = current?.off ?? false;
+    }
+    if (collection === 'machines') {
+        record.originId = current?.originId || record.originId;
+        activeOrigin(state, record.originId);
+        const line = find(state.lines.filter(item => item.originId === record.originId), record.lineId, 'Line dari origin yang sama');
+        record.code = text(record.code, 'Kode mesin').toUpperCase();
+        if (record.code.length > 100 || record.name.length > 255 || String(record.position || '').length > 100) fail('Kode, nama, atau posisi mesin terlalu panjang.');
+        if (state.machines.some(item => item.id !== record.id && item.code.toUpperCase() === record.code)) fail('Kode mesin sudah digunakan.');
+        record.lineId = line.id;
+        record.position = String(record.position || '').trim();
+        record.active = Boolean(record.active);
+        const keepsMap = current?.lineId === record.lineId && !Object.hasOwn(row,'mapObjectId') && !Object.hasOwn(row,'mapKey');
+        record.mapObjectId = keepsMap ? current.mapObjectId ?? null : row.mapObjectId ?? null;
+        record.mapKey = keepsMap ? current.mapKey || null : row.mapKey || null;
+        if (current && current.lineId !== record.lineId && record.mapKey === current.mapKey) {record.mapObjectId=null;record.mapKey=null;}
+        if (record.mapObjectId !== null) {
+            if (!Number.isInteger(record.mapObjectId) || record.mapObjectId < 0 || !/^[a-f0-9]{64}$/.test(record.mapKey || '')) fail('Pilih ulang objek pada map.');
+            if (state.machines.some(item => item.id !== record.id && item.lineId === record.lineId && item.mapKey === record.mapKey)) fail('Objek ini sudah dikaitkan ke mesin lain.');
+        } else record.mapKey=null;
     }
     if (collection === 'employees') {
         activeOrigin(state, record.originId);
@@ -200,7 +247,7 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (!Array.isArray(payload.actions) || payload.actions.length > 2000 || payload.actions.some(item => item.action === 'batch')) fail('Jumlah baris import tidak valid.');
         return payload.actions.reduce((state, item) => reduceTrial(state, item.action, item.payload, now), snapshot);
     }
-    const state = structuredClone(validateSnapshot(snapshot));
+    const state = normalizeTrial(snapshot);
     const stamp = new Date(now).toISOString();
     if (action === 'context') {
         if (payload.role) {
@@ -226,9 +273,9 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
     } else if (action === 'master.delete') {
         if (!canEditMaster(state.role)) fail('Pilih peran Admin atau MGR.');
         const { collection, id } = payload;
-        if (!COLLECTIONS.includes(collection) || collection === 'origins') fail('Gunakan aksi nonaktif untuk origin.');
+        if (!COLLECTIONS.includes(collection) || ['origins','machines'].includes(collection)) fail('Gunakan aksi nonaktif untuk origin atau mesin.');
         find(state[collection], id, 'Data');
-        if (collection === 'lines' && (state.incidents.some(row => row.lineId === id) || state.planning.some(row => row.lineId === id))) fail('Line masih memiliki kejadian atau planning.');
+        if (collection === 'lines' && (state.incidents.some(row => row.lineId === id) || state.planning.some(row => row.lineId === id) || state.machines.some(row => row.lineId === id))) fail('Line masih memiliki kejadian, planning, atau mesin.');
         if (collection === 'employees' && state.planning.some(row => row.jpId === id || row.mhId === id || row.assignments.some(a => a.employeeId === id))) fail('Karyawan masih dipakai planning.');
         if (collection === 'skills' && (state.employees.some(row => row.skillIds.includes(id)) || state.minimumSkills.some(row => row.skillId === id))) fail('Skill masih digunakan.');
         state[collection] = state[collection].filter(row => row.id !== id);
@@ -282,7 +329,11 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (!Array.isArray(categories) || !categories.length || categories.some(category => !CATEGORIES.includes(category)) || new Set(categories).size !== categories.length) fail('Pilih kategori yang valid dan tidak ganda.');
         if (!Array.isArray(managementIds) || !managementIds.length || new Set(managementIds).size !== managementIds.length) fail('Pilih tabel Henkaten yang valid dan tidak ganda.');
         const tables = managementIds.map(id => find(state.management.filter(row => row.originId === line.originId), id, 'Tabel Henkaten'));
+        if (payload.machineId && payload.type !== 'machine') fail('Mesin hanya dapat dipilih untuk Henkaten MACHINE.');
+        const machine = payload.machineId ? find(state.machines.filter(row => row.active && row.lineId === line.id && row.originId === line.originId), payload.machineId, 'Mesin aktif pada line') : null;
         state.incidents.push({ ...payload, id: uid(), abnormality: text(payload.abnormality, 'Abnormality'),
+            caseNumber:nextCaseNumber(state, stamp), createdAt:stamp,
+            machineId:machine?.id || null, machineCode:machine?.code || null, machineName:machine?.name || null, lineName:line.name,
             categories, category: categories.join(', '), managementIds, managementId: managementIds[0],
             tables: tables.map(row => ({id:row.id,table_no:row.tableNo,henkaten_item:row.name})),
             createdBy: `${state.role} Trial`, date: stamp,

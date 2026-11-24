@@ -215,6 +215,9 @@ class LineController extends Controller
     public function destroy($id)
     {
         $line = Line::with('position')->findOrFail($id);
+        if (\App\Models\Machine::where('line_id', $line->id)->exists()) {
+            return redirect()->back()->with('error', 'Line masih memiliki data mesin. Pindahkan mesin sebelum menghapus line ini.');
+        }
 
         DB::beginTransaction();
 

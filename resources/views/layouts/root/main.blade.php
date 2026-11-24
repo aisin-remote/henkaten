@@ -605,6 +605,7 @@
                 $('#skill-link').attr('href', '/skill/' + storedOriginId);
                 $('#skillMinimum-link').attr('href', '/skill/minimum/' + storedOriginId);
                 $('#addLine-link').attr('href', '/lines/' + storedOriginId);
+                $('#machines-link').attr('href', '/machines/' + storedOriginId);
                 $('#henkatenManagement-link').attr('href', '/henkatenManagement/' + storedOriginId);
                 $('#safety-theme-link').attr('href', '/safetyThemeHistory/' + storedOriginId);
                 $('#report-link').attr('href', '/dashboard/report/' + storedOriginId);

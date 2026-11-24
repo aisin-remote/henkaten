@@ -77,6 +77,7 @@
     @endisset
     {{-- peta area isometrik; dibuat oleh tools/anatomy/line-floor.mjs --}}
     <link rel="stylesheet" href="{{ $gayaBerkas('anatomy-iso.css') }}">
+    <link rel="stylesheet" href="{{ $gayaBerkas('machine-map.css') }}">
 
     <script src="{{ asset('js/highcharts.js') }}"></script>
 

@@ -133,6 +133,11 @@ class User extends Authenticatable
         return ! $this->isTrial() && (string) $this->npk === self::SYSTEM_ADMIN_NPK;
     }
 
+    public function canManageMachines(): bool
+    {
+        return ! $this->isTrial() && ($this->canManageOrigins() || in_array($this->role, ['LDR', 'SPV', 'MGR'], true));
+    }
+
     public function isTrial(): bool
     {
         return (bool) $this->is_trial;

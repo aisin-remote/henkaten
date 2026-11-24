@@ -21,6 +21,23 @@ class Henkaten extends Model
 
     protected $casts = ['categories' => 'array', 'henkaten_tables' => 'array'];
 
+    public function reference()
+    {
+        return $this->hasOne(HenkatenReference::class);
+    }
+
+    public function getCaseNumberAttribute(): ?string
+    {
+        return $this->exists || $this->relationLoaded('reference') ? $this->reference?->case_number : null;
+    }
+
+    public function getMachineLabelAttribute(): ?string
+    {
+        $reference = $this->exists || $this->relationLoaded('reference') ? $this->reference : null;
+
+        return $reference?->machine_id ? $reference->machine_code.' · '.$reference->machine_name : null;
+    }
+
     public function categoryNames(): array
     {
         return $this->categories ?: array_values(array_filter([$this->attributes['category'] ?? null]));
@@ -142,7 +159,7 @@ class Henkaten extends Model
 
         // troubleshoot & henkatenManagement ikut dimuat: kartunya merender modal
         // detail untuk tiap baris, dan tanpa ini jadi N+1
-        return static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement'])
+        return static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($q) => $q->lengkap(),

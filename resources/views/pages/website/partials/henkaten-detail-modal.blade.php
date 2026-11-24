@@ -84,7 +84,9 @@
                         <span class="ibadge"><i class="ti ti-file-description"></i></span>
                         <div>
                             <h4 class="modal-title" id="detail-title-{{ $hid }}">Detail abnormality</h4>
+                            @if ($henkaten->case_number)<strong class="d-block mt-1">{{ $henkaten->case_number }}</strong>@endif
                             <p>{{ $namaLine }} · {{ \Carbon\Carbon::parse($henkaten->date)->translatedFormat('j F Y, H:i') }}</p>
+                            @if ($henkaten->machine_label)<p>{{ $henkaten->machine_label }}</p>@endif
                         </div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>

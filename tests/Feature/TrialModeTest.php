@@ -47,7 +47,7 @@ class TrialModeTest extends TestCase
         Http::preventStrayRequests();
         $this->actingAs($this->trialUser());
         $originCount = Origin::count();
-        foreach (['/dashboard', '/history', '/origins', '/admin', '/auto-update', '/employee/attendance/store?npk=900001', '/dashboard/updateStatus/anything'] as $url) {
+        foreach (['/dashboard', '/history', '/origins', '/admin', '/auto-update', '/employee/attendance/store?npk=900001', '/dashboard/updateStatus/anything', '/line/production/machines/map'] as $url) {
             $this->get($url)->assertRedirect(route('trial.index'));
             $this->getJson($url)->assertForbidden();
         }
@@ -96,7 +96,7 @@ class TrialModeTest extends TestCase
         foreach (\App\Support\TrialViewData::PAGES as $page => $view) {
             try {
                 $id = match ($page) {
-                    'line' => 'line-1', 'employeeEdit', 'employeeDetail' => 'emp-1', 'minimumEdit' => 'minimum-1', default => null
+                    'line' => 'line-1', 'employeeEdit', 'employeeDetail' => 'emp-1', 'minimumEdit' => 'minimum-1', 'machineHistory' => 'machine-1', default => null
                 };
                 $response = $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => $page, 'id' => $id]);
                 $response->assertOk();
@@ -108,7 +108,7 @@ class TrialModeTest extends TestCase
         }
         $this->assertSame([], $failures);
         foreach (DB::getQueryLog() as $query) {
-            $this->assertDoesNotMatchRegularExpression('/\b(?:from|into|update|join)\s+["`]*(origins|lines|employees|henkatens|approvals|jobs)\b/i', $query['query']);
+            $this->assertDoesNotMatchRegularExpression('/\b(?:from|into|update|join)\s+["`]*(origins|lines|machines|machine_map_positions|henkaten_references|henkaten_number_sequences|employees|henkatens|approvals|jobs)\b/i', $query['query']);
         }
         DB::disableQueryLog();
         $this->assertDatabaseCount('henkatens', 0);

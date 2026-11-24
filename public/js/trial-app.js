@@ -11,7 +11,7 @@ const pathPages = [
     ['/dashboard/report','report'], ['/employee/planning','planning'], ['/employee/active','active'],
     ['/skill/minimum','minimumSkills'], ['/henkatenManagement','management'], ['/safetyThemeHistory','themes'],
     ['/skillMatrix','skillMatrix'], ['/lineDashboard','lines'], ['/attendance/history','attendanceHistory'], ['/attendance','attendance'], ['/history','history'],
-    ['/employee','employees'], ['/dashboard','dashboard'], ['/origins','origins'], ['/lines','masterLines'],
+    ['/employee','employees'], ['/dashboard','dashboard'], ['/origins','origins'], ['/lines','masterLines'], ['/machines','machines'],
     ['/standard','standard'], ['/opl','opl'], ['/yell','yells'], ['/skill','skills'], ['/settings','settings'],
 ];
 function route() {
@@ -25,6 +25,8 @@ function pageUrl(url) {
     if (u.origin !== location.origin) throw new Error('Tautan ini di luar mode trial.');
     if (u.pathname==='/trial/render' || u.pathname==='/trial') return {...route(),query:Object.fromEntries(u.searchParams)};
     let match=u.pathname.match(/^\/line\/([^/]+)/); if(match) return {page:'line',id:decodeURIComponent(match[1]),query:Object.fromEntries(u.searchParams)};
+    match=u.pathname.match(/^\/machines\/([^/]+)\/history$/); if(match) return {page:'machineHistory',id:decodeURIComponent(match[1]),query:Object.fromEntries(u.searchParams)};
+    match=u.pathname.match(/^\/henkaten\/([^/]+)$/); if(match) return {page:'history',query:{incident:decodeURIComponent(match[1])}};
     match=u.pathname.match(/^\/employee\/([^/]+)\/(edit|detail)$/); if(match) return {page:match[2]==='edit'?'employeeEdit':'employeeDetail',id:decodeURIComponent(match[1]),query:{}};
     match=u.pathname.match(/^\/skill\/minimumRegist\/([^/]+)\/edit/); if(match) return {page:'minimumEdit',id:decodeURIComponent(match[1]),query:{}};
     const page=pathPages.find(([path])=>u.pathname===path || u.pathname.startsWith(path+'/'))?.[1];
@@ -87,7 +89,7 @@ async function mutate(url,data) {
         if(!read(data,'planned','unplanned')) throw new Error('Pilih periode Planned atau Unplanned dan rentang tanggal.');
         const categories=data.getAll('category[]').length?data.getAll('category[]'):data.getAll('category');
         const managementIds=data.getAll('henkatenManagement[]').length?data.getAll('henkatenManagement[]'):data.getAll('henkatenManagement');
-        await save('incident.create',{lineId:read(data,'line'),type:read(data,'type'),status:read(data,'status'),categories,abnormality:read(data,'abnormality'),period:read(data,'planned')?'Planned':'Unplanned',approvalLevel:'Manager',managementIds,attachments:uploads(data)});
+        await save('incident.create',{lineId:read(data,'line'),type:read(data,'type'),machineId:read(data,'machine_id'),status:read(data,'status'),categories,abnormality:read(data,'abnormality'),period:read(data,'planned')?'Planned':'Unplanned',approvalLevel:'Manager',managementIds,attachments:uploads(data)});
     } else if(path.includes('troubleshootHenkaten')) {
         await save('incident.troubleshoot',{id:read(data,'henkaten_id','id'),description:read(data,'troubleshoot'),resultCheck:read(data,'result_check','resultCheck'),inspectionReport:read(data,'inspection_report','inspection'),part:read(data,'part'),before:read(data,'before_treatment','beforeTreatment'),after:read(data,'after_treatment','afterTreatment'),safetyPic:read(data,'pic_safety','picSafety'),qualityPic:read(data,'pic_quality','picQuality'),doneBy:read(data,'done_by','doneBy'),attachments:uploads(data)});
     } else if(path.includes('troubleshootApproval')) await save('incident.approve',{id:read(data,'henkaten_id')});
@@ -103,6 +105,7 @@ async function mutate(url,data) {
         const selected=path.match(/select(FirstPic|SecondPic|Supervisor)/i)[1].toLowerCase();
         await save('briefing',{...state.briefing[state.originId],[{firstpic:'leader1',secondpic:'leader2',supervisor:'supervisor'}[selected]]:id});
     } else if(path==='/origins') await save('master.save',{collection:'origins',row:{name:row.name}});
+    else if(path==='/machines' || /^\/machines\/[^/]+$/.test(path)) await save('master.save',{collection:'machines',row:{id:path==='/machines'?undefined:id,originId:state.originId,code:row.code,name:row.name,lineId:row.line_id,position:row.position,active:row.is_active==='1',mapObjectId:read(data,'map_object_id')===''?null:Number(read(data,'map_object_id')),mapKey:row.map_key||null}});
     else if(/^\/origins\/[^/]+\/whatsapp$/.test(path)) await save('origin.whatsapp',{id:path.split('/')[2],groupId:read(data,'whatsapp_group_id')});
     else if(path.startsWith('/origins/')) await save('origin.status',{id:path.split('/')[2],active:read(data,'is_active')==='1'});
     else if(path.includes('/employee/planning/changeShift/')) {
@@ -193,10 +196,10 @@ async function request(url,options={}) {
 }
 function exportCsv() {
     const records=state.incidents.filter(h=>state.lines.some(l=>l.id===h.lineId && l.originId===state.originId));
-    const values=[['Tanggal','Line','4M','Abnormality','Category','Table No','Status'],...records.map(h=>[
+    const values=[['Tanggal','Line','4M','Abnormality','Category','Table No','Status','Nomor Kasus','Kode Mesin','Nama Mesin'],...records.map(h=>[
         h.date,state.lines.find(l=>l.id===h.lineId)?.name,h.type,h.abnormality,h.categories?.join(', ')||h.category,
         (h.tables||state.management.filter(row=>(h.managementIds||[h.managementId]).includes(row.id)))
-            .map(row=>row.table_no??row.tableNo).filter(Boolean).join(', '),incidentStage(h).label,
+            .map(row=>row.table_no??row.tableNo).filter(Boolean).join(', '),incidentStage(h).label,h.caseNumber,h.machineCode,h.machineName,
     ])];
     const csv=values.map(r=>r.map(v=>'"'+String(v??'').replace(/^(?=[=+@\-\t\r])/,"'").replaceAll('"','""')+'"').join(',')).join('\r\n');
     const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'})); const a=document.createElement('a'); a.href=url;a.download='history-trial.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

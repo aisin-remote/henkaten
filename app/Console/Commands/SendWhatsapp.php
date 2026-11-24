@@ -43,7 +43,7 @@ class SendWhatsapp extends Command
                 ->whereHas('line', fn ($query) => $query->where('origin_id', $originId))
                 ->get();
 
-            $pending = Henkaten::with(['line', 'troubleshoot', 'approval'])
+            $pending = Henkaten::with(['line', 'troubleshoot', 'approval', 'reference'])
                 ->where('is_done', '0')
                 ->whereDoesntHave('approval', fn ($query) => $query->lengkap())
                 ->whereHas('line', fn ($query) => $query->where('origin_id', $originId))

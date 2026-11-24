@@ -25,7 +25,7 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
 
     public function collection()
     {
-        return Henkaten::with(['line.origin', 'approval', 'henkatenManagement', 'troubleshoot'])
+        return Henkaten::with(['line.origin', 'approval', 'henkatenManagement', 'troubleshoot', 'reference'])
             ->when($this->originId, function ($q) {
                 $q->whereHas('line', function ($query) {
                     $query->where('origin_id', $this->originId);
@@ -58,6 +58,9 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
             'Leader Approval',
             'Supervisor Approval',
             'Manager Approval',
+            'Nomor Kasus',
+            'Kode Mesin',
+            'Nama Mesin',
         ];
     }
 
@@ -84,6 +87,9 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
             $h->approval?->ldr,
             $h->approval?->spv,
             $h->approval?->mgr,
+            $h->case_number,
+            $h->reference?->machine_code,
+            $h->reference?->machine_name,
         ];
     }
 

@@ -19,7 +19,7 @@ class TrialViewData
         'minimumSkills' => 'minimumSkill', 'skillMatrix' => 'skillMatrix', 'origins' => 'origins',
         'masterLines' => 'addLine', 'standard' => 'standard', 'opl' => 'opl', 'yells' => 'yel',
         'settings' => 'settings', 'employeeEdit' => 'editEmployee', 'employeeDetail' => 'detailEmployee',
-        'minimumEdit' => 'editMinimumSkill',
+        'minimumEdit' => 'editMinimumSkill', 'machines' => 'machines', 'machineHistory' => 'machineHistory',
     ];
 
     private function model(string $class, array $attributes = [], array $relations = [])
@@ -72,6 +72,11 @@ class TrialViewData
 
             return $this->model(Models\Line::class, $attributes, ['origin' => $origin, 'position' => $positions, 'henkaten' => collect(), 'employeeActive' => collect()]);
         })->values();
+        $machines = collect($state['machines'] ?? [])->where('originId', $origin->id)->map(fn ($row) => $this->model(Models\Machine::class, [
+            'id' => $row['id'], 'code' => $row['code'], 'name' => $row['name'], 'origin_id' => $row['originId'],
+            'line_id' => $row['lineId'], 'position' => $row['position'] ?? null, 'is_active' => $row['active'],
+        ], ['line' => $lines->firstWhere('id', $row['lineId']), 'mapPosition' => isset($row['mapObjectId']) && ! empty($row['mapKey'])
+            ? $this->model(Models\MachineMapPosition::class, ['machine_id' => $row['id'], 'line_id' => $row['lineId'], 'object_id' => $row['mapObjectId'], 'target_key' => $row['mapKey']]) : null]))->sortBy('code')->values();
         $management = collect($state['management'])->where('originId', $origin->id)->map(fn ($row) => $this->model(Models\HenkatenManagement::class, [
             'id' => $row['id'], 'henkaten_item' => $row['name'], 'table_no' => $row['tableNo'], '4M' => $row['type'], 'origin_id' => $origin->id,
         ]))->values();
@@ -103,6 +108,11 @@ class TrialViewData
                 'time_start' => $row['date'], 'time_end' => $row['date'], 'planned' => $row['period'] === 'Planned' ? '1' : '0',
                 'photo' => ! empty($row['attachments']) ? $row['id'].'-attachment' : null,
             ], ['line' => $lines->firstWhere('id', $row['lineId']), 'shift' => $shift,
+                'reference' => $this->model(Models\HenkatenReference::class, [
+                    'henkaten_id' => $row['id'], 'case_number' => $row['caseNumber'] ?? null,
+                    'machine_id' => $row['machineId'] ?? null, 'machine_code' => $row['machineCode'] ?? null,
+                    'machine_name' => $row['machineName'] ?? null, 'line_name' => $row['lineName'] ?? null,
+                ]),
                 'employee' => $masterEmployee->first(), 'henkatenManagement' => $management->firstWhere('id', $row['managementId'] ?? null),
                 'troubleshoot' => $troubleshoot, 'approval' => $approval]);
             $approval->setRelation('henkaten', $henkaten);
@@ -180,6 +190,8 @@ class TrialViewData
         $visible = $records->filter(fn ($h) => ! $h->approval_lengkap || Carbon::parse($h->updated_at)->isToday());
         $data = compact('origin', 'origins', 'shift', 'shifts', 'lines', 'masterEmployee', 'skills', 'activeEmployees', 'activePics', 'activeMhs', 'groupedArray', 'pivot', 'records', 'yells');
         $data += [
+            'machines' => $machines, 'machineMapLayouts' => $page === 'machines' ? \App\Services\MachineMap::layouts($lines) : [],
+            'canManageMachines' => in_array($state['role'], ['ADMIN', 'LDR', 'SPV', 'MGR'], true),
             'trialFrame' => true, 'originId' => $origin->id, 'lineGroups' => $origin->name, 'dashboardVersion' => 'trial',
             'whatsappGroups' => collect((array) ($state['settings']['whatsappGroups'] ?? []))->filter(fn ($value) => is_string($value) && $value !== '')->all(),
             'yell' => $yells->first(fn ($yell) => $yell->dayOfMonth() === now()->day), 'supervisors' => $masterEmployee,
@@ -205,7 +217,7 @@ class TrialViewData
             'attendanceHistory' => '/attendance/history',
             'history' => '/history', 'report' => '/dashboard/report', 'management' => '/henkatenManagement', 'themes' => '/safetyThemeHistory',
             'employees' => '/employee', 'skills' => '/skill', 'minimumSkills' => '/skill/minimum', 'skillMatrix' => '/skillMatrix',
-            'origins' => '/origins', 'masterLines' => '/lines', 'standard' => '/standard', 'opl' => '/opl', 'yells' => '/yell', 'settings' => '/settings'];
+            'origins' => '/origins', 'masterLines' => '/lines', 'machines' => '/machines', 'machineHistory' => '/machines', 'standard' => '/standard', 'opl' => '/opl', 'yells' => '/yell', 'settings' => '/settings'];
         $data['trialPath'] = $page === 'line' ? '/line/'.$id : ($paths[$page] ?? '/dashboard');
         $data['trialLineMenu'] = $lines->map(fn ($line) => [$line->name, '/line/'.$line->id, '/line/'.$line->id, $records->where('line_id', $line->id)->where('approval_lengkap', false)->count()])->all();
         if ($page === 'employees') {
@@ -217,6 +229,20 @@ class TrialViewData
         }
         if ($page === 'masterLines') {
             $data['lines'] = new LengthAwarePaginator($lines->values(), $lines->count(), max(1, $lines->count()), 1, ['path' => url('/lines')]);
+        }
+        if ($page === 'machines' || $page === 'machineHistory') {
+            $data['machineTotal'] = $machines->count();
+            $data['machineActive'] = $machines->where('is_active', true)->count();
+            if ($page === 'machines') {
+                $items = $machines->filter(fn ($m) => ! request('q') || str_contains(mb_strtolower($m->code.' '.$m->name), mb_strtolower(request('q'))))->values();
+                $data['machines'] = new LengthAwarePaginator($items->forPage((int) request('page', 1), 20), $items->count(), 20, (int) request('page', 1), ['path' => url('/machines'), 'query' => request()->query()]);
+            } else {
+                $machine = $machines->firstWhere('id', $id);
+                abort_unless($machine, 404);
+                $items = $records->filter(fn ($h) => $h->reference?->machine_id === $machine->id)->values();
+                $data['machine'] = $machine;
+                $data['records'] = new LengthAwarePaginator($items->forPage((int) request('page', 1), 20), $items->count(), 20, (int) request('page', 1), ['path' => route('machines.history', $machine)]);
+            }
         }
         if (in_array($page, ['employeeEdit', 'employeeDetail'])) {
             $employee = $masterEmployee->firstWhere('id', $id);
@@ -250,6 +276,8 @@ class TrialViewData
                 'attendance' => $activeEmployees->flatMap->attendance, 'manHenkaten' => collect(),
                 'saranIsian' => array_fill_keys(['part', 'pic_safety', 'pic_quality', 'done_by', 'troubleshoot'], []),
                 'abnormalityBerulang' => collect(),
+                'machines' => $machines->where('line_id', $id)->where('is_active', true)->values(),
+                'mapMachines' => $machines->where('line_id', $id)->values(),
                 'histories' => $records->where('line_id', $id)->map->approval,
                 'pendingHistoryCount' => $records->where('line_id', $id)->where('approval_lengkap', false)->count(),
             ]);
@@ -293,7 +321,7 @@ class TrialViewData
             && (! request('type') || $h->{'4M'} === request('type'))
             && (! request('category') || in_array(request('category'), $h->categoryNames(), true))
             && (! request('date') || Carbon::parse($h->date)->toDateString() === request('date'))
-            && (! request('q') || str_contains(mb_strtolower($h->abnormality.' '.$h->line->name.' '.$h->category), mb_strtolower(request('q')))));
+            && (! request('q') || str_contains(mb_strtolower($h->abnormality.' '.$h->line->name.' '.$h->category.' '.$h->case_number.' '.$h->machine_label), mb_strtolower(request('q')))));
         if (request('status') === 'belum') {
             $filtered = $filtered->where('sudah_ditangani', false);
         }

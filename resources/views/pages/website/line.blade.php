@@ -229,6 +229,18 @@
                             </div>
 
                                 </div>
+                                @if (strtolower($modal['title']) === 'machine')
+                                    <div class="form-group mt-3">
+                                        <label class="form-label mb-2 fw-semibold" for="machineModalMachine">Mesin <span class="hk-opsional">opsional</span></label>
+                                        <select class="select2 form-control" name="machine_id" id="machineModalMachine" style="width:100%" data-placeholder="Pilih mesin (opsional)">
+                                            <option value="">Tanpa memilih mesin</option>
+                                            @foreach (($machines ?? collect()) as $machine)
+                                                <option value="{{ $machine->id }}">{{ $machine->code }} · {{ $machine->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <small class="text-muted d-block mt-1">Boleh dikosongkan. Pilih mesin jika sudah terdaftar di Master Mesin.</small>
+                                    </div>
+                                @endif
 
                                 <div class="form-group mt-3 description">
                                     <label class="form-label mb-2 fw-semibold"
@@ -375,6 +387,7 @@
         // ?arah=0..3: arah pandang peta ISO (tombol putar mengambil halaman ini dengan arah lain)
         $petaArah = max(0, min(3, (int) request('arah', 0)));
         $petaLayout = \App\Services\LineMapLayout::forPhoto($lineMap->photo, $petaArah);
+        $machineMarkers = \App\Services\MachineMap::markers($line, $petaLayout, $mapMachines ?? collect(), $histories->map->henkaten);
         [$mapW, $mapH] = @getimagesize($mapPath) ?: [2617, 1745];
         $vhPx = 10.8;
         $pinStyle = function ($pos) use ($vhPx, $mapW, $mapH) {
@@ -446,15 +459,27 @@
                 </div>
             </div>
         </div>
-        <div class="card-body">
+        <div class="card-body" id="lineMachineMap" data-machine-paused="false"
+            data-state-url="{{ route('machines.map-state', $line) }}" data-stream-url="{{ route('dashboard.stream', $origin->id) }}"
+            data-version="{{ $machineMapVersion ?? '0' }}" data-trial="{{ auth()->user()?->isTrial() ? '1' : '0' }}">
             @include('pages.website.partials.line-map-iso', [
                 'petaIso' => $petaIso,
                 'petaLayout' => $petaLayout,
                 'petaArah' => $petaArah,
                 'petaGambar' => is_file($mapPath) ? asset('assets/images/' . $lineMap->photo) : null,
+                'petaMesin' => collect($machineMarkers)->keyBy('object_id'),
             ])
             <div class="line-map" @if ($petaLayout) hidden @endif>
                 <img src="{{ asset('assets/images/' . $lineMap->photo) }}" class="line-map-img" alt="Denah area {{ $line->name }}" loading="lazy">
+                <div class="machine-map-layer" aria-label="Mesin pada denah">
+                    @foreach ($machineMarkers as $marker)
+                        @php [$x0, $y0, $x1, $y1] = $marker['bounds']; @endphp
+                        <a class="machine-map-pin" href="{{ $marker['url'] }}" data-machine-id="{{ $marker['id'] }}"
+                            data-machine-status="{{ $marker['status'] }}" data-machine-alert="{{ $marker['open_count'] ? '1' : '0' }}"
+                            aria-label="{{ $marker['label'] }}" title="{{ $marker['label'] }}"
+                            style="left:{{ $x0 * 100 }}%;top:{{ $y0 * 100 }}%;width:{{ ($x1 - $x0) * 100 }}%;height:{{ ($y1 - $y0) * 100 }}%"><span>{{ $marker['code'] }}</span></a>
+                    @endforeach
+                </div>
                 @foreach ($activeEmployees as $emp)
                     @continue(!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id))
                     @php
@@ -471,6 +496,11 @@
                     </div>
                 @endforeach
             </div>
+            <div class="machine-map-controls" @if (!$petaLayout) hidden @endif>
+                <small class="text-muted">Mesin berkedip: kasus belum selesai. Kuning = Henkaten, merah = Stop. <span id="machineMapSync" role="status"></span></small>
+                <button type="button" class="btn btn-light btn-sm" id="machineMapMotion" aria-pressed="false">Jeda kedip</button>
+            </div>
+            <script type="application/json" id="machineMapInitial">@json($machineMarkers)</script>
         </div>
     </div>
     </div>
@@ -615,7 +645,11 @@
                                     </span>
                                 </td>
                                 <td>{{ strtoupper($history->henkaten->{"4M"}) }}</td>
-                                <td>{{ $history->henkaten->abnormality }}</td>
+                                <td>
+                                    @if ($history->henkaten->case_number)<div class="small fw-bold mb-1">{{ $history->henkaten->case_number }}</div>@endif
+                                    {{ $history->henkaten->abnormality }}
+                                    @if ($history->henkaten->machine_label)<small class="d-block text-muted mt-1">{{ $history->henkaten->machine_label }}</small>@endif
+                                </td>
                                 @php
                                     $mulai = Carbon\Carbon::parse($history->henkaten->date);
                                     $selesai = $history->henkaten->end_date
@@ -1333,6 +1367,7 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ asset('js/machine-map-live.js') }}?v={{ filemtime(public_path('js/machine-map-live.js')) }}"></script>
     <script>
         /*
          * Dipasang lewat jQuery, bukan addEventListener: select2 memicu event
@@ -1499,6 +1534,7 @@
             el.hidden = kotak.hidden;
             kotak.replaceWith(el);
             history.replaceState(history.state, '', urlArah(a));
+            document.dispatchEvent(new Event('henkaten:map-rotated'));
             return el;
         }
         async function putar(kotak, d) {

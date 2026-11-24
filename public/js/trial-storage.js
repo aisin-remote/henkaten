@@ -1,5 +1,5 @@
 const version=new URL(import.meta.url).searchParams.get('v') || '1';
-const {seedTrial,reduceTrial,validateSnapshot}=await import('./trial-model.js?v='+version);
+const {seedTrial,reduceTrial,normalizeTrial}=await import('./trial-model.js?v='+version);
 
 export async function openTrialStore(accountId) {
     if (!globalThis.indexedDB) throw new Error('Browser ini tidak mendukung penyimpanan trial. Gunakan Chrome, Edge, atau Firefox dengan penyimpanan situs diizinkan.');
@@ -30,7 +30,7 @@ export async function openTrialStore(accountId) {
     const announce = () => { for (const listener of listeners) listener(); };
     if (channel) channel.onmessage = announce;
     return {
-        async read() { return transact(current => validateSnapshot(current ?? seedTrial())); },
+        async read() { return transact(current => normalizeTrial(current ?? seedTrial())); },
         async change(action, payload) {
             const result = await transact(current => reduceTrial(current ?? seedTrial(), action, payload));
             channel?.postMessage('updated');

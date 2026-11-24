@@ -27,6 +27,7 @@ class TrialController extends Controller
             'state.shiftId' => 'required|string|max:100',
             'state.origins' => 'present|array|max:500',
             'state.lines' => 'present|array|max:500',
+            'state.machines' => 'sometimes|array|max:2000',
             'state.employees' => 'present|array|max:2000',
             'state.incidents' => 'present|array|max:2000',
             'state.planning' => 'present|array|max:2000',

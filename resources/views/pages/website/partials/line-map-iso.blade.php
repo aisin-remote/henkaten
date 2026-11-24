@@ -176,16 +176,26 @@
                     transform="matrix({{ implode(' ', $layout['textureMatrix']) }})"/></g>
             @endif
             @foreach ($scene as $item)
-                @php $data = $item['data']; @endphp
+                @php
+                    $data = $item['data'];
+                    $machineMarker = $item['kind'] === 'equipment' ? ($petaMesin ?? collect())->get($data['id']) : null;
+                @endphp
                 @if ($item['kind'] === 'equipment' && isset($data['svg']))
                     {{-- model mesin per jenis, dibangun offline; lihat tools/anatomy/mesin.mjs --}}
                     <g class="iso-equipment iso-model" data-jenis="{{ $data['jenis'] }}" data-footprint="{{ $data['id'] }}"
+                        data-map-label="{{ $data['nama'] }}"
+                        data-machine-id="{{ $machineMarker['id'] ?? '' }}" data-machine-status="{{ $machineMarker['status'] ?? 'unmapped' }}"
+                        data-machine-alert="{{ !empty($machineMarker['open_count']) ? '1' : '0' }}"
                         style="--jeda:-{{ ($data['id'] % 9) * 370 }}ms">
-                        @if ($data['nama'] !== '')<title>{{ $data['nama'] }}</title>@endif
+                        <title>{{ $machineMarker['label'] ?? $data['nama'] }}</title>
                         {!! $data['svg'] !!}
                     </g>
                 @elseif ($item['kind'] === 'equipment')
-                    <g class="iso-equipment" data-footprint="{{ $data['id'] }}" data-source-bounds="{{ implode(',', $data['sourceBounds']) }}">
+                    <g class="iso-equipment" data-footprint="{{ $data['id'] }}" data-source-bounds="{{ implode(',', $data['sourceBounds']) }}"
+                        data-map-label="Objek {{ $data['id'] + 1 }}"
+                        data-machine-id="{{ $machineMarker['id'] ?? '' }}" data-machine-status="{{ $machineMarker['status'] ?? 'unmapped' }}"
+                        data-machine-alert="{{ !empty($machineMarker['open_count']) ? '1' : '0' }}">
+                        <title>{{ $machineMarker['label'] ?? 'Objek '.($data['id'] + 1) }}</title>
                         @foreach ($data['sides'] as $side)
                             <path class="iso-shade iso-equipment-side" data-shade="{{ $side['shade'] }}" d="{{ $side['path'] }}"/>
                         @endforeach

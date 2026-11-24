@@ -3,10 +3,77 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../../public/js/trial-model.js', import.meta.url), 'utf8');
-const { seedTrial, reduceTrial, incidentStage, lineJudgement, reportMetrics } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { seedTrial, reduceTrial, normalizeTrial, incidentStage, lineJudgement, reportMetrics } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 const now = new Date('2026-11-19T08:00:00+07:00');
 const act = (state, action, payload) => reduceTrial(state, action, payload, now);
+
+test('case numbers are stable, use Jakarta recording date, and do not reuse a deleted number', () => {
+    assert.throws(() => normalizeTrial(null), /Data trial/);
+    const original = seedTrial(now);
+    const payload = {...original.incidents[0], categories:['Other'], managementIds:['management-1']};
+    let state = act(original, 'incident.create', payload);
+    const number = state.incidents.at(-1).caseNumber;
+    assert.equal(number, 'HK-20261119-004');
+    state = act(state, 'context', {role:'MGR'});
+    state = act(state, 'incident.delete', {id:state.incidents.at(-1).id});
+    state = act(state, 'incident.create', payload);
+    assert.equal(state.incidents.at(-1).caseNumber, 'HK-20261119-005');
+    const later = reduceTrial(state, 'incident.create', payload, new Date('2026-11-19T17:05:00Z'));
+    assert.equal(later.incidents.at(-1).caseNumber, 'HK-20261120-001');
+    assert.equal(later.incidents[0].caseNumber, original.incidents[0].caseNumber);
+    const legacy = structuredClone(original);
+    delete legacy.machines; delete legacy.caseSequences;
+    for (const item of legacy.incidents) delete item.caseNumber;
+    const upgraded = normalizeTrial(legacy);
+    assert.deepEqual(upgraded.machines, []);
+    assert.equal(upgraded.incidents[0].caseNumber, 'HK-20261119-001');
+    assert.deepEqual(normalizeTrial(upgraded), upgraded);
+    assert.equal(legacy.incidents[0].caseNumber, undefined);
+});
+
+test('machine choice is optional and rejects inactive or wrong-line machines without changing saved state', () => {
+    const state = seedTrial(now);
+    const payload = {...state.incidents[0], categories:['Other'], managementIds:['management-1'], machineId:''};
+    assert.equal(act(state, 'incident.create', payload).incidents.at(-1).machineId, null);
+    assert.equal(act(state, 'incident.create', {...payload,machineId:'machine-1'}).incidents.at(-1).machineName, 'Mesin perakitan contoh');
+    assert.throws(() => act(state,'incident.create',{...payload,machineId:'machine-1',lineId:'line-2'}), /Mesin aktif/);
+    assert.throws(() => act(state,'incident.create',{...payload,machineId:'machine-1',type:'man'}), /MACHINE/);
+    const inactive = structuredClone(state); inactive.machines[0].active = false;
+    assert.throws(() => act(inactive,'incident.create',{...payload,machineId:'machine-1'}), /Mesin aktif/);
+    assert.equal(state.incidents.length, 3);
+});
+
+test('machine management preserves incident snapshots when assets move or change names', () => {
+    let state = seedTrial(now);
+    const old = structuredClone(state.incidents[0]);
+    const machine = {...state.machines[0],code:' asset-2 ',name:'New name',lineId:'line-2',active:false};
+    assert.throws(() => act(state,'master.save',{collection:'machines',row:machine}), /LDR/);
+    state = act(state,'context',{role:'LDR'});
+    state = act(state,'master.save',{collection:'machines',row:machine});
+    assert.equal(state.machines[0].code,'ASSET-2');
+    assert.equal(state.machines[0].lineId,'line-2');
+    assert.equal(state.machines[0].active,false);
+    assert.equal(state.machines[0].mapKey,null);
+    assert.deepEqual(state.incidents[0],old);
+    assert.throws(() => act(state,'master.save',{collection:'machines',row:{...machine,id:undefined}}), /sudah digunakan/);
+    assert.throws(() => act(state,'master.save',{collection:'machines',row:{...machine,lineId:'unknown'}}), /origin yang sama/);
+    state = act(state,'context',{role:'MGR'});
+    assert.throws(() => act(state,'master.delete',{collection:'machines',id:'machine-1'}), /nonaktif/);
+});
+
+test('trial map associations are optional and an object cannot be assigned twice', () => {
+    let state = act(seedTrial(now),'context',{role:'LDR'});
+    const row = {...state.machines[0],id:undefined,code:'MESIN-002'};
+    assert.throws(() => act(state,'master.save',{collection:'machines',row}), /sudah dikaitkan/);
+    state = act(state,'master.save',{collection:'machines',row:{...row,mapObjectId:null,mapKey:null}});
+    assert.equal(state.machines.at(-1).mapKey,null);
+    assert.equal(state.machines[0].mapObjectId,0);
+    const {mapObjectId,mapKey,...metadata} = state.machines[0];
+    const edited = act(state,'master.save',{collection:'machines',row:{...metadata,name:'Updated metadata only'}});
+    assert.equal(edited.machines.find(item => item.id === metadata.id).mapKey,mapKey);
+    assert.throws(() => act(state,'master.save',{collection:'machines',row:{...state.machines[0],mapObjectId:-1}}), /Pilih ulang/);
+});
 
 test('seed is synthetic, complete, and deterministic for a given date', () => {
     assert.deepEqual(seedTrial(now), seedTrial(now));

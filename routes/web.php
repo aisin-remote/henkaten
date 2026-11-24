@@ -4,6 +4,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HenkatenController;
 use App\Http\Controllers\LineController;
+use App\Http\Controllers\MachineController;
 use App\Http\Controllers\LineReplayController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\OplController;
@@ -143,6 +144,12 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     });
 
     // attendance
+    Route::get('/line/{line}/machines/map', [MachineController::class, 'mapState'])->name('machines.map-state');
+    Route::get('/machines/{machine}/history', [MachineController::class, 'history'])->name('machines.history');
+    Route::patch('/machines/{machine}', [MachineController::class, 'update'])->name('machines.update');
+    Route::post('/machines', [MachineController::class, 'store'])->name('machines.store');
+    Route::get('/machines/{originId?}', [MachineController::class, 'index'])->name('machines.index');
+
     Route::get('/attendance/history/{originId?}', [\App\Http\Controllers\AttendanceHistoryController::class, 'index'])->name('attendance.history');
     Route::get('/attendance/{originId?}', [EmployeeController::class, 'attendance'])->name('attendance.index');
 

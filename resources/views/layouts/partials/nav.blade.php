@@ -99,6 +99,7 @@
             [
                 ...(auth()->user()?->canManageOrigins() || $isTrialNavigation ? [['Master Origin', '/origins', null]] : []),
                 ['Master Line', '/lines', 'addLine-link'],
+                ['Master Mesin', '/machines', 'machines-link'],
                 ['Standard', '/standard', 'standard-link'],
                 ['OPL', '/opl', 'opl-link'],
                 ['Yel-yel', '/yell', null],

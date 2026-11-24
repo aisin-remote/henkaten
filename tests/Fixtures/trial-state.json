@@ -224,7 +224,12 @@
       "attachments": [],
       "troubleshoot": null,
       "approvals": {},
-      "events": []
+      "events": [],
+      "machineId": "machine-1",
+      "machineCode": "MESIN-001",
+      "machineName": "Mesin perakitan contoh",
+      "lineName": "LINE A01",
+      "caseNumber": "HK-20261119-001"
     },
     {
       "id": "issue-2",
@@ -253,7 +258,8 @@
         "attachments": []
       },
       "approvals": {},
-      "events": []
+      "events": [],
+      "caseNumber": "HK-20261119-002"
     },
     {
       "id": "issue-3",
@@ -296,7 +302,8 @@
         }
       },
       "events": [],
-      "closedAt": "2026-11-19T00:48:00.000Z"
+      "closedAt": "2026-11-19T00:48:00.000Z",
+      "caseNumber": "HK-20261119-003"
     }
   ],
   "skills": [
@@ -377,5 +384,21 @@
       },
       "status": "henkaten"
     }
+  },
+  "machines": [
+    {
+      "id": "machine-1",
+      "code": "MESIN-001",
+      "name": "Mesin perakitan contoh",
+      "originId": "origin-1",
+      "lineId": "line-1",
+      "position": "Pos 1",
+      "active": true,
+      "mapObjectId": 0,
+      "mapKey": "63aab3117910704b7e8c9514f175a40fe43047acd25e66017a1968846b287406"
+    }
+  ],
+  "caseSequences": {
+    "20261119": 3
   }
 }

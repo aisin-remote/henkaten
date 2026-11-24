@@ -245,13 +245,13 @@ class BahanMeetingPagiTest extends TestCase
         \DB::enableQueryLog();
         \DB::flushQueryLog();
         Henkaten::bahanMeeting($this->origin->id)->flatten()->each(
-            fn ($h) => [$h->troubleshoot?->troubleshoot, $h->henkatenManagement?->henkaten_item]
+            fn ($h) => [$h->troubleshoot?->troubleshoot, $h->henkatenManagement?->henkaten_item, $h->case_number, $h->machine_label]
         );
         $kueri = count(\DB::getQueryLog());
         \DB::disableQueryLog();
 
-        // 1 utama + 1 line + 1 shift + 1 troubleshoot + 1 henkatenManagement
-        $this->assertLessThanOrEqual(5, $kueri, 'relasi harus dimuat sekaligus');
+        // 1 utama + 1 line + 1 shift + 1 troubleshoot + 1 henkatenManagement + 1 reference
+        $this->assertLessThanOrEqual(6, $kueri, 'relasi harus dimuat sekaligus');
     }
 
     public function test_tanpa_abnormality_kartunya_bilang_tidak_ada_bahan(): void
