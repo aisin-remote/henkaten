@@ -293,7 +293,16 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
             find(line.positions, row.posId, 'Pos');
             const employee = find(state.employees.filter(item => item.originId === line.originId && item.active && ['Operator', 'JP'].includes(item.role)), row.employeeId, 'Operator');
             const minimum = state.minimumSkills.filter(item => item.lineId === line.id && item.posId === row.posId);
-            if (minimum.some(item => !employee.skillIds.includes(item.skillId))) fail(`${employee.name} belum memenuhi minimum skill pos.`);
+            for (const item of minimum) {
+                const required = find(state.skills, item.skillId, 'Skill minimum');
+                const qualified = employee.skillIds.some(id => {
+                    const skill = state.skills.find(value => value.id === id);
+                    return skill && skill.originId === required.originId
+                        && skill.name.trim().toLowerCase() === required.name.trim().toLowerCase()
+                        && Number(skill.level) >= Number(required.level);
+                });
+                if (!qualified) fail(`Pos ${row.posId}: ${employee.name} belum memenuhi skill ${required.name}, minimum level ${required.level}.`);
+            }
         }
         for (const key of ['jpId', 'mhId']) if (payload[key]) find(state.employees.filter(item => item.originId === line.originId && item.active), payload[key], 'JP/MH');
         if (payload.id) find(state.planning, payload.id, 'Planning');

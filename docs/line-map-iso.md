@@ -81,8 +81,8 @@ yang sama dengan arah lain sekali, lalu menyimpannya di memori.
 
 Operator memakai model manusia berproporsi ramping, seragam navy, sepatu kerja,
 dan helm biru. Bayangan permukaannya dihitung dari mesh saat build, lalu disimpan
-sebagai SVG untuk empat sudut pandang. Tinggi model 16,5 unit dunia, sedikit
-lebih kecil dari model sebelumnya (17 unit). Warna status MAN ditampilkan pada
+sebagai SVG untuk empat sudut pandang. Model dasar 16,5 unit ditampilkan 15%
+lebih besar agar terbaca pada zoom normal. Warna status MAN ditampilkan pada
 cincin di kaki, tanpa mengganti warna helm atau seragam. Posisi, kartu identitas,
 kehadiran, dan animasi memakai data serta handler yang sama seperti sebelumnya.
 

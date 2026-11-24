@@ -1,7 +1,8 @@
 import * as k from './kit/iso-kit.mjs';
 
 export function worker(P) {
-  // Same world scale as the machines; the helmet tops out at 16.5 units.
+  // Improve readability at normal zoom while keeping the feet on the same POS.
+  P = { ...P, scale: P.scale * 1.15 };
   const navy = '#345373', trousers = '#293e58', skin = '#c69779', boot = '#303944', helmet = '#2585c9';
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const subtract = (a, b) => a.map((value, i) => value - b[i]);

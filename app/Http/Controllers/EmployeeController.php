@@ -489,7 +489,8 @@ class EmployeeController extends Controller
                 }
 
 
-                $skillId = Skill::select('id')->where('name', $skills[$i])->where('level', $levels[$i])->first();
+                $skillId = Skill::select('id')->where('origin_id', $empOrigin)
+                    ->where('name', $skills[$i])->where('level', $levels[$i])->first();
                 if (!$skillId) {
                     return redirect()->back()->with('error', 'Skill atau level berlum terdaftar!');
                 }
@@ -719,46 +720,9 @@ class EmployeeController extends Controller
             return redirect()->back()->with('error', 'Karyawan tidak boleh sama!');
         }
 
-        // get all employee skill
-        foreach ($employees as $key => $employeeId) {
-            $employeeSkills = EmployeeSkill::with(['skill', 'employee'])
-                                ->where('employee_id', $employeeId)
-                                ->get();
-
-            // if no skill
-            if(count($employeeSkills) === 0){
-                return redirect()->back()->with('error', 'Karyawan tidak memiliki skill!');
-            }
-
-            $minimumSkills = MinimumSkill::with('skill')
-                            ->where('line_id', $request->line)
-                            ->where('pos', $pos[$key])
-                            ->get();
-
-           // if employee skill lower than minimum skill required
-            if(count($employeeSkills) < count($minimumSkills)){
-                return redirect()->back()->with('error', 'Tidak memiliki semua skill yang dibutuhkan!');
-            }
-
-            // Check if employee has all the minimum required skills for the position
-            foreach($minimumSkills as $minimumSkill){
-                $employeeSkillFound = false;
-                foreach($employeeSkills as $employeeSkill){
-                    // Check if the employee skill matches one of the minimum skills required for the position
-                    if($employeeSkill->skill_id == $minimumSkill->skill_id){
-                        // Compare the skill level only if it's one of the minimum skills required for the position
-                        if($employeeSkill->skill->level >= $minimumSkill->skill->level){
-                            $employeeSkillFound = true;
-                            break;
-                        }
-                    }
-                }
-
-                // If the required skill is not found, return an error
-                if(!$employeeSkillFound){
-                    return redirect()->back()->with('error', 'Level skill ('. $minimumSkill->skill->name  .') karyawan : ' . $employeeSkill->employee->name . ' kurang dari ketentuan!');
-                }
-            }
+        $planningLine = Line::findOrFail($request->line);
+        if ($error = $this->planningSkillError($planningLine, $employees, $pos)) {
+            return redirect()->back()->with('error', $error);
         }
 
         $activeFrom = Carbon::parse($request->active_from)->format('Y-m-d');
@@ -858,6 +822,42 @@ class EmployeeController extends Controller
         }
     }
 
+    private function planningSkillError(Line $line, array $employees, array $positionNumbers): ?string
+    {
+        if ($employees === []) {
+            return null;
+        }
+        $requirements = MinimumSkill::with('skill')->where('line_id', $line->id)
+            ->whereIn('pos', array_values($positionNumbers))->get()->groupBy(fn ($row) => (string) $row->pos);
+        $operators = Employee::with('employeeSkill.skill')->whereIn('id', array_values($employees))->get()->keyBy('id');
+        // Each level has its own row ID; identity is the origin and skill name.
+        $skillType = fn (Skill $skill) => $skill->origin_id.'|'.mb_strtolower(trim($skill->name));
+
+        foreach ($employees as $index => $employeeId) {
+            $employee = $operators->get($employeeId);
+            $pos = (string) $positionNumbers[$index];
+            if (! $employee || $employee->origin_id !== $line->origin_id) {
+                return 'Operator pada pos '.$pos.' tidak sesuai dengan origin line!';
+            }
+            $levels = $employee->employeeSkill->pluck('skill')->filter()->groupBy($skillType)
+                ->map(fn ($skills) => (int) $skills->max('level'));
+            foreach ($requirements->get($pos, collect()) as $requirement) {
+                $skill = $requirement->skill;
+                if (! $skill) {
+                    return 'Minimum skill pos '.$pos.' tidak valid. Periksa Master Minimum Skill!';
+                }
+                $actual = $levels->get($skillType($skill));
+                $minimum = (int) $skill->level;
+                if ($actual === null || $actual < $minimum) {
+                    $level = $actual === null ? 'belum memiliki skill ini' : 'level '.$actual;
+                    return 'Pos '.$pos.': '.$employee->name.' ('.$skill->name.') '.$level.'; minimum level '.$minimum.'.';
+                }
+            }
+        }
+
+        return null;
+    }
+
     /** Replace planning operators while preserving unchanged assignments and attendance. */
     public function updatePlanningEmployees(Request $request)
     {
@@ -896,6 +896,14 @@ class EmployeeController extends Controller
                 DB::rollBack();
 
                 return redirect()->back()->with('error', 'Pos tidak sesuai dengan line planning!');
+            }
+
+            $positionNumbers = $planningLine->position()->pluck('pos', 'id');
+            $numbers = array_map(fn ($id) => $positionNumbers->get($id), $request->pos_id);
+            if ($error = $this->planningSkillError($planningLine, $employees, $numbers)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', $error);
             }
 
             $lama = EmployeeActive::where('line_id', $request->line)
@@ -1068,6 +1076,16 @@ class EmployeeController extends Controller
                 }
 
                 $positionMap[$assignment->id] = $targetPosition->id;
+            }
+
+            if ($newLineId !== $lineId) {
+                $employeeIds = $sourceAssignments->pluck('employee_id', 'id')->all();
+                $numbers = $sourceAssignments->mapWithKeys(fn ($row) => [$row->id => $sourcePositions->get($row->pos_id)->pos])->all();
+                if ($error = $this->planningSkillError($destinationLine, $employeeIds, $numbers)) {
+                    DB::rollBack();
+
+                    return response()->json(['status' => 'error', 'message' => $error], 422);
+                }
             }
 
             if ($sourceAssignments->isNotEmpty()) {
@@ -1322,6 +1340,7 @@ class EmployeeController extends Controller
 
     public function employeeUpdate(Request $request,  $id)
     {
+        $employeeOrigin = Employee::findOrFail($id)->origin_id;
         $skills = $request->skill_name;
 
         // count same value of input
@@ -1354,7 +1373,8 @@ class EmployeeController extends Controller
                     return redirect()->back()->with('warning', 'Belum input level');
                 }
 
-                $skillId = Skill::select('id')->where('name', $skills[$i])->where('level', $levels[$i])->first();
+                $skillId = Skill::select('id')->where('origin_id', $employeeOrigin)
+                    ->where('name', $skills[$i])->where('level', $levels[$i])->first();
                 if (!$skillId) {
                     return redirect()->back()->with('error', 'Skill atau level belum terdaftar!');
                 }

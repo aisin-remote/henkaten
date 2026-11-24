@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Line;
 use App\Services\OperationalContext;
 use App\Observers\LineStatusObserver;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -42,6 +43,8 @@ class AppServiceProvider extends ServiceProvider
             $originId = $user->originAktif(request()->route('originId'));
             if ($originId) {
                 $view->with('operationalNotch', app(OperationalContext::class)->forUser($user, $originId));
+                // Routes without originId must retain the last selected origin, including HttpOnly cookies.
+                Cookie::queue(cookie('origin', $originId, 60 * 24 * 30));
             }
         });
         

@@ -205,7 +205,8 @@ class skillController extends Controller
                     return redirect()->back()->with('warning', 'Belum input level');
                 }
                 
-                $skill = Skill::where('name', $validatedData['skill'][$i])
+                $skill = Skill::where('origin_id', Line::findOrFail($validatedData['line'][$i])->origin_id)
+                    ->where('name', $validatedData['skill'][$i])
                     ->where('level', $validatedData['level'][$i])
                     ->firstOrFail();
 
@@ -294,7 +295,8 @@ class skillController extends Controller
     public function minimumRegistUpdate(Request $request, $id)
     {
         $minimumSkill = MinimumSkill::findOrFail($id);
-        $skill = Skill::where('name', $request->skill)
+        $line = Line::with('position')->findOrFail($request->line);
+        $skill = Skill::where('origin_id', $line->origin_id)->where('name', $request->skill)
             ->where('level', $request->level)
             ->first();
 
@@ -302,7 +304,6 @@ class skillController extends Controller
             return redirect()->back()->with('error', 'Skill atau level belum terdaftar!');
         }
 
-        $line = Line::with('position')->findOrFail($request->line);
         $positionExists = $line->position->contains(function ($position) use ($request) {
             return (string) $position->pos === (string) $request->pos;
         });

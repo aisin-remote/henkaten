@@ -145,6 +145,29 @@ test('planning allows optional operators, JP and MH without creating empty assig
     assert.throws(() => act(state,'planning.save',{...base,assignments:[],jpId:'unknown',mhId:''}), /tidak ditemukan/);
 });
 
+test('planning compares skill type and minimum level in trial as in normal accounts', () => {
+    const original = act(seedTrial(now), 'context', {role:'LDR'});
+    const plan = {...original.planning[0],id:undefined,from:'2026-12-01',to:'2026-12-05',assignments:[{posId:'pos-1-1',employeeId:'emp-1'}]};
+    for (const level of [1, 2, 3, 4]) {
+        const state = structuredClone(original);
+        state.skills.push({...state.skills[0],id:'skill-actual',name:' pemeriksaan VISUAL ',level});
+        state.employees[0].skillIds = ['skill-actual'];
+        if (level >= 2) assert.equal(act(state,'planning.save',plan).planning.length,2);
+        else assert.throws(() => act(state,'planning.save',plan),/minimum level 2/);
+    }
+    for (const change of [{name:'Different skill'}, {originId:'origin-2'}]) {
+        const state = structuredClone(original);
+        state.skills.push({...state.skills[0],id:'skill-actual',level:4,...change});
+        state.employees[0].skillIds = ['skill-actual'];
+        assert.throws(() => act(state,'planning.save',plan),/minimum level 2/);
+    }
+    const empty = structuredClone(original);
+    empty.employees[0].skillIds = [];
+    assert.throws(() => act(empty,'planning.save',plan),/minimum level 2/);
+    empty.minimumSkills = [];
+    assert.equal(act(empty,'planning.save',plan).planning.length,2);
+});
+
 test('master changes, origin status and reporting stay inside the supplied snapshot', () => {
     let state = seedTrial(now);
     assert.throws(() => act(state, 'master.save', {collection:'origins',row:{name:'BARU'}}), /Admin/);
