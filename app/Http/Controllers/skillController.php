@@ -59,8 +59,8 @@ class skillController extends Controller
         $lineIds = Line::where('origin_id', $empOrigin)->pluck('id');
         
         return view('pages.website.minimumSkill', [
-            'minimumSkills' => MinimumSkill::whereIn('line_id', $lineIds)->get(),
-            'skills' => Skill::selectRaw('MAX(id) as id, name')->where('origin_id', $empOrigin)->groupBy('name')->get(),
+            'minimumSkills' => MinimumSkill::with('skill')->whereIn('line_id', $lineIds)->get(),
+            'skills' => Skill::select('name')->where('origin_id', $empOrigin)->distinct()->orderBy('name')->get(),
             'lines' => Line::where('origin_id', $empOrigin)->get()
         ]);
     }

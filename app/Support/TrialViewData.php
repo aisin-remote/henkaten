@@ -203,6 +203,7 @@ class TrialViewData
             'minimumSkills' => collect($state['minimumSkills'])->where('originId', $origin->id)->map(fn ($row) => (object) [
                 'id' => $row['id'], 'line_id' => $row['lineId'], 'pos' => $lines->firstWhere('id', $row['lineId'])?->position->firstWhere('id', $row['posId'])?->pos,
                 'skill_id' => $row['skillId'], 'level' => $skills->firstWhere('id', $row['skillId'])?->levels ?? 1,
+                'skill' => $skills->firstWhere('id', $row['skillId']),
             ]),
             'safetyThemeHistories' => $yells, 'standards' => $docs('standard'), 'opls' => $docs('opl'),
             'showUnscannedEmployeesOnMap' => $state['settings']['showUnscanned'] ?? true,
