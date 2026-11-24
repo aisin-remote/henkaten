@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Collection;
 
 class Employee extends Model
 {
@@ -73,6 +74,31 @@ class Employee extends Model
     public function employeeSkill()
     {
         return $this->hasMany(EmployeeSkill::class);
+    }
+
+    public function minimumSkillError(Line $line, string $pos, Collection $requirements): ?string
+    {
+        if ($this->origin_id !== $line->origin_id) {
+            return 'Operator pada pos '.$pos.' tidak sesuai dengan origin line!';
+        }
+        // Every level has a separate ID; recommendations and save validation use the same identity.
+        $skillType = fn (Skill $skill) => $skill->origin_id.'|'.mb_strtolower(trim($skill->name));
+        $levels = $this->employeeSkill->pluck('skill')->filter()->groupBy($skillType)
+            ->map(fn ($skills) => (int) $skills->max('level'));
+        foreach ($requirements as $requirement) {
+            $skill = $requirement->skill;
+            if (! $skill) {
+                return 'Minimum skill pos '.$pos.' tidak valid. Periksa Master Minimum Skill!';
+            }
+            $actual = $levels->get($skillType($skill));
+            $minimum = (int) $skill->level;
+            if ($actual === null || $actual < $minimum) {
+                $level = $actual === null ? 'belum memiliki skill ini' : 'level '.$actual;
+                return 'Pos '.$pos.': '.$this->name.' ('.$skill->name.') '.$level.'; minimum level '.$minimum.'.';
+            }
+        }
+
+        return null;
     }
 
     public function origin()

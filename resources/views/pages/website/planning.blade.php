@@ -41,16 +41,27 @@
         };
 
         $inisial = fn($nama) => collect(explode(' ', (string) $nama))->take(2)->map(fn($p) => mb_substr($p, 0, 1))->implode('');
+        $minimumPerPos = collect($minimumSkills ?? [])->groupBy(fn($minimum) => $minimum->line_id.'|'.$minimum->pos);
+        $planningOperators = $operators->map(fn($operator) => ['id' => $operator->id, 'name' => $operator->name])->values();
         $planningMaps = $lines->mapWithKeys(fn($line) => [
             $line->id => [
                 'name' => $line->name,
                 'photo' => $line->photo ? asset('assets/images/'.$line->photo) : null,
-                'positions' => $line->position->sortBy('pos')->values()->map(fn($position) => [
-                    'pos' => $position->pos,
-                    'size' => $position->size,
-                    'top' => $position->top,
-                    'left' => $position->left,
-                ])->all(),
+                'positions' => $line->position->sortBy('pos')->values()->map(function ($position) use ($line, $operators, $minimumPerPos) {
+                    $minimum = $minimumPerPos->get($line->id.'|'.$position->pos, collect());
+                    return [
+                        'pos' => $position->pos,
+                        'size' => $position->size,
+                        'top' => $position->top,
+                        'left' => $position->left,
+                        'minimumConfigured' => $minimum->isNotEmpty(),
+                        'minimumValid' => $minimum->every(fn($requirement) => $requirement->skill !== null),
+                        'recommended' => $minimum->isEmpty() ? [] : $operators->filter(fn($operator) =>
+                            strtolower((string) $operator->status) === 'active'
+                            && $operator->minimumSkillError($line, (string) $position->pos, $minimum) === null
+                        )->pluck('id')->values()->all(),
+                    ];
+                })->all(),
             ],
         ])->all();
     @endphp
@@ -275,12 +286,15 @@
                             </label>
                             <input type="hidden" name="pos_id[]" value="{{ $position->id }}">
                             <select class="form-select form-select-sm" name="employee_id[]"
-                                id="emp-{{ $modalId }}-{{ $loop->index }}" data-operator-select>
+                                id="emp-{{ $modalId }}-{{ $loop->index }}" data-operator-select
+                                data-line-id="{{ $lineId }}" data-pos="{{ $position->pos }}"
+                                aria-describedby="emp-{{ $modalId }}-{{ $loop->index }}-hint">
                                 <option value="">Belum diisi</option>
                                 @if ($emp)
                                     <option value="{{ $emp->employee_id }}" selected>{{ $emp->name }}</option>
                                 @endif
                             </select>
+                            <small class="text-muted" data-operator-hint id="emp-{{ $modalId }}-{{ $loop->index }}-hint"></small>
                         </div>
                     @endforeach
 
@@ -424,6 +438,7 @@
                 </div>
 
                 <div class="d-label mb-2">Penempatan operator</div>
+                <p class="text-muted small">Rekomendasi berdasarkan minimum skill POS. Jadwal tetap diperiksa saat menyimpan.</p>
                 <div class="repeater-mp-container"></div>
             </div>
 
@@ -442,7 +457,7 @@
 
 @push('scripts')
     <script>
-        const employees = @json($operators);
+        const employees = @json($planningOperators);
         const planningMaps = @json($planningMaps);
         const planningCoordinateScale = 10.8;
 
@@ -450,6 +465,28 @@
             const node = document.createElement('div');
             node.textContent = value ?? '';
             return node.innerHTML;
+        }
+
+        function planningSkillPosition(lineId, pos) {
+            return planningMaps[lineId]?.positions.find(position => String(position.pos) === String(pos));
+        }
+
+        function planningSkillHint(position) {
+            if (!position?.minimumConfigured) return 'Minimum skill POS belum diatur.';
+            if (!position.minimumValid) return 'Data minimum skill POS perlu diperiksa.';
+            return position.recommended.length
+                ? position.recommended.length + ' operator aktif memenuhi seluruh minimum skill.'
+                : 'Belum ada operator aktif yang memenuhi seluruh minimum skill.';
+        }
+
+        function planningEmployeeOptions(position) {
+            const options = list => list.map(employee => `<option value="${escapePlanningHtml(employee.id)}">${escapePlanningHtml(employee.name)}</option>`).join('');
+            if (!position?.minimumConfigured) return options(employees);
+            const ids = new Set(position.recommended);
+            const recommended = employees.filter(employee => ids.has(employee.id));
+            const others = employees.filter(employee => !ids.has(employee.id));
+            return (recommended.length ? `<optgroup label="Direkomendasikan berdasarkan skill">${options(recommended)}</optgroup>` : '')
+                + (others.length ? `<optgroup label="Operator lain">${options(others)}</optgroup>` : '');
         }
 
         function syncPlanningMarkers() {
@@ -532,15 +569,17 @@
                 return;
             }
 
-            container.innerHTML = map.positions.map(position => {
+            container.innerHTML = map.positions.map((position, index) => {
                 const pos = escapePlanningHtml(position.pos);
-                const options = employees.map(employee => `<option value="${escapePlanningHtml(employee.id)}">${escapePlanningHtml(employee.name)}</option>`).join('');
+                const options = planningEmployeeOptions(position);
                 return `<div class="planning-pos-row" data-plan-pos="${pos}">
                     <div class="planning-pos-label"><span>${pos}</span><b>Pos ${pos}</b></div>
                     <input type="hidden" name="pos[]" value="${pos}">
-                    <select class="select2 form-select employee_id" name="employee_id[]">
+                    <select class="select2 form-select employee_id" name="employee_id[]" aria-label="Operator untuk pos ${pos}"
+                        aria-describedby="planning-operator-hint-${index}">
                         <option value="">Pilih operator</option>${options}
                     </select>
+                    <small class="text-muted" id="planning-operator-hint-${index}">${planningSkillHint(position)}</small>
                 </div>`;
             }).join('');
 
@@ -590,10 +629,15 @@
             if (e.target.closest('[data-mode-ubah]')) {
                 panel.querySelectorAll('[data-operator-select]:not([data-loaded])').forEach(select => {
                     const current = select.value;
-                    select.innerHTML = '<option value="">Belum diisi</option>' + employees.map(employee =>
-                        `<option value="${escapePlanningHtml(employee.id)}">${escapePlanningHtml(employee.name)}</option>`
-                    ).join('');
+                    const currentLabel = select.selectedOptions[0]?.textContent;
+                    const position = planningSkillPosition(select.dataset.lineId, select.dataset.pos);
+                    select.innerHTML = '<option value="">Belum diisi</option>' + planningEmployeeOptions(position);
+                    if (current && !employees.some(employee => employee.id === current)) {
+                        select.add(new Option(currentLabel, current));
+                    }
                     select.value = current;
+                    select.parentElement.querySelector('[data-operator-hint]').textContent = planningSkillHint(position);
+                    $(select).trigger('change.select2');
                     select.dataset.loaded = '1';
                 });
                 panel.querySelector('[data-lihat]').hidden = true;

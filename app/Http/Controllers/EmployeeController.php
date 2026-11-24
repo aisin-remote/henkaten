@@ -630,17 +630,18 @@ class EmployeeController extends Controller
 
         return view('pages.website.planning', [
             'origin' => $origins,
-            'operators' => Employee::select('id', 'name')
+            'operators' => Employee::select('id', 'name', 'origin_id', 'status')->with('employeeSkill.skill')
                 ->whereIn('role', ['Operator','JP'])
                 ->where('origin_id', $empOrigin)
-                ->get(),
+                ->orderBy('name')->get(),
+            'minimumSkills' => MinimumSkill::with('skill')->whereIn('line_id', Line::where('origin_id', $empOrigin)->select('id'))->get(),
             'pics' =>  Employee::select('id', 'name')
                 ->whereNotIn('role', ['Operator'])
                 ->where('origin_id', $empOrigin)
                 ->get(),
             'shifts' => Shift::select('id', 'name')->get(),
             'lines' => Line::with('position:id,line_id,pos,size,top,left')
-                ->select('id', 'name', 'photo')
+                ->select('id', 'name', 'photo', 'origin_id')
                 ->where('origin_id', $empOrigin)
                 ->get(),
             'activePics' => $activePic,
@@ -830,28 +831,14 @@ class EmployeeController extends Controller
         $requirements = MinimumSkill::with('skill')->where('line_id', $line->id)
             ->whereIn('pos', array_values($positionNumbers))->get()->groupBy(fn ($row) => (string) $row->pos);
         $operators = Employee::with('employeeSkill.skill')->whereIn('id', array_values($employees))->get()->keyBy('id');
-        // Each level has its own row ID; identity is the origin and skill name.
-        $skillType = fn (Skill $skill) => $skill->origin_id.'|'.mb_strtolower(trim($skill->name));
-
         foreach ($employees as $index => $employeeId) {
             $employee = $operators->get($employeeId);
             $pos = (string) $positionNumbers[$index];
             if (! $employee || $employee->origin_id !== $line->origin_id) {
                 return 'Operator pada pos '.$pos.' tidak sesuai dengan origin line!';
             }
-            $levels = $employee->employeeSkill->pluck('skill')->filter()->groupBy($skillType)
-                ->map(fn ($skills) => (int) $skills->max('level'));
-            foreach ($requirements->get($pos, collect()) as $requirement) {
-                $skill = $requirement->skill;
-                if (! $skill) {
-                    return 'Minimum skill pos '.$pos.' tidak valid. Periksa Master Minimum Skill!';
-                }
-                $actual = $levels->get($skillType($skill));
-                $minimum = (int) $skill->level;
-                if ($actual === null || $actual < $minimum) {
-                    $level = $actual === null ? 'belum memiliki skill ini' : 'level '.$actual;
-                    return 'Pos '.$pos.': '.$employee->name.' ('.$skill->name.') '.$level.'; minimum level '.$minimum.'.';
-                }
+            if ($error = $employee->minimumSkillError($line, $pos, $requirements->get($pos, collect()))) {
+                return $error;
             }
         }
 
