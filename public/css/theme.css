@@ -1160,7 +1160,7 @@ a { text-decoration: none; color: inherit; }
 .history-filterbar > .select2-container { flex: 0 0 170px; width: 170px !important; max-width: 100%; }
 .history-filterbar .select2-results__options { max-height: min(240px, 45vh); }
 .history-card { min-width: 0; overflow: hidden; }
-.history-table-wrap { max-width: 100%; overflow-x: auto; margin-inline: 24px; padding-bottom: 20px; }
+.history-table-wrap { max-width: 100%; overflow-x: auto; margin-inline: 24px; padding-bottom: 20px; container-type: inline-size; }
 .history-detail-table { min-width: 2440px; }
 .history-detail-table > thead > tr > th,
 .history-detail-table > tbody > tr > td { padding: 12px 14px; }
@@ -1168,9 +1168,17 @@ a { text-decoration: none; color: inherit; }
 .history-sort-link:hover { color: var(--c-ink); }
 .history-sort-link .ti { opacity: .55; }
 .history-detail-table .history-copy { min-width: 250px; max-width: 320px; white-space: normal; }
-.history-detail-table .history-sticky { position: sticky; left: 0; z-index: 2; background: var(--c-card); box-shadow: 1px 0 0 var(--c-line); }
-.history-detail-table thead .history-sticky { z-index: 3; }
-.history-detail-table tbody tr:hover .history-sticky { background: var(--c-surface); }
+.history-detail-table :is(.history-sticky, .history-approval) { position: sticky; z-index: 2; background: var(--c-card); }
+.history-detail-table .history-sticky { left: 0; box-shadow: 1px 0 0 var(--c-line); }
+.history-detail-table .history-approval {
+    right: 0;
+    width: 1%;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--c-card) 60%, var(--c-surface));
+    box-shadow: -1px 0 0 var(--c-line);
+}
+.history-detail-table thead :is(.history-sticky, .history-approval) { z-index: 3; }
+.history-detail-table tbody tr:hover :is(.history-sticky, .history-approval) { background: var(--c-surface); }
 .history-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; flex-wrap: wrap; }
 .history-table-footer .dataTables_info { padding-top: 0 !important; }
 .history-table-footer .pagination { margin: 0; }
@@ -1195,6 +1203,15 @@ button.approval-state { height: 32px; }
     .history-filterbar .form-control { flex: 1 1 140px; width: auto; }
     .history-filterbar > .select2-container { flex: 1 1 140px; width: auto !important; }
     .history-table-wrap { margin-inline: 16px; }
+    .history-detail-table > thead > tr > .history-approval,
+    .history-detail-table > tbody > tr > .history-approval { padding-inline: 8px; }
+    .history-approval .approval-state { min-width: 0; }
+    .history-approval button.approval-state { min-height: 44px; }
+}
+
+@container (max-width: 340px) {
+    .history-detail-table .history-sticky { position: static; box-shadow: none; }
+    .history-detail-table th.history-approval span { display: block; }
 }
 
 /* --- 16. Peta area line -------------------------------------------------- */

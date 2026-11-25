@@ -10,6 +10,23 @@
         ];
 
         $kategori4M = fn($h) => strtolower((string) $h->{'4M'});
+        $historyRole = auth()->user()->role;
+        $approvalLabel = match ($historyRole) {
+            'LDR' => 'Leader',
+            'SPV' => 'Supervisor',
+            'MGR' => 'Manager',
+            default => null,
+        };
+        $approvalField = strtolower($historyRole);
+        $signed = fn ($value) => filled($value) && $value !== '0';
+        $waitingFor = fn ($approval) => match (true) {
+            in_array($historyRole, ['SPV', 'MGR'], true) && !$signed($approval?->ldr) => 'LDR',
+            $historyRole === 'MGR' && !$signed($approval?->spv) => 'SPV',
+            default => null,
+        };
+        $canApprove = fn ($incident) => $approvalLabel && $incident->troubleshoot
+            && !$signed($incident->getRelation('approval')?->{$approvalField})
+            && !$waitingFor($incident->getRelation('approval'));
 
         $sebaran = $historyDistribution;
         $terbanyak = $sebaran->keys()->first();
@@ -224,7 +241,9 @@
                         <th class="text-center">Safety</th>
                         <th colspan="4" class="text-center">Quality Inspection</th>
                         <th rowspan="2" class="align-middle">Dikerjakan oleh</th>
-                        <th colspan="3" class="text-center">Approval</th>
+                        @if ($approvalLabel)
+                            <th rowspan="2" scope="col" class="align-middle text-center history-approval">Approval <span>{{ $approvalLabel }}</span></th>
+                        @endif
                     </tr>
                     <tr>
                         <th>Result Check</th>
@@ -232,9 +251,6 @@
                         <th>Part</th>
                         <th>Before</th>
                         <th>After</th>
-                        <th>Leader</th>
-                        <th>Supervisor</th>
-                        <th>Manager</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -244,18 +260,10 @@
                             $approval = $henkaten->getRelation('approval');
                             $statusText = !$troubleshoot ? 'Menunggu Troubleshoot' : ($approval?->ldr ? 'Solved' : 'Pending Approval');
                             $statusClass = !$troubleshoot ? 'bg-light-danger' : ($approval?->ldr ? 'bg-light-success' : 'bg-light-warning');
-                            $isLeader = auth()->user()->role === 'LDR';
-                            $isSupervisor = auth()->user()->role === 'SPV';
-                            $isManager = auth()->user()->role === 'MGR';
                             if (request('status') === 'mine' && $troubleshoot) {
-                                $statusText = 'Menunggu Approval ' . auth()->user()->role;
+                                $statusText = 'Menunggu Approval ' . $historyRole;
                                 $statusClass = 'bg-light-warning';
                             }
-                            $approvals = [
-                                'ldr' => ['approved' => $approval?->ldr, 'waiting' => null, 'canApprove' => $isLeader],
-                                'spv' => ['approved' => $approval?->spv, 'waiting' => !$approval?->ldr ? 'Waiting LDR' : null, 'canApprove' => $isSupervisor],
-                                'mgr' => ['approved' => $approval?->mgr, 'waiting' => !$approval?->ldr ? 'Waiting LDR' : (!$approval?->spv ? 'Waiting SPV' : null), 'canApprove' => $isManager],
-                            ];
                         @endphp
                         <tr>
                             <td class="text-nowrap history-sticky">{{ \Carbon\Carbon::parse($henkaten->date)->format('Y-m-d') }}</td>
@@ -301,33 +309,33 @@
                             <td class="text-center">{{ $troubleshoot?->before_treatment ? strtoupper($troubleshoot->before_treatment) : 'N/A' }}</td>
                             <td class="text-center">{{ $troubleshoot?->after_treatment ? strtoupper($troubleshoot->after_treatment) : 'N/A' }}</td>
                             <td>{{ optional($troubleshoot?->employee)->name ?? $troubleshoot?->done_by ?? 'N/A' }}</td>
-                            @foreach ($approvals as $role => $data)
-                                <td class="text-center">
+                            @if ($approvalLabel)
+                                @php
+                                    $approver = $approval?->{$approvalField};
+                                    $pendingRole = $waitingFor($approval);
+                                @endphp
+                                <td class="text-center history-approval">
                                     @if (!$troubleshoot)
                                         <span class="text-muted">N/A</span>
-                                    @elseif ($data['approved'])
-                                        <span class="badge bg-light-success approval-state" title="Approved by {{ $data['approved'] }}">
+                                    @elseif ($signed($approver))
+                                        <span class="badge bg-light-success approval-state" title="Approved by {{ $approver }}">
                                             <i class="ti ti-check"></i> Approved
                                         </span>
-                                    @elseif ($data['waiting'])
+                                    @elseif ($pendingRole)
                                         <span class="badge bg-light-secondary approval-state">
-                                            <i class="ti ti-clock"></i> {{ $data['waiting'] }}
+                                            <i class="ti ti-clock"></i> Waiting {{ $pendingRole }}
                                         </span>
-                                    @elseif ($data['canApprove'])
+                                    @else
                                         <button class="btn btn-primary btn-sm approval-state" type="button" data-bs-toggle="modal" data-bs-target="#{{ $henkaten->id }}Approve">
                                             <i class="ti ti-check"></i> Approve
                                         </button>
-                                    @else
-                                        <span class="badge bg-light-secondary approval-state">
-                                            <i class="ti ti-clock"></i> Waiting {{ strtoupper($role) }}
-                                        </span>
                                     @endif
                                 </td>
-                            @endforeach
+                            @endif
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="21">
+                            <td colspan="{{ $approvalLabel ? 19 : 18 }}">
                                 <div class="empty py-4"><i class="ti ti-database-off"></i><p>{{ request('status') === 'mine' ? 'Tidak ada pekerjaan yang menunggu tindakan Anda sesuai filter ini.' : 'Tidak ada riwayat yang sesuai dengan filter.' }}</p></div>
                             </td>
                         </tr>
@@ -353,6 +361,7 @@
             ])
         @endif
 
+        @continue(!$canApprove($henkaten))
         <div class="modal fade" id="{{ $henkaten->id }}Approve" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST" class="modal-content henkatenApproval">
@@ -374,20 +383,14 @@
     @if ($linkedIncident ?? null)
         @php
             $linkedApproval = $linkedIncident->getRelation('approval');
-            $signed = fn ($value) => filled($value) && $value !== '0';
             $linkedComplete = match ($linkedApproval?->status) {
                 'Leader' => $signed($linkedApproval->ldr),
                 'Supervisor' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv),
                 'Manager' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv) && $signed($linkedApproval->mgr),
                 default => false,
             };
-            $canHandleLinked = !$linkedIncident->troubleshoot && in_array(auth()->user()->role, ['JP', 'LDR'], true);
-            $canApproveLinked = $linkedIncident->troubleshoot && !$linkedComplete && match (auth()->user()->role) {
-                'LDR' => !$signed($linkedApproval?->ldr),
-                'SPV' => $signed($linkedApproval?->ldr) && !$signed($linkedApproval?->spv),
-                'MGR' => $signed($linkedApproval?->ldr) && $signed($linkedApproval?->spv) && !$signed($linkedApproval?->mgr),
-                default => false,
-            };
+            $canHandleLinked = !$linkedIncident->troubleshoot && in_array($historyRole, ['JP', 'LDR'], true);
+            $canApproveLinked = !$linkedComplete && $canApprove($linkedIncident);
         @endphp
         @include('pages.website.partials.henkaten-detail-modal', [
             'henkaten' => $linkedIncident, 'namaLine' => $linkedIncident->line->name,

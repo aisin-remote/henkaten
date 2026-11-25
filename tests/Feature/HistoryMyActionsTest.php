@@ -21,11 +21,11 @@ class HistoryMyActionsTest extends TestCase
         $origin = Origin::create(['name' => 'DC']);
         $line = $this->line($origin);
         $this->incident($line, 'Needs troubleshoot');
-        $this->incident($line, 'Needs LDR', [], true);
+        $needsLeader = $this->incident($line, 'Needs LDR', ['ldr' => '0'], true);
         $this->incident($line, 'No approval row', null, true);
-        $this->incident($line, 'Needs SPV', ['ldr' => 'Leader'], true);
-        $this->incident($line, 'Needs MGR', ['ldr' => 'Leader', 'spv' => 'Supervisor'], true);
-        $this->incident($line, 'Complete', ['ldr' => 'Leader', 'spv' => 'Supervisor', 'mgr' => 'Manager'], true);
+        $needsSupervisor = $this->incident($line, 'Needs SPV', ['ldr' => 'Leader', 'spv' => ''], true);
+        $needsManager = $this->incident($line, 'Needs MGR', ['ldr' => 'Leader', 'spv' => 'Supervisor'], true);
+        $complete = $this->incident($line, 'Complete', ['ldr' => 'Leader', 'spv' => 'Supervisor', 'mgr' => 'Manager'], true);
         $this->incident($line, 'Legacy complete without troubleshoot')->update(['is_done' => '1']);
         $other = Origin::create(['name' => 'MA']);
         $this->incident($this->line($other), 'Other origin');
@@ -37,6 +37,20 @@ class HistoryMyActionsTest extends TestCase
         $this->assertEqualsCanonicalizing($expected, $actual);
         $response->assertSeeText('Perlu tindakan saya');
         if ($role !== 'JP') $response->assertSeeText('Menunggu Approval '.$role);
+
+        $approvalRows = ['LDR' => $needsLeader, 'SPV' => $needsSupervisor, 'MGR' => $needsManager];
+        $approvalLabels = ['LDR' => 'Leader', 'SPV' => 'Supervisor', 'MGR' => 'Manager'];
+        $history = $this->get(route('history', $origin->id))->assertOk();
+        foreach ($approvalRows as $step => $incident) {
+            $header = 'history-approval">Approval <span>'.$approvalLabels[$step].'</span></th>';
+            $action = 'data-bs-target="#'.$incident->id.'Approve"';
+            if ($step === $role) {
+                $history->assertSee($header, false)->assertSee($action, false);
+            } else {
+                $history->assertDontSee($header, false)->assertDontSee($action, false);
+            }
+        }
+        $history->assertDontSee('data-bs-target="#'.$complete->id.'Approve"', false);
     }
 
     public static function roles(): array
