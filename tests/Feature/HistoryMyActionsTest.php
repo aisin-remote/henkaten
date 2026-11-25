@@ -74,42 +74,6 @@ class HistoryMyActionsTest extends TestCase
         $this->assertStringNotContainsString('<img src="'.asset('uploads/ts_henkaten/after.jpg'), $html);
     }
 
-    public function test_review_only_offers_approval_at_the_current_users_turn(): void
-    {
-        $origin = Origin::create(['name' => 'DC']);
-        $line = $this->line($origin);
-        $waitingLeader = $this->incident($line, 'Leader must review', [], true);
-        $waitingSupervisor = $this->incident($line, 'Supervisor must review', ['ldr' => 'Leader'], true);
-        $waitingManager = $this->incident($line, 'Manager may review', ['ldr' => 'Leader', 'spv' => 'Supervisor'], true);
-        $complete = $this->incident($line, 'Already approved', ['ldr' => 'Leader', 'spv' => 'Supervisor', 'mgr' => 'Manager'], true);
-        $unhandled = $this->incident($line, 'Not yet handled');
-
-        $response = $this->actingAs($this->user($origin, 'MGR'))->get(route('history', $origin->id))->assertOk();
-        $dom = new \DOMDocument();
-        @$dom->loadHTML($response->getContent());
-        $xpath = new \DOMXPath($dom);
-        foreach ([$waitingLeader, $waitingSupervisor, $complete, $unhandled] as $record) {
-            $this->assertSame(0, $xpath->query('//template[@data-modal-id="historyReview-'.$record->id.'"]//form')->length);
-        }
-        $form = $xpath->query('//template[@data-modal-id="historyReview-'.$waitingManager->id.'"]//form')->item(0);
-        $this->assertNotNull($form);
-        $this->assertSame('POST', $form->getAttribute('method'));
-        $this->assertSame(route('dashboard.troubleshootApproval'), $form->getAttribute('action'));
-        $this->assertSame($waitingManager->id, $xpath->query('.//input[@name="henkaten_id"]', $form)->item(0)->getAttribute('value'));
-        $this->assertNotEmpty($xpath->query('.//input[@name="_token"]', $form)->item(0)->getAttribute('value'));
-        $response->assertSeeText('Setujui sebagai Manager')->assertSeeText('Menunggu Approval SPV');
-    }
-
-    public function test_linked_review_remains_available_when_filters_hide_the_incident(): void
-    {
-        $origin = Origin::create(['name' => 'DC']);
-        $incident = $this->incident($this->line($origin), 'Linked case', [], true);
-        $this->actingAs($this->user($origin, 'LDR'))
-            ->get(route('history', ['originId' => $origin->id, 'incident' => $incident->id, 'q' => 'no matching case']))
-            ->assertOk()->assertSee('data-modal-id="historyReview-'.$incident->id.'"', false)
-            ->assertSeeText('Linked case')->assertSeeText('Setujui sebagai Leader');
-    }
-
     private function line(Origin $origin): Line
     {
         return Line::create(['origin_id' => $origin->id, 'name' => 'Line', 'photo' => 'AS1.png', 'total_emp' => 1,

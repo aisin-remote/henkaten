@@ -146,7 +146,7 @@
         <div class="card-header">
             <div>
                 <h4 class="card-title">Rincian history</h4>
-                <small class="text-muted">{{ number_format($henkatenHistory->total()) }} kejadian · {{ $showAllHistory ? 'Semua data' : $historyPerPage.' data per halaman' }}</small>
+                <small class="text-muted">{{ number_format($historyTotal) }} kejadian · 10 data per halaman</small>
             </div>
             <form action="{{ route('henkaten.export') }}" method="GET" class="history-export">
                 <input type="date" name="start_date" class="form-control form-control-sm" aria-label="Tanggal mulai" required>
@@ -158,8 +158,6 @@
 
         <form class="history-filterbar" id="historyFilterForm" method="GET" action="{{ url()->current() }}#history-list">
             <input type="hidden" name="status" id="historyStatus" value="{{ request('status') }}">
-            <input type="hidden" name="sort" value="{{ $historySort }}">
-            <input type="hidden" name="direction" value="{{ $historyDirection }}">
             @if(request('status') === 'mine')
                 <select class="form-select form-select-sm" id="historyAction" name="action" aria-label="Filter tindakan saya">
                     <option value="">Semua tindakan saya</option>
@@ -189,110 +187,221 @@
             <a class="btn btn-light btn-sm" id="historyReset" href="{{ url()->current() }}#history-list"><i class="ti ti-filter-off"></i> Reset</a>
         </form>
 
-        @php
-            $historySortUrl = fn($column) => request()->fullUrlWithQuery([
-                'sort' => $column,
-                'direction' => $historySort === $column && $historyDirection === 'asc' ? 'desc' : 'asc',
-                'page' => 1,
-            ]).'#history-list';
-            $historySortIcon = fn($column) => $historySort !== $column
-                ? 'ti-arrows-sort'
-                : ($historyDirection === 'asc' ? 'ti-sort-ascending' : 'ti-sort-descending');
-            $reviewRecords = collect($henkatenHistory->items());
-            if (($linkedIncident ?? null) && !$reviewRecords->contains('id', $linkedIncident->id)) {
-                $reviewRecords->push($linkedIncident);
-            }
-            $historyReviews = $reviewRecords->mapWithKeys(function ($incident) {
-                $troubleshoot = $incident->troubleshoot;
-                $approval = $incident->getRelation('approval');
-                $signed = fn($value) => filled($value) && $value !== '0';
-                $steps = collect(['ldr' => 'Leader', 'spv' => 'Supervisor', 'mgr' => 'Manager'])
-                    ->map(fn($label, $role) => [
-                        'label' => $label, 'name' => $approval?->{$role},
-                        'signed' => $signed($approval?->{$role}),
-                    ]);
-                $nextRole = $troubleshoot ? $steps->search(fn($step) => !$step['signed']) : false;
-                $canApprove = $troubleshoot && $nextRole !== false && strtoupper($nextRole) === auth()->user()->role;
-                return [$incident->id => [
-                    'henkaten' => $incident, 'troubleshoot' => $troubleshoot, 'steps' => $steps,
-                    'nextRole' => $nextRole, 'canApprove' => $canApprove,
-                    'canHandle' => !$troubleshoot && (string) $incident->is_done !== '1' && in_array(auth()->user()->role, ['JP', 'LDR'], true),
-                    'statusText' => !$troubleshoot ? 'Menunggu Troubleshoot' : ($nextRole !== false ? 'Menunggu Approval '.strtoupper($nextRole) : 'Selesai'),
-                    'statusClass' => !$troubleshoot ? 'bg-light-danger' : ($nextRole !== false ? 'bg-light-warning' : 'bg-light-success'),
-                ]];
-            });
-        @endphp
-
-        <div class="history-list-toolbar" aria-label="Urutkan riwayat">
-            <span class="text-muted">Urutkan</span>
-            <a class="history-sort-link {{ $historySort === 'date' ? 'is-active' : '' }}" href="{{ $historySortUrl('date') }}"
-                aria-label="Urutkan tanggal {{ $historySort === 'date' && $historyDirection === 'asc' ? 'menurun' : 'menaik' }}">
-                Tanggal <i class="ti {{ $historySortIcon('date') }}" aria-hidden="true"></i>
-            </a>
-            <a class="history-sort-link {{ $historySort === 'status' ? 'is-active' : '' }}" href="{{ $historySortUrl('status') }}"
-                aria-label="Urutkan status {{ $historySort === 'status' && $historyDirection === 'asc' ? 'menurun' : 'menaik' }}">
-                Status <i class="ti {{ $historySortIcon('status') }}" aria-hidden="true"></i>
-            </a>
+        <div class="history-table-wrap" id="history-list">
+            @php
+                $historySortUrl = fn($column) => request()->fullUrlWithQuery([
+                    'sort' => $column,
+                    'direction' => $historySort === $column && $historyDirection === 'asc' ? 'desc' : 'asc',
+                    'page' => 1,
+                ]).'#history-list';
+                $historySortIcon = fn($column) => $historySort !== $column
+                    ? 'ti-arrows-sort'
+                    : ($historyDirection === 'asc' ? 'ti-sort-ascending' : 'ti-sort-descending');
+            @endphp
+            <table class="table history-detail-table" id="tabelHistory">
+                <thead>
+                    <tr>
+                        <th rowspan="2" class="align-middle history-sticky" aria-sort="{{ $historySort === 'date' ? ($historyDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                            <a class="history-sort-link" href="{{ $historySortUrl('date') }}" title="Urutkan tanggal">
+                                Tanggal <i class="ti {{ $historySortIcon('date') }}" aria-hidden="true"></i>
+                            </a>
+                        </th>
+                        <th rowspan="2" class="align-middle">Tipe</th>
+                        <th rowspan="2" class="align-middle">Line</th>
+                        <th rowspan="2" class="align-middle">Waktu</th>
+                        <th rowspan="2" class="align-middle">Abnormality</th>
+                        <th rowspan="2" class="align-middle">Dokumen Henkaten</th>
+                        <th rowspan="2" class="align-middle">Kategori</th>
+                        <th rowspan="2" class="align-middle">Tabel No.</th>
+                        <th rowspan="2" class="align-middle">Troubleshoot</th>
+                        <th rowspan="2" class="align-middle">Dokumen Troubleshoot</th>
+                        <th rowspan="2" class="align-middle">Waktu Troubleshoot</th>
+                        <th rowspan="2" class="align-middle" aria-sort="{{ $historySort === 'status' ? ($historyDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                            <a class="history-sort-link" href="{{ $historySortUrl('status') }}" title="Urutkan status">
+                                Status <i class="ti {{ $historySortIcon('status') }}" aria-hidden="true"></i>
+                            </a>
+                        </th>
+                        <th class="text-center">Safety</th>
+                        <th colspan="4" class="text-center">Quality Inspection</th>
+                        <th rowspan="2" class="align-middle">Dikerjakan oleh</th>
+                        <th colspan="3" class="text-center">Approval</th>
+                    </tr>
+                    <tr>
+                        <th>Result Check</th>
+                        <th>Report Abnormality</th>
+                        <th>Part</th>
+                        <th>Before</th>
+                        <th>After</th>
+                        <th>Leader</th>
+                        <th>Supervisor</th>
+                        <th>Manager</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($henkatenHistory as $henkaten)
+                        @php
+                            $troubleshoot = $henkaten->troubleshoot;
+                            $approval = $henkaten->getRelation('approval');
+                            $statusText = !$troubleshoot ? 'Menunggu Troubleshoot' : ($approval?->ldr ? 'Solved' : 'Pending Approval');
+                            $statusClass = !$troubleshoot ? 'bg-light-danger' : ($approval?->ldr ? 'bg-light-success' : 'bg-light-warning');
+                            $isLeader = auth()->user()->role === 'LDR';
+                            $isSupervisor = auth()->user()->role === 'SPV';
+                            $isManager = auth()->user()->role === 'MGR';
+                            if (request('status') === 'mine' && $troubleshoot) {
+                                $statusText = 'Menunggu Approval ' . auth()->user()->role;
+                                $statusClass = 'bg-light-warning';
+                            }
+                            $approvals = [
+                                'ldr' => ['approved' => $approval?->ldr, 'waiting' => null, 'canApprove' => $isLeader],
+                                'spv' => ['approved' => $approval?->spv, 'waiting' => !$approval?->ldr ? 'Waiting LDR' : null, 'canApprove' => $isSupervisor],
+                                'mgr' => ['approved' => $approval?->mgr, 'waiting' => !$approval?->ldr ? 'Waiting LDR' : (!$approval?->spv ? 'Waiting SPV' : null), 'canApprove' => $isManager],
+                            ];
+                        @endphp
+                        <tr>
+                            <td class="text-nowrap history-sticky">{{ \Carbon\Carbon::parse($henkaten->date)->format('Y-m-d') }}</td>
+                            <td><span class="badge {{ $peta4M[$kategori4M($henkaten)][1] ?? 'bg-light-secondary' }}">{{ strtoupper($henkaten->{'4M'} ?? '-') }}</span></td>
+                            <td><b>{{ optional($henkaten->line)->name ?? '-' }}</b></td>
+                            <td class="text-nowrap">{{ \Carbon\Carbon::parse($henkaten->date)->format('H:i:s') }}</td>
+                            <td class="history-copy">
+                                @if ($henkaten->case_number)<a class="d-block fw-semibold mb-1" href="{{ route('henkaten.show', $henkaten) }}">{{ $henkaten->case_number }}</a>@endif
+                                {{ $henkaten->abnormality }}
+                                @if ($henkaten->machine_label)<small class="d-block text-muted mt-1">{{ $henkaten->machine_label }}</small>@endif
+                            </td>
+                            <td class="text-center">
+                                @if ($henkaten->photo)
+                                    <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$henkaten->photo) }}" data-attachment="{{ $henkaten->photo }}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Lihat</a>
+                                @else
+                                    <span class="text-muted">Tidak ada</span>
+                                @endif
+                            </td>
+                            <td>{{ $henkaten->category ?: '—' }}</td>
+                            <td class="text-center">{{ $henkaten->table_numbers ?: '—' }}</td>
+                            <td class="history-copy">{{ $troubleshoot?->troubleshoot ?: 'N/A' }}</td>
+                            <td class="text-center">
+                                @if ($troubleshoot?->photo)
+                                    <a class="btn btn-light btn-sm" href="{{ asset('uploads/ts_henkaten/'.$troubleshoot->photo) }}" data-attachment="{{ $troubleshoot->photo }}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Lihat</a>
+                                @else
+                                    <span class="text-muted">N/A</span>
+                                @endif
+                            </td>
+                            <td class="text-nowrap">{{ $troubleshoot ? \Carbon\Carbon::parse($troubleshoot->created_at)->format('Y-m-d H:i:s') : 'N/A' }}</td>
+                            <td class="text-nowrap">
+                                @if ($troubleshoot)
+                                    <span class="badge {{ $statusClass }}">{{ $statusText }}</span>
+                                @else
+                                    <button type="button" class="btn btn-primary btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#historyTroubleshoot-{{ $henkaten->id }}">
+                                        <i class="ti ti-tool"></i> Tangani
+                                    </button>
+                                @endif
+                            </td>
+                            <td class="text-center">{{ $troubleshoot?->result_check ? strtoupper($troubleshoot->result_check) : 'N/A' }}</td>
+                            <td>{{ $troubleshoot?->inspection_report ?: 'N/A' }}</td>
+                            <td>{{ $troubleshoot?->part ?: 'N/A' }}</td>
+                            <td class="text-center">{{ $troubleshoot?->before_treatment ? strtoupper($troubleshoot->before_treatment) : 'N/A' }}</td>
+                            <td class="text-center">{{ $troubleshoot?->after_treatment ? strtoupper($troubleshoot->after_treatment) : 'N/A' }}</td>
+                            <td>{{ optional($troubleshoot?->employee)->name ?? $troubleshoot?->done_by ?? 'N/A' }}</td>
+                            @foreach ($approvals as $role => $data)
+                                <td class="text-center">
+                                    @if (!$troubleshoot)
+                                        <span class="text-muted">N/A</span>
+                                    @elseif ($data['approved'])
+                                        <span class="badge bg-light-success approval-state" title="Approved by {{ $data['approved'] }}">
+                                            <i class="ti ti-check"></i> Approved
+                                        </span>
+                                    @elseif ($data['waiting'])
+                                        <span class="badge bg-light-secondary approval-state">
+                                            <i class="ti ti-clock"></i> {{ $data['waiting'] }}
+                                        </span>
+                                    @elseif ($data['canApprove'])
+                                        <button class="btn btn-primary btn-sm approval-state" type="button" data-bs-toggle="modal" data-bs-target="#{{ $henkaten->id }}Approve">
+                                            <i class="ti ti-check"></i> Approve
+                                        </button>
+                                    @else
+                                        <span class="badge bg-light-secondary approval-state">
+                                            <i class="ti ti-clock"></i> Waiting {{ strtoupper($role) }}
+                                        </span>
+                                    @endif
+                                </td>
+                            @endforeach
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="21">
+                                <div class="empty py-4"><i class="ti ti-database-off"></i><p>{{ request('status') === 'mine' ? 'Tidak ada pekerjaan yang menunggu tindakan Anda sesuai filter ini.' : 'Tidak ada riwayat yang sesuai dengan filter.' }}</p></div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+            @if ($henkatenHistory->total())
+                <div class="history-table-footer">
+                    <span class="text-muted">Menampilkan {{ $henkatenHistory->firstItem() }}–{{ $henkatenHistory->lastItem() }} dari {{ number_format($henkatenHistory->total()) }} data</span>
+                    @unless ($showAllHistory)
+                        {{ $henkatenHistory->onEachSide(1)->links('pagination::bootstrap-5') }}
+                    @endunless
+                </div>
+            @endif
         </div>
-        <div class="history-incident-list" id="history-list">
-            @forelse ($henkatenHistory as $henkaten)
-                @php($review = $historyReviews[$henkaten->id])
-                <article class="history-incident" aria-label="{{ optional($henkaten->line)->name }}: {{ $henkaten->abnormality }}">
-                    <div class="history-incident-line">
-                        <strong>{{ optional($henkaten->line)->name ?? '—' }}</strong>
-                        <small>{{ strtoupper($henkaten->{'4M'} ?? '—') }}</small>
-                    </div>
-                    <div class="history-incident-copy">
-                        @if ($henkaten->case_number)<span class="history-incident-number">{{ $henkaten->case_number }}</span>@endif
-                        <p>{{ $henkaten->abnormality }}</p>
-                        <div class="history-incident-meta">
-                            <time datetime="{{ \Carbon\Carbon::parse($henkaten->date)->toIso8601String() }}">{{ \Carbon\Carbon::parse($henkaten->date)->translatedFormat('j M Y · H:i') }}</time>
-                            @if ($henkaten->category)<span>{{ $henkaten->category }}</span>@endif
-                            @if ($henkaten->machine_label)<span>{{ $henkaten->machine_label }}</span>@endif
-                        </div>
-                    </div>
-                    <div class="history-incident-actions">
-                        <span class="badge {{ $review['statusClass'] }}">{{ $review['statusText'] }}</span>
-                        <button type="button" class="btn btn-sm {{ $review['canApprove'] || $review['canHandle'] ? 'btn-primary' : 'btn-light' }}"
-                            data-bs-toggle="modal" data-bs-target="#historyReview-{{ $henkaten->id }}" data-history-review="historyReview-{{ $henkaten->id }}" aria-haspopup="dialog"
-                            aria-label="{{ $review['canApprove'] ? 'Review' : 'Lihat detail' }} {{ optional($henkaten->line)->name }}">
-                            {{ $review['canApprove'] ? 'Review' : 'Detail' }} <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
-                        </button>
-                    </div>
-                </article>
-            @empty
-                <div class="empty py-4"><i class="ti ti-database-off"></i><p>{{ request('status') === 'mine' ? 'Tidak ada pekerjaan yang menunggu tindakan Anda sesuai filter ini.' : 'Tidak ada riwayat yang sesuai dengan filter.' }}</p></div>
-            @endforelse
-        </div>
-        @if ($henkatenHistory->total())
-            <div class="history-table-footer history-list-footer">
-                <span class="text-muted">Menampilkan {{ $henkatenHistory->firstItem() }}–{{ $henkatenHistory->lastItem() }} dari {{ number_format($henkatenHistory->total()) }} data</span>
-                @unless ($showAllHistory)
-                    {{ $henkatenHistory->onEachSide(1)->links('pagination::bootstrap-5') }}
-                @endunless
-            </div>
-        @endif
     </div>
 
-    @foreach ($historyReviews as $review)
-        @include('pages.website.partials.history-review-modal', $review)
-        @if ($review['canHandle'])
+    @foreach (($linkedIncident ?? null) ? collect([$linkedIncident]) : $henkatenHistory as $henkaten)
+        @if (!$henkaten->troubleshoot)
             @include('pages.website.partials.history-troubleshoot-modal', [
-                'henkaten' => $review['henkaten'], 'originId' => $originId,
+                'henkaten' => $henkaten,
+                'originId' => $originId,
             ])
         @endif
+
+        <div class="modal fade" id="{{ $henkaten->id }}Approve" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST" class="modal-content henkatenApproval">
+                    @csrf
+                    <input type="hidden" name="origin" class="origin-approval" value="{{ $originId }}">
+                    <input type="hidden" name="henkaten_id" value="{{ $henkaten->id }}">
+                    <input type="hidden" name="line" value="{{ $henkaten->line_id }}">
+                    <input type="hidden" name="4M" value="{{ $henkaten->{'4M'} }}">
+                    <input type="hidden" name="status" value="{{ $henkaten->status }}">
+                    <div class="modal-header"><h5 class="modal-title">Konfirmasi approval</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+                    <div class="modal-body">Yakin ingin menyetujui penanganan henkaten ini?</div>
+                    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn btn-primary approveSubmitButton"><span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span><span class="button-text">Approve</span></button></div>
+                </form>
+            </div>
+        </div>
+
     @endforeach
 
+    @if ($linkedIncident ?? null)
+        @php
+            $linkedApproval = $linkedIncident->getRelation('approval');
+            $signed = fn ($value) => filled($value) && $value !== '0';
+            $linkedComplete = match ($linkedApproval?->status) {
+                'Leader' => $signed($linkedApproval->ldr),
+                'Supervisor' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv),
+                'Manager' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv) && $signed($linkedApproval->mgr),
+                default => false,
+            };
+            $canHandleLinked = !$linkedIncident->troubleshoot && in_array(auth()->user()->role, ['JP', 'LDR'], true);
+            $canApproveLinked = $linkedIncident->troubleshoot && !$linkedComplete && match (auth()->user()->role) {
+                'LDR' => !$signed($linkedApproval?->ldr),
+                'SPV' => $signed($linkedApproval?->ldr) && !$signed($linkedApproval?->spv),
+                'MGR' => $signed($linkedApproval?->ldr) && $signed($linkedApproval?->spv) && !$signed($linkedApproval?->mgr),
+                default => false,
+            };
+        @endphp
+        @include('pages.website.partials.henkaten-detail-modal', [
+            'henkaten' => $linkedIncident, 'namaLine' => $linkedIncident->line->name,
+            'approvalRecord' => $linkedApproval, 'showTimeline' => true,
+            'detailActionTarget' => $canHandleLinked ? 'historyTroubleshoot-'.$linkedIncident->id : ($canApproveLinked ? $linkedIncident->id.'Approve' : null),
+            'detailActionLabel' => $canHandleLinked ? 'Tangani' : 'Approve',
+        ])
+    @endif
 @endsection
 
 @push('scripts')
     <script>
         $(function() {
             const filterForm = document.getElementById('historyFilterForm');
-            window.addEventListener('click', function(event) {
-                const trigger = event.target.closest('[data-history-review]');
-                if (trigger) window.pastikanModal(trigger.dataset.historyReview);
-            }, true);
 
             $('#historyLine, #historyType, #historyDate, #historyPerPage, #historyAction').on('change', function() {
                 filterForm.submit();
@@ -306,7 +415,7 @@
                 $('#historyAction').val('');
                 filterForm.submit();
             });
-            $(document).on('submit', '.henkatenApproval', function() {
+            $('.henkatenApproval').on('submit', function() {
                 $(this).find('.approveSubmitButton').prop('disabled', true).find('.spinner-border').removeClass('d-none');
                 $(this).find('.button-text').text('Memproses...');
             });
@@ -319,7 +428,7 @@
                 const failedModal = document.getElementById(@json('historyTroubleshoot-' . old('history_henkaten_id')));
                 if (failedModal) bootstrap.Modal.getOrCreateInstance(failedModal).show();
             @elseif ($linkedIncident ?? null)
-                const detailId = @json('historyReview-'.$linkedIncident->id);
+                const detailId = @json($linkedIncident->id.'Detail');
                 window.pastikanModal(detailId);
                 window.openBsModal(detailId);
             @endif
