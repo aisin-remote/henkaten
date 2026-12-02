@@ -80,6 +80,12 @@ class MachineAndCaseNumberTest extends TestCase
         $this->assertSame('HK-20261124-001', $incident->case_number);
         $this->assertNull($incident->reference->machine_id);
         $this->assertNull($incident->machine_label);
+        $history = $this->get(route('history', ['originId' => $this->origin->id, 'incident' => $incident->id]))->assertOk();
+        if ($type === 'machine') {
+            $history->assertSeeInOrder(['id="'.$incident->id.'Abnormal"', '<span>Mesin</span>', 'Belum dicatat'], false);
+        } else {
+            $history->assertDontSee('<span>Mesin</span>', false);
+        }
         Http::assertNothingSent();
     }
 
@@ -95,6 +101,8 @@ class MachineAndCaseNumberTest extends TestCase
         $incident = Henkaten::with('reference', 'line')->sole();
         $this->assertSame($this->machine->id, $incident->reference->machine_id);
         $this->assertSame('DC-001 · Mesin sensor', $incident->machine_label);
+        $this->get(route('history', ['originId' => $this->origin->id, 'incident' => $incident->id]))
+            ->assertOk()->assertSeeInOrder(['id="'.$incident->id.'Abnormal"', '<span>Mesin</span>', '<strong>DC-001 · Mesin sensor</strong>'], false);
         foreach (['HK-20261124-001', 'DC-001'] as $search) {
             $this->get(route('history', ['originId' => $this->origin->id, 'q' => $search]))
                 ->assertOk()->assertViewHas('henkatenHistory', fn ($rows) => $rows->total() === 1)

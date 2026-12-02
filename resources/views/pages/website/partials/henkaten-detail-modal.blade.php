@@ -86,7 +86,6 @@
                             <h4 class="modal-title" id="detail-title-{{ $hid }}">Detail abnormality</h4>
                             @if ($henkaten->case_number)<strong class="d-block mt-1">{{ $henkaten->case_number }}</strong>@endif
                             <p>{{ $namaLine }} · {{ \Carbon\Carbon::parse($henkaten->date)->translatedFormat('j F Y, H:i') }}</p>
-                            @if ($henkaten->machine_label)<p>{{ $henkaten->machine_label }}</p>@endif
                         </div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
@@ -135,6 +134,17 @@
                     <div class="tab-content line-detail-content">
                         <div class="tab-pane fade show active" id="{{ $hid }}Abnormal" role="tabpanel">
                             <div class="line-detail-grid">
+                                @if (strtolower((string) $henkaten->{'4M'}) === 'machine')
+                                    @php($machineLabel = $henkaten->machine_label)
+                                    <div class="line-detail-field is-wide">
+                                        <span>Mesin</span>
+                                        @if ($machineLabel)
+                                            <strong>{{ $machineLabel }}</strong>
+                                        @else
+                                            <strong class="text-muted">Belum dicatat</strong>
+                                        @endif
+                                    </div>
+                                @endif
                                 <div class="line-detail-field is-wide">
                                     <span>Henkaten table</span>
                                     @forelse ($selectedTables as $table)
