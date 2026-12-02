@@ -258,7 +258,7 @@ class PlanningSebagianPosTest extends TestCase
         $replacement->update(['role' => 'JP']);
 
         $this->get('/employee/planning/'.$this->origin->id.'?active_from='.$operator->active_from)
-            ->assertOk()->assertSeeText('Ubah JP/MH')->assertSee('name="jp_id"', false)->assertSee('name="mh_id"', false);
+            ->assertOk()->assertSee('aria-label="Ubah JP/MH"', false)->assertSee('name="jp_id"', false)->assertSee('name="mh_id"', false);
         $this->patch(route('planning.roles.update'), $this->rolePayload($jpBefore, $replacement->id, ''))
             ->assertSessionHasNoErrors()->assertSessionHas('success');
 

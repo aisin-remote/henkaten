@@ -230,22 +230,18 @@
             </div>
 
             <div class="drawer-body">
-                <div data-planning-roles-summary class="mb-3">
-                    <div class="d-flex justify-content-end mb-2">
-                        <button type="button" class="btn btn-light btn-sm" data-edit-planning-roles
-                            aria-controls="roles-{{ $modalId }}" aria-expanded="false">
-                            <i class="ti ti-pencil" aria-hidden="true"></i> Ubah JP/MH
-                        </button>
-                    </div>
-                    <div class="row g-2">
+                <div data-planning-roles-summary class="kpi px-3 py-2 mb-3">
+                    <div class="planning-roles-grid">
                         @foreach ($roleAssignments as $label => $assignments)
-                            <div class="col-6">
-                                <div class="kpi py-2 h-100">
-                                    <div class="k">{{ $label }}</div>
-                                    <div class="small text-break">{{ $roleNames($assignments) ?: 'Belum diisi' }}</div>
-                                </div>
+                            <div>
+                                <div class="k">{{ $label }}</div>
+                                <div class="small text-break">{{ $roleNames($assignments) ?: 'Belum diisi' }}</div>
                             </div>
                         @endforeach
+                        <button type="button" class="btn btn-light btn-sm planning-role-edit" data-edit-planning-roles
+                            aria-label="Ubah JP/MH" aria-controls="roles-{{ $modalId }}" aria-expanded="false">
+                            <i class="ti ti-pencil" aria-hidden="true"></i> Ubah
+                        </button>
                     </div>
                 </div>
 
