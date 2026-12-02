@@ -10,6 +10,7 @@ use App\Models\Line;
 use App\Models\MhActive;
 use App\Models\Origin;
 use App\Models\PicActive;
+use App\Models\PicAttendance;
 use App\Models\Position;
 use App\Models\Shift;
 use App\Models\Skill;
@@ -242,6 +243,51 @@ class PlanningSebagianPosTest extends TestCase
 
         $this->assertNotNull($assignment->fresh());
         $this->assertNotNull($attendance->fresh());
+    }
+
+    public function test_jp_and_mh_can_be_edited_for_one_period_without_changing_operators(): void
+    {
+        $this->kirim([1 => $this->operator[1]->id])->assertSessionMissing('error');
+        $operator = EmployeeActive::sole();
+        $jpBefore = PicActive::sole();
+        $otherPeriod = $jpBefore->replicate();
+        $otherPeriod->active_from = now()->addWeeks(2)->toDateString();
+        $otherPeriod->expired_at = now()->addWeeks(2)->endOfWeek()->toDateString();
+        $otherPeriod->save();
+        $replacement = $this->operator[2];
+        $replacement->update(['role' => 'JP']);
+
+        $this->get('/employee/planning/'.$this->origin->id.'?active_from='.$operator->active_from)
+            ->assertOk()->assertSeeText('Ubah JP/MH')->assertSee('name="jp_id"', false)->assertSee('name="mh_id"', false);
+        $this->patch(route('planning.roles.update'), $this->rolePayload($jpBefore, $replacement->id, ''))
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        $this->assertSame($replacement->id, PicActive::where('active_from', $operator->active_from)->sole()->employee_id);
+        $this->assertSame($jpBefore->employee_id, $otherPeriod->fresh()->employee_id);
+        $this->assertSame($operator->id, EmployeeActive::sole()->id);
+        $this->assertSame(0, MhActive::count());
+    }
+
+    public function test_existing_jp_attendance_allows_mh_edit_and_protects_the_jp(): void
+    {
+        $this->kirim([])->assertSessionMissing('error');
+        $jp = PicActive::sole();
+        $attendance = PicAttendance::create(['pic_active_id' => $jp->id, 'time_in' => '06:00:00']);
+
+        $this->patch(route('planning.roles.update'), $this->rolePayload($jp, '__keep', $this->operator[3]->id))
+            ->assertSessionHasNoErrors();
+        $this->patch(route('planning.roles.update'), $this->rolePayload($jp, '', ''))
+            ->assertSessionHasErrors('jp_id');
+
+        $this->assertSame($jp->id, $attendance->fresh()->pic_active_id);
+        $this->assertSame($this->operator[3]->id, MhActive::sole()->employee_id);
+        $this->assertSame(0, EmployeeActive::count());
+    }
+
+    private function rolePayload(PicActive $plan, string $jp, string $mh): array
+    {
+        return ['line' => $plan->line_id, 'shift' => $plan->shift_id,
+            'active_from' => $plan->active_from, 'expired_at' => $plan->expired_at, 'jp_id' => $jp, 'mh_id' => $mh];
     }
 
     public function test_line_asan_tetap_boleh_diisi_sebagian(): void

@@ -168,6 +168,16 @@ test('planning compares skill type and minimum level in trial as in normal accou
     assert.equal(act(empty,'planning.save',plan).planning.length,2);
 });
 
+test('editing JP and MH preserves operator assignments and protects JP attendance', () => {
+    const state = act(seedTrial(now), 'context', {role:'SPV'});
+    const changed = act(state, 'planning.roles', {id:'plan-1',jpId:'emp-7',mhId:'emp-3'});
+    assert.deepEqual(changed.planning[0].assignments, state.planning[0].assignments);
+    assert.equal(changed.planning[0].jpId, 'emp-7');
+    assert.equal(changed.planning[0].mhId, 'emp-3');
+    const attended = act(state, 'attendance', {npk:'900005',present:true});
+    assert.throws(() => act(attended,'planning.roles',{id:'plan-1',jpId:'',mhId:'emp-3'}), /riwayat kehadiran/);
+});
+
 test('master changes, origin status and reporting stay inside the supplied snapshot', () => {
     let state = seedTrial(now);
     assert.throws(() => act(state, 'master.save', {collection:'origins',row:{name:'BARU'}}), /Admin/);

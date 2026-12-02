@@ -31,14 +31,14 @@
         $berjalan = collect($papan)->flatten(1)->filter(fn($p) => $p['berjalan'])->count();
         $kedaluwarsa = collect($papan)->flatten(1)->count() - $berjalan;
 
-        $pjLine = function ($koleksi, $lineId, $shiftId) {
-            return collect($koleksi)
-                ->where('line_id', $lineId)
-                ->where('shift_id', $shiftId)
-                ->map(fn($p) => optional($p->employee)->name)
-                ->filter()
-                ->implode(', ');
-        };
+        $rolePeriod = fn ($line, $shift, $start, $end) => implode('|', [$line, $shift, $start, $end]);
+        $groupRoles = fn ($assignments) => $assignments->groupBy(fn ($row) =>
+            $rolePeriod($row->line_id, $row->shift_id, $row->active_from, $row->expired_at));
+        $jpByPeriod = $groupRoles($activePics);
+        $mhByPeriod = $groupRoles($activeMhs);
+        $roleNames = fn ($assignments) => collect($assignments)->pluck('employee.name')->filter()->unique()->implode(', ');
+        $planningRoleOptions = ['jp' => $pics->map->only(['id', 'name'])->values(),
+            'mh' => ($planningMhCandidates ?? $operators)->map->only(['id', 'name'])->values()];
 
         $inisial = fn($nama) => collect(explode(' ', (string) $nama))->take(2)->map(fn($p) => mb_substr($p, 0, 1))->implode('');
         $minimumPerPos = collect($minimumSkills ?? [])->groupBy(fn($minimum) => $minimum->line_id.'|'.$minimum->pos);
@@ -167,8 +167,9 @@
                                     </div>
                                 </div>
                                 @php
-                                    $jpName = $pjLine($activePics, $line->id, $shift->id) ?: 'belum diisi';
-                                    $mhName = $pjLine($activeMhs, $line->id, $shift->id) ?: 'belum diisi';
+                                    $periodKey = $rolePeriod($line->id, $shift->id, $sel['mulai'], $sel['selesai']);
+                                    $jpName = $roleNames($jpByPeriod->get($periodKey)) ?: 'belum diisi';
+                                    $mhName = $roleNames($mhByPeriod->get($periodKey)) ?: 'belum diisi';
                                 @endphp
                                 <div class="plan-meta">
                                     <span>JP</span>
@@ -202,6 +203,8 @@
             [$namaShift, $namaLine, $mulai, $selesai, $lineId, $shiftId] = explode('|', $kunci);
             $modalId = Str::slug($namaShift . $namaLine . $mulai . $selesai . $lineId . $shiftId);
             $berjalan = \Carbon\Carbon::parse($selesai)->endOfDay()->isFuture();
+            $periodKey = $rolePeriod($lineId, $shiftId, $mulai, $selesai);
+            $roleAssignments = ['JP' => $jpByPeriod->get($periodKey, collect()), 'MH' => $mhByPeriod->get($periodKey, collect())];
             $data = [
                 'employees_id' => collect($anggota)->pluck('employee_id')->all(),
                 'shift' => $shiftId,
@@ -227,16 +230,54 @@
             </div>
 
             <div class="drawer-body">
-                <div class="d-flex gap-2 mb-3">
-                    <div class="kpi flex-fill py-2">
-                        <div class="k">JP</div>
-                        <div style="font-size:14px">{{ $pjLine($activePics, $lineId, $shiftId) ?: '—' }}</div>
+                <div data-planning-roles-summary class="mb-3">
+                    <div class="d-flex justify-content-end mb-2">
+                        <button type="button" class="btn btn-light btn-sm" data-edit-planning-roles
+                            aria-controls="roles-{{ $modalId }}" aria-expanded="false">
+                            <i class="ti ti-pencil" aria-hidden="true"></i> Ubah JP/MH
+                        </button>
                     </div>
-                    <div class="kpi flex-fill py-2">
-                        <div class="k">MH</div>
-                        <div style="font-size:14px">{{ $pjLine($activeMhs, $lineId, $shiftId) ?: '—' }}</div>
+                    <div class="row g-2">
+                        @foreach ($roleAssignments as $label => $assignments)
+                            <div class="col-6">
+                                <div class="kpi py-2 h-100">
+                                    <div class="k">{{ $label }}</div>
+                                    <div class="small text-break">{{ $roleNames($assignments) ?: 'Belum diisi' }}</div>
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
                 </div>
+
+                <form id="roles-{{ $modalId }}" data-planning-roles-form class="mb-3"
+                    action="{{ route('planning.roles.update') }}" method="POST" hidden>
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="line" value="{{ $lineId }}">
+                    <input type="hidden" name="shift" value="{{ $shiftId }}">
+                    <input type="hidden" name="active_from" value="{{ $mulai }}">
+                    <input type="hidden" name="expired_at" value="{{ $selesai }}">
+                    @foreach ($roleAssignments as $label => $assignments)
+                        @php
+                            $role = strtolower($label);
+                            $currentIds = $assignments->pluck('employee_id')->unique();
+                        @endphp
+                        <div class="mb-2">
+                            <label class="form-label" for="{{ $role }}-{{ $modalId }}">{{ $label }}</label>
+                            <select class="form-select form-select-sm" id="{{ $role }}-{{ $modalId }}" name="{{ $role }}_id"
+                                data-planning-role="{{ $role }}" data-current-id="{{ $currentIds->count() === 1 ? $currentIds->first() : '' }}">
+                                <option value="__keep">{{ $roleNames($assignments) ?: 'Belum diisi' }}</option>
+                                @if ($assignments->isNotEmpty())
+                                    <option value="">Kosongkan</option>
+                                @endif
+                            </select>
+                        </div>
+                    @endforeach
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-primary btn-sm flex-fill">Simpan JP/MH</button>
+                        <button type="button" class="btn btn-light btn-sm" data-cancel-planning-roles>Batal</button>
+                    </div>
+                </form>
 
                 <div class="d-flex align-items-center mb-2">
                     <span class="d-label">Operator ({{ count($anggota) }})</span>
@@ -458,6 +499,7 @@
 @push('scripts')
     <script>
         const employees = @json($planningOperators);
+        const planningRoleOptions = @json($planningRoleOptions);
         const planningMaps = @json($planningMaps);
         const planningCoordinateScale = 10.8;
 
@@ -625,6 +667,31 @@
         document.addEventListener('click', function(e) {
             var panel = e.target.closest('.drawer');
             if (!panel) return;
+
+            const editRoles = e.target.closest('[data-edit-planning-roles]');
+            if (editRoles) {
+                const form = panel.querySelector('[data-planning-roles-form]');
+                form.querySelectorAll('[data-planning-role]:not([data-loaded])').forEach(select => {
+                    for (const employee of planningRoleOptions[select.dataset.planningRole]) {
+                        if (employee.id !== select.dataset.currentId) select.add(new Option(employee.name, employee.id));
+                    }
+                    select.dataset.loaded = '1';
+                });
+                panel.querySelector('[data-planning-roles-summary]').hidden = true;
+                editRoles.setAttribute('aria-expanded', 'true');
+                form.hidden = false;
+                form.querySelector('select').focus();
+            }
+
+            if (e.target.closest('[data-cancel-planning-roles]')) {
+                const form = panel.querySelector('[data-planning-roles-form]');
+                const edit = panel.querySelector('[data-edit-planning-roles]');
+                form.reset();
+                form.hidden = true;
+                panel.querySelector('[data-planning-roles-summary]').hidden = false;
+                edit.setAttribute('aria-expanded', 'false');
+                edit.focus();
+            }
 
             if (e.target.closest('[data-mode-ubah]')) {
                 panel.querySelectorAll('[data-operator-select]:not([data-loaded])').forEach(select => {

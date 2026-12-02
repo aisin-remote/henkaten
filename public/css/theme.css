@@ -2004,10 +2004,10 @@ button.position-map-marker:active { cursor: grabbing; }
 @media (min-width: 1024px) {
     :root[data-sidebar='ikon'] .app-nav { overflow: visible; padding: 4px 12px 20px; }
     :root[data-sidebar='ikon'] .app-nav-pill { display: none; }
-    :root[data-sidebar='ikon'] .app-nav-section { margin-bottom: 4px; }
+    :root[data-sidebar='ikon'] .app-nav-section { --rail-button-size: 52px; --rail-menu-gap: 12px; margin-bottom: 4px; }
     :root[data-sidebar='ikon'] .app-nav-group {
-        width: 52px;
-        height: 52px;
+        width: var(--rail-button-size);
+        height: var(--rail-button-size);
         justify-content: center;
         padding: 0;
         margin: 0;
@@ -2020,7 +2020,7 @@ button.position-map-marker:active { cursor: grabbing; }
     :root[data-sidebar='ikon'] .app-nav-sub[hidden] {
         position: absolute;
         top: 0;
-        left: 64px;
+        left: calc(var(--rail-button-size) + var(--rail-menu-gap));
         z-index: 1060;
         display: none !important;
         width: 240px;
@@ -2037,6 +2037,15 @@ button.position-map-marker:active { cursor: grabbing; }
         box-shadow: var(--sh-lift);
     }
     :root[data-sidebar='ikon'] .app-nav-section.is-rail-open .app-nav-sub { display: block !important; animation: rail-menu-in .18s var(--ease) both; }
+    :root[data-sidebar='ikon'] .app-nav-section.is-rail-open::after {
+        /* Keep the section hovered while the pointer crosses to the flyout. */
+        content: '';
+        position: absolute;
+        top: 0;
+        left: var(--rail-button-size);
+        width: var(--rail-menu-gap);
+        height: var(--rail-button-size);
+    }
     :root[data-sidebar='ikon'] .app-nav-flyout-title { display: block; padding: 6px 12px 8px; color: var(--c-ink); font-size: 14px; }
     /*
      * HANYA padding yang diubah di sini. Sebelumnya baris ini juga memberi

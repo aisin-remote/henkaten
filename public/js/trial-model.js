@@ -315,6 +315,20 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (previous && state.attendance.some(row => row.planId === plan.id) && JSON.stringify(previous) !== JSON.stringify(plan)) fail('Planning sudah memiliki attendance. Buat planning pada tanggal lain.');
         state.planning = state.planning.filter(row => row.id !== plan.id);
         if (assignments.length || plan.jpId || plan.mhId) state.planning.push(plan);
+    } else if (action === 'planning.roles') {
+        if (!['ADMIN', 'LDR', 'SPV', 'MGR'].includes(state.role)) fail('Peran ini tidak dapat mengubah planning.');
+        const plan = find(state.planning, payload.id, 'Planning');
+        const line = find(state.lines, plan.lineId, 'Line');
+        activeOrigin(state, line.originId);
+        const employees = state.employees.filter(employee => employee.originId === line.originId);
+        if (payload.jpId && payload.jpId !== plan.jpId) find(employees.filter(employee => !['Operator', 'MH'].includes(employee.role)), payload.jpId, 'JP');
+        if (payload.mhId && payload.mhId !== plan.mhId) find(employees.filter(employee => ['Operator', 'JP', 'MH'].includes(employee.role)), payload.mhId, 'MH');
+        if (plan.jpId && plan.jpId !== payload.jpId && state.attendance.some(row => row.planId === plan.id && row.employeeId === plan.jpId)) {
+            fail('JP sudah memiliki riwayat kehadiran pada planning ini.');
+        }
+        plan.jpId = payload.jpId;
+        plan.mhId = payload.mhId;
+        if (!plan.assignments.length && !plan.jpId && !plan.mhId) state.planning = state.planning.filter(row => row.id !== plan.id);
     } else if (action === 'planning.delete') {
         if (!['ADMIN', 'LDR', 'SPV', 'MGR'].includes(state.role)) fail('Peran ini tidak dapat menghapus planning.');
         if (state.attendance.some(row => row.planId === payload.id)) fail('Planning sudah memiliki attendance.');

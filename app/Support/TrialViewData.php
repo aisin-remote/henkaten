@@ -143,9 +143,9 @@ class TrialViewData
                 return (object) ['employee_id' => $a['employeeId'], 'name' => $employee?->name, 'npk' => $employee?->npk,
                     'pos_id' => $a['posId'], 'pos' => $line->position->firstWhere('id', $a['posId'])?->pos];
             })->all();
-            if ((! $isAttendanceHistory && $plan['shiftId'] !== $state['shiftId'])
+            if ($page !== 'planning' && ((! $isAttendanceHistory && $plan['shiftId'] !== $state['shiftId'])
                 || (($plan['from'] > $attendanceDate->toDateString() || $plan['to'] < $attendanceDate->toDateString())
-                    && ! in_array($plan['id'], $scannedPlans, true))) {
+                    && ! in_array($plan['id'], $scannedPlans, true)))) {
                 continue;
             }
             foreach ([...$plan['assignments'], ['employeeId' => $plan['jpId'] ?? '', 'kind' => 'jp'], ['employeeId' => $plan['mhId'] ?? '', 'kind' => 'mh']] as $assignment) {
@@ -213,6 +213,11 @@ class TrialViewData
         ];
         if ($page === 'skillMatrix') {
             $data['skills'] = $docs('skillMatrix');
+        }
+        if ($page === 'planning') {
+            $data['operators'] = $masterEmployee->whereIn('role', ['Operator', 'JP']);
+            $data['pics'] = $masterEmployee->whereNotIn('role', ['Operator', 'MH']);
+            $data['planningMhCandidates'] = $masterEmployee->whereIn('role', ['Operator', 'JP', 'MH']);
         }
         $paths = ['planning' => '/employee/planning', 'active' => '/employee/active', 'attendance' => '/attendance',
             'attendanceHistory' => '/attendance/history',

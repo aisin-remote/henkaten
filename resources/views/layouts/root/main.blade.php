@@ -273,6 +273,7 @@
             var nav = document.querySelector('.app-nav');
             var navPill = nav.querySelector('.app-nav-pill');
             var kurangiGerak = matchMedia('(prefers-reduced-motion: reduce)');
+            var railCloseTimer;
 
             function sidebarRingkas() {
                 return desktopSidebar.matches && root.getAttribute('data-sidebar') === 'ikon';
@@ -316,17 +317,20 @@
             }
 
             function tutupRail() {
+                clearTimeout(railCloseTimer);
                 document.querySelectorAll('.app-nav-section.is-rail-open').forEach(function(section) {
                     section.classList.remove('is-rail-open');
                     var sub = section.querySelector('.app-nav-sub');
                     sub.hidden = section.dataset.railWasHidden === 'true';
                     delete section.dataset.railWasHidden;
-                    section.querySelector('.app-nav-group').setAttribute('aria-expanded', 'false');
+                    section.querySelector('.app-nav-group').setAttribute('aria-expanded', String(!sidebarRingkas() && !sub.hidden));
                 });
             }
 
             function bukaRail(section) {
                 if (!sidebarRingkas()) return;
+                clearTimeout(railCloseTimer);
+                if (section.classList.contains('is-rail-open')) return;
                 tutupRail();
                 var sub = section.querySelector('.app-nav-sub');
                 section.dataset.railWasHidden = String(sub.hidden);
@@ -403,8 +407,12 @@
                 section.addEventListener('pointerenter', function(e) {
                     if (e.pointerType !== 'touch') bukaRail(section);
                 });
-                section.addEventListener('pointerleave', function() {
-                    if (sidebarRingkas()) tutupRail();
+                section.addEventListener('pointerleave', function(e) {
+                    if (e.pointerType === 'touch' || !sidebarRingkas() || !section.classList.contains('is-rail-open')) return;
+                    clearTimeout(railCloseTimer);
+                    railCloseTimer = setTimeout(function() {
+                        if (!section.matches(':hover') && !section.querySelector(':focus-visible')) tutupRail();
+                    }, 240);
                 });
                 section.querySelector('.app-nav-group').addEventListener('focus', function() { bukaRail(section); });
                 section.addEventListener('focusout', function(e) {

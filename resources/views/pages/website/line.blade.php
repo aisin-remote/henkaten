@@ -379,7 +379,7 @@
     @php $overallClass = ['RUNNING' => 'is-run', 'HENKATEN' => 'is-hen', 'STOP' => 'is-stop', 'OFF' => 'is-off'][$overall_status] ?? 'is-off'; @endphp
     <div class="overall {{ $overallClass }}">
         <div class="bigstate"><i class="sh sh-{{ $shape_status }}"></i><div><div class="d-label">Status line</div><div class="overall-badge">{{ $overall_status }}</div></div></div>
-        <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Kasus belum selesai</div><b>{{ $pendingHistoryCount }}</b></div></div>
+        <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Case Open</div><b>{{ $pendingHistoryCount }}</b></div></div>
     </div>
 
     @php

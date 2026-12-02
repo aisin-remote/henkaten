@@ -122,6 +122,11 @@ async function mutate(url,data) {
         const assignments=positions.map((pos,i)=>({posId:line.positions.find(p=>p.id===pos || p.label===pos)?.id,employeeId:employees[i]}));
         const from=read(data,'active_from'), end=new Date(from+'T12:00:00'); end.setDate(end.getDate()+(7-end.getDay())%7);
         await save('planning.save',{lineId:line.id,shiftId:read(data,'shift'),from,to:today(end),jpId:read(data,'pic_name[]','pic_name'),mhId:read(data,'mh_name'),assignments});
+    } else if(path.includes('/planning/roles')) {
+        const plan=state.planning.find(p=>p.lineId===read(data,'line') && p.shiftId===read(data,'shift') && p.from===read(data,'active_from') && p.to===read(data,'expired_at'));
+        if(!plan) throw new Error('Planning tidak ditemukan.');
+        const jp=read(data,'jp_id'), mh=read(data,'mh_id');
+        await save('planning.roles',{id:plan.id,jpId:jp==='__keep'?plan.jpId:jp,mhId:mh==='__keep'?plan.mhId:mh});
     } else if(path.includes('/planning/employees')) {
         const plan=existingPlan(data); if(!plan) throw new Error('Planning tidak ditemukan.');
         await save('planning.save',{...plan,assignments:data.getAll('pos_id[]').map((pos,i)=>({posId:pos,employeeId:data.getAll('employee_id[]')[i]}))});
