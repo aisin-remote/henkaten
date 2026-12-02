@@ -178,6 +178,18 @@ test('editing JP and MH preserves operator assignments and protects JP attendanc
     assert.throws(() => act(attended,'planning.roles',{id:'plan-1',jpId:'',mhId:'emp-3'}), /riwayat kehadiran/);
 });
 
+test('one trial team change saves roles and positions while retaining operator attendance', () => {
+    const state = act(seedTrial(now), 'context', {role:'SPV'});
+    const assignments = [state.planning[0].assignments[0], {posId:'pos-1-2',employeeId:'emp-3'}];
+    const changed = act(state,'planning.roles',{id:'plan-1',jpId:'emp-7',mhId:'',assignments});
+
+    assert.deepEqual(changed.planning[0].assignments, assignments);
+    assert.equal(changed.planning[0].jpId, 'emp-7');
+    assert.equal(changed.planning[0].mhId, '');
+    assert.deepEqual(changed.attendance, state.attendance);
+    assert.throws(() => act(state,'planning.roles',{id:'plan-1',jpId:'emp-7',mhId:'',assignments:assignments.slice(1)}), /riwayat kehadiran/);
+});
+
 test('master changes, origin status and reporting stay inside the supplied snapshot', () => {
     let state = seedTrial(now);
     assert.throws(() => act(state, 'master.save', {collection:'origins',row:{name:'BARU'}}), /Admin/);

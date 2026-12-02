@@ -230,62 +230,27 @@
             </div>
 
             <div class="drawer-body">
-                <div data-planning-roles-summary class="kpi px-3 py-2 mb-3">
-                    <div class="planning-roles-grid">
-                        @foreach ($roleAssignments as $label => $assignments)
-                            <div>
-                                <div class="k">{{ $label }}</div>
-                                <div class="small text-break">{{ $roleNames($assignments) ?: 'Belum diisi' }}</div>
-                            </div>
-                        @endforeach
-                        <button type="button" class="btn btn-light btn-sm planning-role-edit" data-edit-planning-roles
-                            aria-label="Ubah JP/MH" aria-controls="roles-{{ $modalId }}" aria-expanded="false">
-                            <i class="ti ti-pencil" aria-hidden="true"></i> Ubah
-                        </button>
-                    </div>
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <span class="d-label">Tim planning</span>
+                    <button type="button" class="btn btn-light btn-sm" data-edit-planning-team
+                        aria-controls="team-{{ $modalId }}" aria-expanded="false">
+                        <i class="ti ti-pencil" aria-hidden="true"></i> Ubah tim
+                    </button>
                 </div>
 
-                <form id="roles-{{ $modalId }}" data-planning-roles-form class="mb-3"
-                    action="{{ route('planning.roles.update') }}" method="POST" hidden>
-                    @csrf
-                    @method('PATCH')
-                    <input type="hidden" name="line" value="{{ $lineId }}">
-                    <input type="hidden" name="shift" value="{{ $shiftId }}">
-                    <input type="hidden" name="active_from" value="{{ $mulai }}">
-                    <input type="hidden" name="expired_at" value="{{ $selesai }}">
-                    @foreach ($roleAssignments as $label => $assignments)
-                        @php
-                            $role = strtolower($label);
-                            $currentIds = $assignments->pluck('employee_id')->unique();
-                        @endphp
-                        <div class="mb-2">
-                            <label class="form-label" for="{{ $role }}-{{ $modalId }}">{{ $label }}</label>
-                            <select class="form-select form-select-sm" id="{{ $role }}-{{ $modalId }}" name="{{ $role }}_id"
-                                data-planning-role="{{ $role }}" data-current-id="{{ $currentIds->count() === 1 ? $currentIds->first() : '' }}">
-                                <option value="__keep">{{ $roleNames($assignments) ?: 'Belum diisi' }}</option>
-                                @if ($assignments->isNotEmpty())
-                                    <option value="">Kosongkan</option>
-                                @endif
-                            </select>
+                <div data-planning-team-summary>
+                    <div class="kpi px-3 py-2 mb-3">
+                        <div class="row g-2">
+                            @foreach ($roleAssignments as $label => $assignments)
+                                <div class="col-12 col-sm-6">
+                                    <div class="k">{{ $label }}</div>
+                                    <div class="small text-break">{{ $roleNames($assignments) ?: 'Belum diisi' }}</div>
+                                </div>
+                            @endforeach
                         </div>
-                    @endforeach
-                    <div class="d-flex gap-2 mt-3">
-                        <button type="submit" class="btn btn-primary btn-sm flex-fill">Simpan JP/MH</button>
-                        <button type="button" class="btn btn-light btn-sm" data-cancel-planning-roles>Batal</button>
                     </div>
-                </form>
 
-                <div class="d-flex align-items-center mb-2">
-                    <span class="d-label">Operator ({{ count($anggota) }})</span>
-                    @if ($lines->firstWhere('id', $lineId)?->position->isNotEmpty())
-                        <button type="button" class="btn btn-light btn-sm ms-auto" data-mode-ubah>
-                            <i class="ti ti-pencil"></i> Ubah
-                        </button>
-                    @endif
-                </div>
-
-                {{-- tampilan baca --}}
-                <div data-lihat>
+                    <div class="d-label mb-2">Operator ({{ count($anggota) }})</div>
                     @foreach ($anggota as $emp)
                         <div class="person">
                             <span class="av">{{ strtoupper($inisial($emp->name ?? '')) }}</span>
@@ -302,20 +267,48 @@
                     @endforeach
                 </div>
 
-                {{-- tampilan ubah: pos tetap, orangnya yang ditukar --}}
-                <form data-ubah-operator action="{{ route('planning.employees.update') }}" method="POST" hidden>
+                @php
+                    $positions = $lines->firstWhere('id', $lineId)?->position->sortBy('pos') ?? collect();
+                    $operatorPerPos = collect($anggota)->unique('pos_id');
+                    $hasDuplicateOperators = $operatorPerPos->count() < count($anggota);
+                @endphp
+                <form id="team-{{ $modalId }}" data-planning-team-form @if ($hasDuplicateOperators) data-duplicate-operators @endif
+                    action="{{ route('planning.roles.update') }}" method="POST" hidden>
                     @csrf
+                    @method('PATCH')
                     <input type="hidden" name="line" value="{{ $lineId }}">
                     <input type="hidden" name="shift" value="{{ $shiftId }}">
                     <input type="hidden" name="active_from" value="{{ $mulai }}">
+                    <input type="hidden" name="expired_at" value="{{ $selesai }}">
 
-                    @php $operatorPerPos = collect($anggota)->unique('pos_id'); @endphp
-                    @if ($operatorPerPos->count() < count($anggota))
+                    <div class="row g-2 mb-3">
+                        @foreach ($roleAssignments as $label => $assignments)
+                            @php
+                                $role = strtolower($label);
+                                $currentIds = $assignments->pluck('employee_id')->unique();
+                            @endphp
+                            <div class="col-12 col-sm-6">
+                                <label class="form-label" for="{{ $role }}-{{ $modalId }}">{{ $label }}</label>
+                                <select class="form-select form-select-sm" id="{{ $role }}-{{ $modalId }}" name="{{ $role }}_id"
+                                    data-planning-role="{{ $role }}" data-current-id="{{ $currentIds->count() === 1 ? $currentIds->first() : '' }}">
+                                    <option value="__keep">{{ $roleNames($assignments) ?: 'Belum diisi' }}</option>
+                                    @if ($assignments->isNotEmpty())
+                                        <option value="">Kosongkan</option>
+                                    @endif
+                                </select>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    @if ($positions->isNotEmpty())
+                        <div class="d-label mb-2">Operator per pos</div>
+                    @endif
+                    @if ($hasDuplicateOperators)
                         <p class="text-warning" role="status">
                             Ada penempatan ganda. Pilih satu operator yang benar untuk setiap pos, lalu simpan.
                         </p>
                     @endif
-                    @foreach ($lines->firstWhere('id', $lineId)?->position->sortBy('pos') ?? [] as $position)
+                    @foreach ($positions as $position)
                         @php $emp = $operatorPerPos->firstWhere('pos_id', $position->id); @endphp
                         <div class="mb-2">
                             <label class="form-label" for="emp-{{ $modalId }}-{{ $loop->index }}">
@@ -323,7 +316,7 @@
                             </label>
                             <input type="hidden" name="pos_id[]" value="{{ $position->id }}">
                             <select class="form-select form-select-sm" name="employee_id[]"
-                                id="emp-{{ $modalId }}-{{ $loop->index }}" data-operator-select
+                                id="emp-{{ $modalId }}-{{ $loop->index }}" data-operator-select data-current-id="{{ $emp?->employee_id ?? '' }}"
                                 data-line-id="{{ $lineId }}" data-pos="{{ $position->pos }}"
                                 aria-describedby="emp-{{ $modalId }}-{{ $loop->index }}-hint">
                                 <option value="">Belum diisi</option>
@@ -337,14 +330,16 @@
 
                     <div class="d-flex gap-2 mt-3">
                         <button type="submit" class="btn btn-primary btn-sm flex-fill">
-                            <i class="ti ti-check"></i> Simpan operator
+                            <i class="ti ti-check" aria-hidden="true"></i> Simpan tim
                         </button>
-                        <button type="button" class="btn btn-light btn-sm" data-batal-ubah>Batal</button>
+                        <button type="button" class="btn btn-light btn-sm" data-cancel-planning-team>Batal</button>
                     </div>
 
-                    <small class="text-muted d-block mt-2">
-                        Pos boleh dikosongkan selama penempatannya belum memiliki riwayat kehadiran.
-                    </small>
+                    @if ($positions->isNotEmpty())
+                        <small class="text-muted d-block mt-2">
+                            Pos boleh dikosongkan selama penempatannya belum memiliki riwayat kehadiran.
+                        </small>
+                    @endif
                 </form>
             </div>
 
@@ -659,38 +654,25 @@
             });
         })();
 
-        // Daftar operator: beralih antara tampilan baca dan form ubah.
         document.addEventListener('click', function(e) {
-            var panel = e.target.closest('.drawer');
-            if (!panel) return;
+            const edit = e.target.closest('[data-edit-planning-team]');
+            const cancel = e.target.closest('[data-cancel-planning-team]');
+            if (!edit && !cancel) return;
 
-            const editRoles = e.target.closest('[data-edit-planning-roles]');
-            if (editRoles) {
-                const form = panel.querySelector('[data-planning-roles-form]');
+            const panel = e.target.closest('.drawer');
+            const summary = panel.querySelector('[data-planning-team-summary]');
+            const form = panel.querySelector('[data-planning-team-form]');
+            const button = panel.querySelector('[data-edit-planning-team]');
+
+            if (edit) {
                 form.querySelectorAll('[data-planning-role]:not([data-loaded])').forEach(select => {
                     for (const employee of planningRoleOptions[select.dataset.planningRole]) {
                         if (employee.id !== select.dataset.currentId) select.add(new Option(employee.name, employee.id));
                     }
                     select.dataset.loaded = '1';
                 });
-                panel.querySelector('[data-planning-roles-summary]').hidden = true;
-                editRoles.setAttribute('aria-expanded', 'true');
-                form.hidden = false;
-                form.querySelector('select').focus();
-            }
 
-            if (e.target.closest('[data-cancel-planning-roles]')) {
-                const form = panel.querySelector('[data-planning-roles-form]');
-                const edit = panel.querySelector('[data-edit-planning-roles]');
-                form.reset();
-                form.hidden = true;
-                panel.querySelector('[data-planning-roles-summary]').hidden = false;
-                edit.setAttribute('aria-expanded', 'false');
-                edit.focus();
-            }
-
-            if (e.target.closest('[data-mode-ubah]')) {
-                panel.querySelectorAll('[data-operator-select]:not([data-loaded])').forEach(select => {
+                form.querySelectorAll('[data-operator-select]:not([data-loaded])').forEach(select => {
                     const current = select.value;
                     const currentLabel = select.selectedOptions[0]?.textContent;
                     const position = planningSkillPosition(select.dataset.lineId, select.dataset.pos);
@@ -698,22 +680,37 @@
                     if (current && !employees.some(employee => employee.id === current)) {
                         select.add(new Option(currentLabel, current));
                     }
+                    const currentOption = [...select.options].find(option => option.value === current);
+                    if (currentOption) currentOption.defaultSelected = true;
                     select.value = current;
                     select.parentElement.querySelector('[data-operator-hint]').textContent = planningSkillHint(position);
-                    $(select).trigger('change.select2');
                     select.dataset.loaded = '1';
                 });
-                panel.querySelector('[data-lihat]').hidden = true;
-                panel.querySelector('[data-ubah-operator]').hidden = false;
-                e.target.closest('[data-mode-ubah]').hidden = true;
+            } else {
+                form.reset();
             }
 
-            if (e.target.closest('[data-batal-ubah]')) {
-                panel.querySelector('[data-lihat]').hidden = false;
-                panel.querySelector('[data-ubah-operator]').hidden = true;
-                panel.querySelector('[data-mode-ubah]').hidden = false;
-            }
+            summary.hidden = Boolean(edit);
+            form.hidden = !edit;
+            button.hidden = Boolean(edit);
+            button.setAttribute('aria-expanded', String(Boolean(edit)));
+            (edit ? form.querySelector('select') : button).focus();
         });
+
+        document.addEventListener('formdata', function(e) {
+            const form = e.target;
+            if (!form.matches('[data-planning-team-form]')) return;
+
+            const operatorsChanged = [...form.querySelectorAll('[data-operator-select]')]
+                .some(select => select.value !== select.dataset.currentId);
+            const rolesChanged = [...form.querySelectorAll('[data-planning-role]')]
+                .some(select => select.value !== '__keep');
+
+            if (!operatorsChanged && (rolesChanged || !form.hasAttribute('data-duplicate-operators'))) {
+                e.formData.delete('pos_id[]');
+                e.formData.delete('employee_id[]');
+            }
+        }, true);
 
         // Pindahkan planning ke line/shift lain.
         // Endpoint lama menerima NAMA line & shift yang sekarang, bukan id —

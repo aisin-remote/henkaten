@@ -126,7 +126,12 @@ async function mutate(url,data) {
         const plan=state.planning.find(p=>p.lineId===read(data,'line') && p.shiftId===read(data,'shift') && p.from===read(data,'active_from') && p.to===read(data,'expired_at'));
         if(!plan) throw new Error('Planning tidak ditemukan.');
         const jp=read(data,'jp_id'), mh=read(data,'mh_id');
-        await save('planning.roles',{id:plan.id,jpId:jp==='__keep'?plan.jpId:jp,mhId:mh==='__keep'?plan.mhId:mh});
+        const payload={id:plan.id,jpId:jp==='__keep'?plan.jpId:jp,mhId:mh==='__keep'?plan.mhId:mh};
+        if(data.has('pos_id[]')) {
+            const employees=data.getAll('employee_id[]');
+            payload.assignments=data.getAll('pos_id[]').map((posId,i)=>({posId,employeeId:employees[i]}));
+        }
+        await save('planning.roles',payload);
     } else if(path.includes('/planning/employees')) {
         const plan=existingPlan(data); if(!plan) throw new Error('Planning tidak ditemukan.');
         await save('planning.save',{...plan,assignments:data.getAll('pos_id[]').map((pos,i)=>({posId:pos,employeeId:data.getAll('employee_id[]')[i]}))});

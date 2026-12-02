@@ -242,6 +242,32 @@ function saveMaster(state, collection, row) {
     state[collection] = state[collection].filter(item => item.id !== record.id).concat(record);
 }
 
+function validatedPlanningAssignments(state, line, shift, payload) {
+    const assignments = payload.assignments.filter(row => row.employeeId);
+    if (new Set(assignments.map(row => row.posId)).size !== assignments.length || new Set(assignments.map(row => row.employeeId)).size !== assignments.length) fail('Satu pos hanya boleh satu operator dan operator tidak boleh ganda.');
+    for (const row of assignments) {
+        find(line.positions, row.posId, 'Pos');
+        const employee = find(state.employees.filter(item => item.originId === line.originId && item.active && ['Operator', 'JP'].includes(item.role)), row.employeeId, 'Operator');
+        const minimum = state.minimumSkills.filter(item => item.lineId === line.id && item.posId === row.posId);
+        for (const item of minimum) {
+            const required = find(state.skills, item.skillId, 'Skill minimum');
+            const qualified = employee.skillIds.some(id => {
+                const skill = state.skills.find(value => value.id === id);
+                return skill && skill.originId === required.originId
+                    && skill.name.trim().toLowerCase() === required.name.trim().toLowerCase()
+                    && Number(skill.level) >= Number(required.level);
+            });
+            if (!qualified) fail(`Pos ${row.posId}: ${employee.name} belum memenuhi skill ${required.name}, minimum level ${required.level}.`);
+        }
+    }
+    for (const other of state.planning.filter(row => row.id !== payload.id && overlapsDates(row, payload))) {
+        if (!shiftOverlap(shift, find(state.shifts, other.shiftId, 'Shift'))) continue;
+        if (assignments.some(row => other.assignments.some(a => a.employeeId === row.employeeId || (other.lineId === line.id && a.posId === row.posId)))) fail('Pos atau operator sudah terjadwal pada waktu yang sama.');
+    }
+
+    return assignments;
+}
+
 export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
     if (action === 'batch') {
         if (!Array.isArray(payload.actions) || payload.actions.length > 2000 || payload.actions.some(item => item.action === 'batch')) fail('Jumlah baris import tidak valid.');
@@ -287,29 +313,9 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         const shift = find(state.shifts, payload.shiftId, 'Shift');
         dateValue(payload.from); dateValue(payload.to);
         if (payload.from > payload.to) fail('Rentang tanggal planning tidak valid.');
-        const assignments = payload.assignments.filter(row => row.employeeId);
-        if (new Set(assignments.map(row => row.posId)).size !== assignments.length || new Set(assignments.map(row => row.employeeId)).size !== assignments.length) fail('Satu pos hanya boleh satu operator dan operator tidak boleh ganda.');
-        for (const row of assignments) {
-            find(line.positions, row.posId, 'Pos');
-            const employee = find(state.employees.filter(item => item.originId === line.originId && item.active && ['Operator', 'JP'].includes(item.role)), row.employeeId, 'Operator');
-            const minimum = state.minimumSkills.filter(item => item.lineId === line.id && item.posId === row.posId);
-            for (const item of minimum) {
-                const required = find(state.skills, item.skillId, 'Skill minimum');
-                const qualified = employee.skillIds.some(id => {
-                    const skill = state.skills.find(value => value.id === id);
-                    return skill && skill.originId === required.originId
-                        && skill.name.trim().toLowerCase() === required.name.trim().toLowerCase()
-                        && Number(skill.level) >= Number(required.level);
-                });
-                if (!qualified) fail(`Pos ${row.posId}: ${employee.name} belum memenuhi skill ${required.name}, minimum level ${required.level}.`);
-            }
-        }
+        const assignments = validatedPlanningAssignments(state, line, shift, payload);
         for (const key of ['jpId', 'mhId']) if (payload[key]) find(state.employees.filter(item => item.originId === line.originId && item.active), payload[key], 'JP/MH');
         if (payload.id) find(state.planning, payload.id, 'Planning');
-        for (const other of state.planning.filter(row => row.id !== payload.id && overlapsDates(row, payload))) {
-            if (!shiftOverlap(shift, find(state.shifts, other.shiftId, 'Shift'))) continue;
-            if (assignments.some(row => other.assignments.some(a => a.employeeId === row.employeeId || (other.lineId === line.id && a.posId === row.posId)))) fail('Pos atau operator sudah terjadwal pada waktu yang sama.');
-        }
         const plan = { ...payload, assignments, id: payload.id || uid() };
         const previous = state.planning.find(row => row.id === plan.id);
         if (previous && state.attendance.some(row => row.planId === plan.id) && JSON.stringify(previous) !== JSON.stringify(plan)) fail('Planning sudah memiliki attendance. Buat planning pada tanggal lain.');
@@ -325,6 +331,15 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (payload.mhId && payload.mhId !== plan.mhId) find(employees.filter(employee => ['Operator', 'JP', 'MH'].includes(employee.role)), payload.mhId, 'MH');
         if (plan.jpId && plan.jpId !== payload.jpId && state.attendance.some(row => row.planId === plan.id && row.employeeId === plan.jpId)) {
             fail('JP sudah memiliki riwayat kehadiran pada planning ini.');
+        }
+        if (payload.assignments) {
+            const shift = find(state.shifts, plan.shiftId, 'Shift');
+            const assignments = validatedPlanningAssignments(state, line, shift, {...plan, assignments: payload.assignments});
+            const removed = plan.assignments.filter(old => !assignments.some(row => row.posId === old.posId && row.employeeId === old.employeeId));
+            if (state.attendance.some(row => row.planId === plan.id && removed.some(old => old.employeeId === row.employeeId))) {
+                fail('Operator sudah memiliki riwayat kehadiran pada planning ini.');
+            }
+            plan.assignments = assignments;
         }
         plan.jpId = payload.jpId;
         plan.mhId = payload.mhId;

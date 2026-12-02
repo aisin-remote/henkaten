@@ -846,14 +846,13 @@ class EmployeeController extends Controller
         return null;
     }
 
-    /** Replace planning operators while preserving unchanged assignments and attendance. */
     public function updatePlanningEmployees(Request $request)
     {
         if (is_array($request->input('employee_id'))) {
             $request->merge(['employee_id' => array_map(fn ($value) => $value === '0' || $value === 0 ? null : $value, $request->input('employee_id'))]);
         }
 
-        $request->validate([
+        $data = $request->validate([
             'line' => 'required|string',
             'shift' => 'required|string',
             'active_from' => 'required|date',
@@ -863,119 +862,85 @@ class EmployeeController extends Controller
             'pos_id.*' => 'required|string|distinct',
         ]);
 
-        if (array_keys($request->employee_id) !== array_keys($request->pos_id)) {
-            return redirect()->back()->with('error', 'Jumlah operator dan pos tidak cocok!');
-        }
-
-        $employees = array_filter($request->employee_id);
-
-        // Satu orang tidak bisa menempati dua pos pada planning yang sama.
-        $kembar = collect($employees)->duplicates();
-        if ($kembar->isNotEmpty()) {
-            return redirect()->back()->with('error', 'Ada operator yang dipilih lebih dari sekali!');
-        }
-
         try {
-            DB::beginTransaction();
+            DB::transaction(function () use ($data) {
+                $line = Line::whereKey($data['line'])->lockForUpdate()->firstOrFail();
+                $scope = ['line_id' => $line->id, 'shift_id' => $data['shift'], 'active_from' => $data['active_from']];
+                $current = EmployeeActive::where($scope)->lockForUpdate()->get();
 
-            $planningLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
-
-            if ($planningLine->position()->whereIn('id', $request->pos_id)->count() !== count($request->pos_id)) {
-                DB::rollBack();
-
-                return redirect()->back()->with('error', 'Pos tidak sesuai dengan line planning!');
-            }
-
-            $positionNumbers = $planningLine->position()->pluck('pos', 'id');
-            $numbers = array_map(fn ($id) => $positionNumbers->get($id), $request->pos_id);
-            if ($error = $this->planningSkillError($planningLine, $employees, $numbers)) {
-                DB::rollBack();
-
-                return redirect()->back()->with('error', $error);
-            }
-
-            $lama = EmployeeActive::where('line_id', $request->line)
-                ->where('shift_id', $request->shift)
-                ->where('active_from', $request->active_from)
-                ->lockForUpdate()
-                ->get();
-
-            // JP/MH-only planning still has a period even when every operator position is empty.
-            $expiredAt = $lama->first()?->expired_at
-                ?? PicActive::where('line_id', $request->line)->where('shift_id', $request->shift)
-                    ->where('active_from', $request->active_from)->value('expired_at')
-                ?? MhActive::where('line_id', $request->line)->where('shift_id', $request->shift)
-                    ->where('active_from', $request->active_from)->value('expired_at');
-
-            if (! $expiredAt) {
-                DB::rollBack();
-                return redirect()->back()->with('error', 'Planning tidak ditemukan!');
-            }
-
-            $requestedShift = Shift::findOrFail($request->shift);
-            $conflict = EmployeeActive::findPositionConflict(
-                $request->line,
-                $requestedShift,
-                $request->active_from,
-                $expiredAt,
-                array_values(array_intersect_key($request->pos_id, $employees)),
-                $lama->pluck('id')->all()
-            );
-
-            if ($conflict) {
-                DB::rollBack();
-
-                return redirect()->back()->with('error', $this->planningConflictMessage($conflict, $requestedShift));
-            }
-
-            $retained = collect();
-            foreach ($employees as $i => $employeeId) {
-                $existing = $lama->first(fn ($assignment) => $assignment->employee_id === $employeeId
-                    && $assignment->pos_id === $request->pos_id[$i]);
-                if ($existing) {
-                    $retained->push($existing);
-                }
-            }
-
-            $removed = $lama->whereNotIn('id', $retained->pluck('id'));
-            foreach ($removed as $assignment) {
-                $identical = $retained->first(fn ($kept) => $kept->employee_id === $assignment->employee_id
-                    && $kept->pos_id === $assignment->pos_id);
-
-                if ($identical) {
-                    Attendance::where('employee_active_id', $assignment->id)
-                        ->update(['employee_active_id' => $identical->id]);
-                } elseif ($assignment->attendance()->exists()) {
-                    DB::rollBack();
-
-                    return redirect()->back()->with('error', 'Penempatan yang akan dihapus sudah memiliki riwayat kehadiran. Hubungi admin untuk koreksi tanpa menghapus attendance.');
-                }
-            }
-
-            EmployeeActive::whereIn('id', $removed->pluck('id'))->delete();
-
-            foreach ($employees as $i => $employeeId) {
-                if ($retained->contains('pos_id', $request->pos_id[$i])) {
-                    continue;
+                $expiredAt = $current->first()?->expired_at
+                    ?? PicActive::where($scope)->value('expired_at')
+                    ?? MhActive::where($scope)->value('expired_at');
+                if (!$expiredAt) {
+                    throw new \DomainException('Planning tidak ditemukan!');
                 }
 
-                EmployeeActive::create([
-                    'employee_id' => $employeeId,
-                    'shift_id' => $request->shift,
-                    'line_id' => $request->line,
-                    'pos_id' => $request->pos_id[$i],
-                    'active_from' => $request->active_from,
-                    'expired_at' => $expiredAt,
-                ]);
+                $this->applyPlanningOperators($line, $scope + ['expired_at' => $expiredAt], $current, $data['pos_id'], $data['employee_id']);
+            });
+
+            return back()->with('success', 'Operator planning berhasil diperbarui!');
+        } catch (\DomainException $error) {
+            return back()->with('error', $error->getMessage());
+        } catch (\Throwable $error) {
+            return back()->with('error', 'Gagal memperbarui operator: '.$error->getMessage());
+        }
+    }
+
+    private function applyPlanningOperators(Line $line, array $period, \Illuminate\Support\Collection $current, array $positions, array $selection): void
+    {
+        if (array_keys($selection) !== array_keys($positions)) {
+            throw new \DomainException('Jumlah operator dan pos tidak cocok!');
+        }
+
+        $employees = array_filter($selection);
+        if (collect($employees)->duplicates()->isNotEmpty()) {
+            throw new \DomainException('Ada operator yang dipilih lebih dari sekali!');
+        }
+
+        $positionNumbers = $line->position()->whereIn('id', $positions)->pluck('pos', 'id');
+        if ($positionNumbers->count() !== count($positions)) {
+            throw new \DomainException('Pos tidak sesuai dengan line planning!');
+        }
+        $numbers = array_map(fn ($id) => $positionNumbers->get($id), $positions);
+        if ($error = $this->planningSkillError($line, $employees, $numbers)) {
+            throw new \DomainException($error);
+        }
+
+        $shift = Shift::findOrFail($period['shift_id']);
+        $conflict = EmployeeActive::findPositionConflict(
+            $line->id, $shift, $period['active_from'], $period['expired_at'],
+            array_values(array_intersect_key($positions, $employees)), $current->pluck('id')->all()
+        );
+        if ($conflict) {
+            throw new \DomainException($this->planningConflictMessage($conflict, $shift));
+        }
+
+        $retained = collect();
+        foreach ($employees as $i => $employeeId) {
+            $existing = $current->first(fn ($assignment) => $assignment->employee_id === $employeeId
+                && $assignment->pos_id === $positions[$i]);
+            if ($existing) {
+                $retained->push($existing);
             }
+        }
 
-            DB::commit();
+        $removed = $current->whereNotIn('id', $retained->pluck('id'));
+        foreach ($removed as $assignment) {
+            $identical = $retained->first(fn ($kept) => $kept->employee_id === $assignment->employee_id
+                && $kept->pos_id === $assignment->pos_id);
 
-            return redirect()->back()->with('success', 'Operator planning berhasil diperbarui!');
-        } catch (\Throwable $th) {
-            DB::rollBack();
+            if ($identical) {
+                Attendance::where('employee_active_id', $assignment->id)->update(['employee_active_id' => $identical->id]);
+            } elseif ($assignment->attendance()->lockForUpdate()->first(['id'])) {
+                throw new \DomainException('Penempatan yang akan dihapus sudah memiliki riwayat kehadiran. Hubungi admin untuk koreksi tanpa menghapus attendance.');
+            }
+        }
 
-            return redirect()->back()->with('error', 'Gagal memperbarui operator: ' . $th->getMessage());
+        EmployeeActive::whereIn('id', $removed->pluck('id'))->delete();
+        foreach ($employees as $i => $employeeId) {
+            if (!$retained->contains('pos_id', $positions[$i])) {
+                EmployeeActive::create($period + ['employee_id' => $employeeId, 'pos_id' => $positions[$i]]);
+            }
         }
     }
 
@@ -988,60 +953,74 @@ class EmployeeController extends Controller
             'expired_at' => 'required|date_format:Y-m-d|after_or_equal:active_from',
             'jp_id' => 'present|nullable|string|max:191',
             'mh_id' => 'present|nullable|string|max:191',
+            'employee_id' => 'required_with:pos_id|array|min:1',
+            'employee_id.*' => 'nullable|string|exists:employees,id',
+            'pos_id' => 'required_with:employee_id|array|min:1',
+            'pos_id.*' => 'required|string|distinct',
         ]);
 
-        return DB::transaction(function () use ($request, $data) {
-            $line = Line::whereKey($data['line'])->lockForUpdate()->firstOrFail();
-            abort_unless(in_array($line->origin_id, $request->user()->activeOriginIds(), true), 403);
+        try {
+            $changed = DB::transaction(function () use ($request, $data) {
+                $line = Line::whereKey($data['line'])->lockForUpdate()->firstOrFail();
+                abort_unless(in_array($line->origin_id, $request->user()->activeOriginIds(), true), 403);
 
-            $period = [
-                'line_id' => $line->id, 'shift_id' => $data['shift'],
-                'active_from' => $data['active_from'], 'expired_at' => $data['expired_at'],
-            ];
-            $roles = ['jp_id' => PicActive::class, 'mh_id' => MhActive::class];
-            $current = [
-                'jp_id' => PicActive::where($period)->lockForUpdate()->get(),
-                'mh_id' => MhActive::where($period)->lockForUpdate()->get(),
-            ];
-            if ($current['jp_id']->isEmpty() && $current['mh_id']->isEmpty() && !EmployeeActive::where($period)->exists()) {
-                return back()->with('error', 'Planning tidak ditemukan. Muat ulang halaman untuk melihat planning terbaru.');
-            }
-
-            $changed = false;
-            foreach ($roles as $field => $model) {
-                $employeeId = $data[$field];
-                if ($employeeId === '__keep') {
-                    continue;
+                $period = [
+                    'line_id' => $line->id, 'shift_id' => $data['shift'],
+                    'active_from' => $data['active_from'], 'expired_at' => $data['expired_at'],
+                ];
+                $roles = ['jp_id' => PicActive::class, 'mh_id' => MhActive::class];
+                $current = [
+                    'jp_id' => PicActive::where($period)->lockForUpdate()->get(),
+                    'mh_id' => MhActive::where($period)->lockForUpdate()->get(),
+                ];
+                $operators = EmployeeActive::where($period)->lockForUpdate()->get();
+                if ($current['jp_id']->isEmpty() && $current['mh_id']->isEmpty() && $operators->isEmpty()) {
+                    throw new \DomainException('Planning tidak ditemukan. Muat ulang halaman untuk melihat planning terbaru.');
                 }
 
-                $assignments = $current[$field];
-                $removed = $assignments->where('employee_id', '!==', $employeeId)->pluck('id');
-                $needsAssignment = $employeeId !== null && !$assignments->contains('employee_id', $employeeId);
-                if ($needsAssignment) {
-                    $eligible = Employee::whereKey($employeeId)->where('origin_id', $line->origin_id);
-                    $field === 'jp_id' ? $eligible->where('role', '!=', 'Operator') : $eligible->whereIn('role', ['Operator', 'JP']);
-                    if (!$eligible->exists()) {
-                        $label = $field === 'jp_id' ? 'JP' : 'MH';
-                        throw ValidationException::withMessages([$field => 'Pilih '.$label.' yang terdaftar untuk origin line ini.']);
+                $changed = isset($data['pos_id']);
+                if ($changed) {
+                    $this->applyPlanningOperators($line, $period, $operators, $data['pos_id'], $data['employee_id']);
+                }
+                foreach ($roles as $field => $model) {
+                    $employeeId = $data[$field];
+                    if ($employeeId === '__keep') {
+                        continue;
                     }
+
+                    $assignments = $current[$field];
+                    $removed = $assignments->where('employee_id', '!==', $employeeId)->pluck('id');
+                    $needsAssignment = $employeeId !== null && !$assignments->contains('employee_id', $employeeId);
+                    if ($needsAssignment) {
+                        $eligible = Employee::whereKey($employeeId)->where('origin_id', $line->origin_id);
+                        $field === 'jp_id' ? $eligible->where('role', '!=', 'Operator') : $eligible->whereIn('role', ['Operator', 'JP']);
+                        if (!$eligible->exists()) {
+                            $label = $field === 'jp_id' ? 'JP' : 'MH';
+                            throw ValidationException::withMessages([$field => 'Pilih '.$label.' yang terdaftar untuk origin line ini.']);
+                        }
+                    }
+
+                    if ($field === 'jp_id' && $removed->isNotEmpty()
+                        && PicAttendance::whereIn('pic_active_id', $removed)->lockForUpdate()->first(['id'])) {
+                        throw ValidationException::withMessages([$field => 'JP sudah memiliki riwayat kehadiran pada planning ini.']);
+                    }
+
+                    if ($removed->isNotEmpty()) {
+                        $model::whereIn('id', $removed)->delete();
+                    }
+                    if ($needsAssignment) {
+                        $model::create($period + ['employee_id' => $employeeId]);
+                    }
+                    $changed = $changed || $removed->isNotEmpty() || $needsAssignment;
                 }
 
-                if ($field === 'jp_id' && $removed->isNotEmpty()
-                    && PicAttendance::whereIn('pic_active_id', $removed)->lockForUpdate()->first(['id'])) {
-                    throw ValidationException::withMessages([$field => 'JP sudah memiliki riwayat kehadiran pada planning ini.']);
-                }
+                return $changed;
+            }, 3);
+        } catch (\DomainException $error) {
+            return back()->with('error', $error->getMessage());
+        }
 
-                if ($removed->isNotEmpty()) {
-                    $model::whereIn('id', $removed)->delete();
-                }
-                if ($needsAssignment) {
-                    $model::create($period + ['employee_id' => $employeeId]);
-                }
-                $changed = $changed || $removed->isNotEmpty() || $needsAssignment;
-            }
-
-            return back()->with('success', $changed ? 'Planning JP dan MH berhasil diperbarui.' : 'Tidak ada perubahan JP atau MH.');
-        }, 3);
+        return back()->with('success', $changed ? 'Tim planning berhasil diperbarui.' : 'Tidak ada perubahan tim planning.');
     }
 
     public function editPlanning($line, $shift, $expired, $newShift, $newLine = null)

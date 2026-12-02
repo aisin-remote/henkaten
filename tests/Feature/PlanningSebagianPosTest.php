@@ -258,7 +258,8 @@ class PlanningSebagianPosTest extends TestCase
         $replacement->update(['role' => 'JP']);
 
         $this->get('/employee/planning/'.$this->origin->id.'?active_from='.$operator->active_from)
-            ->assertOk()->assertSee('aria-label="Ubah JP/MH"', false)->assertSee('name="jp_id"', false)->assertSee('name="mh_id"', false);
+            ->assertOk()->assertSeeText('Ubah tim')->assertSeeText('Simpan tim')
+            ->assertSee('name="jp_id"', false)->assertSee('name="mh_id"', false);
         $this->patch(route('planning.roles.update'), $this->rolePayload($jpBefore, $replacement->id, ''))
             ->assertSessionHasNoErrors()->assertSessionHas('success');
 
@@ -282,6 +283,28 @@ class PlanningSebagianPosTest extends TestCase
         $this->assertSame($jp->id, $attendance->fresh()->pic_active_id);
         $this->assertSame($this->operator[3]->id, MhActive::sole()->employee_id);
         $this->assertSame(0, EmployeeActive::count());
+    }
+
+    public function test_team_form_saves_operators_and_roles_atomically(): void
+    {
+        $this->kirim([1 => $this->operator[1]->id])->assertSessionMissing('error');
+        $currentOperator = EmployeeActive::sole();
+        $jp = PicActive::sole();
+        $mh = MhActive::sole();
+        $this->operator[2]->update(['role' => 'JP']);
+        $selection = ['pos_id' => [$currentOperator->pos_id], 'employee_id' => [$this->operator[3]->id]];
+
+        $this->patch(route('planning.roles.update'), $this->rolePayload($jp, $this->operator[2]->id, 'tidak-terdaftar') + $selection)
+            ->assertSessionHasErrors('mh_id');
+        $this->assertSame($currentOperator->id, EmployeeActive::sole()->id);
+        $this->assertSame($jp->id, PicActive::sole()->id);
+        $this->assertSame($mh->id, MhActive::sole()->id);
+
+        $this->patch(route('planning.roles.update'), $this->rolePayload($jp, $this->operator[2]->id, $this->operator[4]->id) + $selection)
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Tim planning berhasil diperbarui.');
+        $this->assertSame($this->operator[3]->id, EmployeeActive::sole()->employee_id);
+        $this->assertSame($this->operator[2]->id, PicActive::sole()->employee_id);
+        $this->assertSame($this->operator[4]->id, MhActive::sole()->employee_id);
     }
 
     private function rolePayload(PicActive $plan, string $jp, string $mh): array
