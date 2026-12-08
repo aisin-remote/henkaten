@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Approval;
+use App\Models\Employee;
 use App\Models\Henkaten;
 use App\Models\Line;
 use App\Models\Origin;
@@ -82,6 +83,30 @@ class LineAbnormalityContextTest extends TestCase
         $this->getLine()->assertOk()->assertViewHas('histories', fn ($rows) => $rows->pluck('henkaten_id')->all() === [$done->id]);
         Carbon::setTestNow(Carbon::parse('2026-11-02 06:00:00'));
         $this->getLine()->assertOk()->assertViewHas('histories', fn ($rows) => $rows->isEmpty());
+    }
+
+    public function test_man_detail_shows_each_operator_pair_and_handles_missing_replacements(): void
+    {
+        $incident = $this->incident('Pergantian beberapa operator', '2026-11-02 07:00:00');
+        $incident->update(['4M' => 'man']);
+        $handling = ['henkaten_id' => $incident->id, 'troubleshoot' => 'Briefing operator',
+            'result_check' => 'ok', 'inspection_report' => 'no need', 'before_treatment' => 'ng', 'after_treatment' => 'ok'];
+        $historyUrl = route('history', ['originId' => $this->line->origin_id, 'incident' => $incident->id]);
+        $base = Troubleshoot::create($handling);
+        $this->get($historyUrl)->assertOk()->assertSeeText('Belum ada pergantian operator yang dicatat.');
+
+        $operators = collect(['Rama', 'Fajar', 'Agus', 'Jeri'])->map(fn ($name, $index) => Employee::create([
+            'name' => $name, 'npk' => '00300'.$index, 'role' => 'Operator', 'status' => 'active',
+            'photo' => 'test.png', 'origin_id' => $this->line->origin_id,
+        ]));
+        $base->update(['employee_before_id' => $operators[0]->id, 'employee_after_id' => $operators[1]->id]);
+        Troubleshoot::create($handling + ['employee_before_id' => $operators[2]->id, 'employee_after_id' => $operators[3]->id]);
+
+        foreach ([$this->getLine(), $this->get($historyUrl), $this->get(route('dashboard.index', $this->line->origin_id))] as $response) {
+            $response->assertOk()->assertSeeText('Pergantian operator')
+                ->assertSeeText('Rama (NPK 003000) → Fajar (NPK 003001)')
+                ->assertSeeText('Agus (NPK 003002) → Jeri (NPK 003003)');
+        }
     }
 
     private function getLine()

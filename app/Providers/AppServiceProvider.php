@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('layouts.root.main', function ($view) {
             $user = auth()->user();
-            if (! $user || $user->isTrial() || request()->routeIs('origins.index')) {
+            if (! $user || $user->isTrial() || request()->routeIs('origins.index', 'planning-rotation.index')) {
                 return;
             }
             $originId = $user->originAktif(request()->route('originId'));

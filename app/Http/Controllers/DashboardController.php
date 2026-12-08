@@ -357,19 +357,20 @@ class DashboardController extends Controller
 
         $now = Carbon::now();
         $currentDate = $now->toDateString();
-        $histories = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference'])
+        $incidents = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference'])
             ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
             ->where('line_id', $lineId->id)
             ->visibleDuringShift($now)
             ->latest('date')
-            ->get()
-            ->map(function (Henkaten $incident) {
-                // View memakai baris approval; kejadian tanpa approval tetap harus terlihat.
-                $approval = $incident->getRelation('approval') ?? new Approval(['henkaten_id' => $incident->id]);
-                $incident->unsetRelation('approval');
+            ->get();
+        $incidents->filter->isHandledMan()->load('operatorReplacements');
+        $histories = $incidents->map(function (Henkaten $incident) {
+            // View memakai baris approval; kejadian tanpa approval tetap harus terlihat.
+            $approval = $incident->getRelation('approval') ?? new Approval(['henkaten_id' => $incident->id]);
+            $incident->unsetRelation('approval');
 
-                return $approval->setRelation('henkaten', $incident);
-            });
+            return $approval->setRelation('henkaten', $incident);
+        });
         $pendingHistoryCount = $histories->filter(fn ($history) => $history->henkaten->is_done === '0'
             || !$history->henkaten->troubleshoot || !$history->henkaten->approval_lengkap)->count();
 

@@ -69,6 +69,8 @@ class WhatsAppReminderTest extends TestCase
                 $this->assertStringNotContainsString($absent, $message);
             }
             $this->assertStringContainsString('MENUNGGU TROUBLESHOOT : 2', $message);
+            $this->assertStringContainsString('TANGGAL REKAP  : 19-10-2026', $message);
+            $this->assertStringContainsString("PENGINGAT KASUS TERTUNDA\nKasus yang sudah menunggu lebih dari 24 jam per 20-10-2026 pukul 07:30 WIB.", $message);
 
             return true;
         });

@@ -75,6 +75,18 @@ class Henkaten extends Model
         return $this->hasMany(Troubleshoot::class);
     }
 
+    public function operatorReplacements()
+    {
+        return $this->troubleshoots()
+            ->where(fn ($query) => $query->whereNotNull('employee_before_id')->orWhereNotNull('employee_after_id'))
+            ->with(['manBefore:id,name,npk', 'manAfter:id,name,npk']);
+    }
+
+    public function isHandledMan(): bool
+    {
+        return strtolower((string) $this->{'4M'}) === 'man' && $this->troubleshoot !== null;
+    }
+
     public function shift()
     {
         return $this->belongsTo(Shift::class);
@@ -159,7 +171,7 @@ class Henkaten extends Model
 
         // troubleshoot & henkatenManagement ikut dimuat: kartunya merender modal
         // detail untuk tiap baris, dan tanpa ini jadi N+1
-        return static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference'])
+        $incidents = static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($q) => $q->lengkap(),
@@ -167,10 +179,13 @@ class Henkaten extends Model
             ->where('date', '>=', $sejak)
             ->whereHas('line', fn ($q) => $q->where('origin_id', $originId))
             ->orderByDesc('date')
-            ->get()
-            ->groupBy(fn ($h) => $h->shift
-                ? $h->shift->occurrenceKey(\Carbon\Carbon::parse($h->date))
-                : \Carbon\Carbon::parse($h->date)->toDateString() . ':tanpa-shift');
+            ->get();
+
+        $incidents->filter->isHandledMan()->load('operatorReplacements');
+
+        return $incidents->groupBy(fn ($h) => $h->shift
+            ? $h->shift->occurrenceKey(\Carbon\Carbon::parse($h->date))
+            : \Carbon\Carbon::parse($h->date)->toDateString() . ':tanpa-shift');
     }
 
     /**

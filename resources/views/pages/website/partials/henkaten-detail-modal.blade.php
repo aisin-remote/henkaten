@@ -72,6 +72,8 @@
 
     $detailValue = fn($value) => filled($value) ? strtoupper((string) $value) : '—';
     $selectedTables = $henkaten->tableSelections();
+    $type = strtolower((string) $henkaten->{'4M'});
+    $machineLabel = $type === 'machine' ? $henkaten->machine_label : null;
 @endphp
 
 <template class="modal-tunda" data-modal-id="{{ $hid }}Detail">
@@ -134,8 +136,7 @@
                     <div class="tab-content line-detail-content">
                         <div class="tab-pane fade show active" id="{{ $hid }}Abnormal" role="tabpanel">
                             <div class="line-detail-grid">
-                                @if (strtolower((string) $henkaten->{'4M'}) === 'machine')
-                                    @php($machineLabel = $henkaten->machine_label)
+                                @if ($type === 'machine')
                                     <div class="line-detail-field is-wide">
                                         <span>Mesin</span>
                                         @if ($machineLabel)
@@ -187,6 +188,26 @@
                             @else
                                 <div class="line-detail-grid">
                                     <div class="line-detail-field is-wide"><span>Troubleshoot</span><p>{{ $detailValue($troubleshoot->troubleshoot) }}</p></div>
+                                    @if ($type === 'man')
+                                        @php
+                                            $replacements = $henkaten->operatorReplacements;
+                                            $operatorName = fn ($employee) => $employee
+                                                ? $employee->name . (filled($employee->npk) ? ' (NPK ' . $employee->npk . ')' : '')
+                                                : 'Tidak tercatat';
+                                        @endphp
+                                        <div class="line-detail-field is-wide">
+                                            <span>Pergantian operator</span>
+                                            @if ($replacements->isEmpty())
+                                                <p>Belum ada pergantian operator yang dicatat.</p>
+                                            @else
+                                                <ul class="mb-0 ps-3">
+                                                    @foreach ($replacements as $replacement)
+                                                        <li><strong>{{ $operatorName($replacement->manBefore) }} → {{ $operatorName($replacement->manAfter) }}</strong></li>
+                                                    @endforeach
+                                                </ul>
+                                            @endif
+                                        </div>
+                                    @endif
                                     <div class="line-detail-field"><span>Result check</span><strong>{{ $detailValue($troubleshoot->result_check) }}</strong></div>
                                     <div class="line-detail-field"><span>Inspection report</span><strong>{{ $detailValue($troubleshoot->inspection_report) }}</strong></div>
                                     <div class="line-detail-field"><span>Part</span><strong>{{ $detailValue($troubleshoot->part) }}</strong></div>

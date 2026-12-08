@@ -114,7 +114,7 @@ class TrialViewData
                     'machine_name' => $row['machineName'] ?? null, 'line_name' => $row['lineName'] ?? null,
                 ]),
                 'employee' => $masterEmployee->first(), 'henkatenManagement' => $management->firstWhere('id', $row['managementId'] ?? null),
-                'troubleshoot' => $troubleshoot, 'approval' => $approval]);
+                'troubleshoot' => $troubleshoot, 'approval' => $approval, 'operatorReplacements' => collect()]);
             $approval->setRelation('henkaten', $henkaten);
 
             return $henkaten;

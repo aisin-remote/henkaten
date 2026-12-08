@@ -81,15 +81,18 @@ class WhatsAppMessage
             '',
             '```',
             'LINE GROUP     : '.self::clean($plant),
-            'DATE           : '.self::clean($date->format('d-m-Y')),
+            'TANGGAL REKAP  : '.self::clean($date->format('d-m-Y')),
             'TOTAL HENKATEN : '.self::clean((string) $total),
             'SOLVED         : '.self::clean((string) $solved),
             'UNSOLVED       : '.self::clean((string) $unsolved),
             '```',
-            '',
-            'PENGINGAT >24 JAM',
-            'Per '.$asOf->format('d-m-Y H:i').' WIB. Angka ringkasan di atas untuk tanggal DATE.',
         ];
+
+        if ($pending->isNotEmpty()) {
+            $lines[] = '';
+            $lines[] = 'PENGINGAT KASUS TERTUNDA';
+            $lines[] = 'Kasus yang sudah menunggu lebih dari 24 jam per '.$asOf->format('d-m-Y').' pukul '.$asOf->format('H:i').' WIB.';
+        }
 
         foreach ($pending->groupBy(fn ($item) => $item['stage'] === 'Waiting Troubleshoot'
             ? 'MENUNGGU TROUBLESHOOT' : 'MENUNGGU APPROVAL') as $heading => $items) {

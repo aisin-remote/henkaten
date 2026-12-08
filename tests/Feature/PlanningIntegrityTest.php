@@ -42,6 +42,7 @@ class PlanningIntegrityTest extends TestCase
             'Shift 3' => ['22:15:00', '06:00:00'],
             'Non Shift' => ['07:00:00', '16:00:00'],
             'Shift 1 Long' => ['06:00:00', '18:00:00'],
+            'Shift 3 Long' => ['18:30:00', '06:00:00'],
         ] as $name => [$start, $end]) {
             $this->shifts[$name] = Shift::create(['name' => $name, 'time_start' => $start, 'time_end' => $end]);
         }
@@ -119,6 +120,54 @@ class PlanningIntegrityTest extends TestCase
         $this->assertSame(1, MhActive::whereDate('active_from', '2026-11-09')->count());
     }
 
+    /** @dataProvider longShiftCommands */
+    public function test_long_shifts_alternate_each_week_for_operator_jp_and_mh(string $command, bool $elc): void
+    {
+        config(['planning.elc_origin_id' => $elc ? $this->origin->id : null]);
+        $assignments = [EmployeeActive::class => 0, PicActive::class => 4, MhActive::class => 5];
+        foreach ($assignments as $model => $employee) {
+            $this->assignment($employee, 0, ['shift_id' => $this->shifts['Shift 1 Long']->id], $model);
+        }
+
+        foreach (['2026-11-09' => 'Shift 3 Long', '2026-11-16' => 'Shift 1 Long'] as $monday => $shift) {
+            Carbon::setTestNow(Carbon::parse($monday.' 03:00:00'));
+            $this->artisan($command)->assertSuccessful();
+            $this->artisan($command)->assertSuccessful();
+
+            foreach ($assignments as $model => $employee) {
+                $planning = $model::whereDate('active_from', $monday)->sole();
+                $this->assertSame($this->employees[$employee]->id, $planning->employee_id);
+                $this->assertSame($this->shifts[$shift]->id, $planning->shift_id);
+            }
+        }
+    }
+
+    public static function longShiftCommands(): array
+    {
+        return [
+            'non-ELC' => ['employee:update-shifts', false],
+            'ELC' => ['employee:update-shifts-elc', true],
+        ];
+    }
+
+    public function test_non_shift_planning_carries_forward_for_operator_jp_and_mh(): void
+    {
+        $shiftId = $this->shifts['Non Shift']->id;
+        $assignments = [EmployeeActive::class => 0, PicActive::class => 4, MhActive::class => 5];
+        foreach ($assignments as $model => $employee) {
+            $this->assignment($employee, 0, ['shift_id' => $shiftId], $model);
+        }
+
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+
+        foreach ($assignments as $model => $employee) {
+            $planning = $model::whereDate('active_from', '2026-11-09')->sole();
+            $this->assertSame($this->employees[$employee]->id, $planning->employee_id);
+            $this->assertSame($shiftId, $planning->shift_id);
+        }
+    }
+
     public function test_existing_manual_planning_and_overlapping_long_shift_are_preserved(): void
     {
         $this->assignment();
@@ -152,7 +201,8 @@ class PlanningIntegrityTest extends TestCase
     {
         $this->assignment(0, 0, ['expired_at' => '2026-11-04']);
         $this->assignment(1, 0, ['active_from' => '2026-11-05']);
-        $unsupported = $this->assignment(2, 1, ['shift_id' => $this->shifts['Non Shift']->id]);
+        $customShift = Shift::create(['name' => 'Shift Cadangan', 'time_start' => '07:00:00', 'time_end' => '16:00:00']);
+        $unsupported = $this->assignment(2, 1, ['shift_id' => $customShift->id]);
 
         $this->artisan('employee:update-shifts')->assertSuccessful();
 
@@ -172,23 +222,84 @@ class PlanningIntegrityTest extends TestCase
         $this->assertSame(2, PicActive::whereDate('active_from', '2026-11-09')->count());
     }
 
-    public function test_elc_and_non_elc_commands_use_separate_origins(): void
+    public function test_elc_and_non_elc_commands_use_the_same_rotation_for_separate_origins(): void
+    {
+        $elc = Origin::create(['name' => 'ELECTRIC']);
+        config(['planning.elc_origin_id' => $elc->id]);
+        $elcLine = $this->line('ASAN01', $elc->id);
+        [$firstPosition, $secondPosition] = $elcLine->position()->orderBy('pos')->pluck('id')->all();
+        $this->assignment();
+        $expectedShifts = [1 => 'Shift 3', 2 => 'Shift 1', 3 => 'Shift 2'];
+        foreach (array_keys($expectedShifts) as $employee) {
+            $this->assignment($employee, 0, [
+                'line_id' => $elcLine->id, 'pos_id' => $firstPosition,
+                'shift_id' => $this->shifts['Shift '.$employee]->id,
+            ]);
+        }
+        $this->assignment(4, 0, [
+            'line_id' => $elcLine->id, 'pos_id' => $secondPosition,
+            'shift_id' => $this->shifts['Non Shift']->id,
+        ]);
+        $this->artisan('employee:update-shifts')->assertSuccessful();
+        $this->assertSame($this->line->id, $this->current()->sole()->line_id);
+        $this->artisan('employee:update-shifts-elc')->assertSuccessful();
+        $this->artisan('employee:update-shifts-elc')->assertSuccessful();
+
+        $this->assertSame(5, $this->current()->count());
+        $elcShifts = $this->current()->where('line_id', $elcLine->id)->pluck('shift_id', 'employee_id');
+        foreach ($expectedShifts as $employee => $nextShift) {
+            $this->assertSame($this->shifts[$nextShift]->id, $elcShifts[$this->employees[$employee]->id]);
+        }
+        $this->assertSame($this->shifts['Non Shift']->id, $elcShifts[$this->employees[4]->id]);
+        $this->assertSame($this->shifts['Shift 1']->id, $this->current()->where('line_id', $this->line->id)->sole()->shift_id);
+    }
+
+    public function test_admin_saves_global_rotation_rules_used_by_both_commands(): void
     {
         $elc = Origin::create(['name' => 'ELECTRIC']);
         config(['planning.elc_origin_id' => $elc->id]);
         $elcLine = $this->line('ASAN01', $elc->id);
         $this->assignment();
-        $this->assignment(1, 0, [
-            'line_id' => $elcLine->id, 'pos_id' => $elcLine->position()->first()->id,
-            'shift_id' => $this->shifts['Non Shift']->id,
-        ]);
-        $this->artisan('employee:update-shifts-elc')->assertSuccessful();
+        $this->assignment(1, 0, ['line_id' => $elcLine->id, 'pos_id' => $elcLine->position()->first()->id]);
+        $this->assignment(2, 1, ['shift_id' => $this->shifts['Non Shift']->id]);
+
+        $page = route('planning-rotation.index');
+        $save = route('planning-rotation.update');
+        $source = $this->shifts['Shift 2']->id;
+        $nonShift = $this->shifts['Non Shift']->id;
+        $target = $this->shifts['Shift 3']->id;
+
+        $this->withCookie('origin', $this->origin->id)->get($page)->assertOk()
+            ->assertSee('href="/planning-rotation"', false)->assertSeeText('Jangan salin')
+            ->assertDontSee('id="operationalNotch"', false)
+            ->assertViewHas('targets', fn ($targets) => $targets[$source] === $this->shifts['Shift 1']->id);
+
+        $this->put($save, ['targets' => [$source => $source]])->assertRedirect($page)->assertSessionHasNoErrors();
+        $this->put($save, ['targets' => [$source => $target, $nonShift => null]])->assertRedirect($page)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('planning_rotation_rules', 2);
+        $this->get($page)->assertOk()->assertViewHas('targets', fn ($targets) => $targets[$source] === $target && $targets[$nonShift] === null);
+
         $this->artisan('employee:update-shifts')->assertSuccessful();
         $this->artisan('employee:update-shifts-elc')->assertSuccessful();
-
+        $this->assertSame(2, $this->current()->where('shift_id', $target)->distinct()->count('line_id'));
         $this->assertSame(2, $this->current()->count());
-        $this->assertSame($this->shifts['Shift 3']->id, $this->current()->where('line_id', $elcLine->id)->sole()->shift_id);
-        $this->assertSame($this->shifts['Shift 1']->id, $this->current()->where('line_id', $this->line->id)->sole()->shift_id);
+    }
+
+    public function test_rotation_rules_reject_unknown_shifts_and_non_admin_accounts(): void
+    {
+        $page = route('planning-rotation.index');
+        $save = route('planning-rotation.update');
+        $shiftId = $this->shifts['Shift 1']->id;
+
+        $this->from($page)->put($save, ['targets' => ['unknown' => $shiftId]])->assertSessionHasErrors('targets');
+        $this->from($page)->put($save, ['targets' => [$shiftId => 'unknown']])->assertSessionHasErrors('targets.'.$shiftId);
+
+        $manager = User::create(['name' => 'Manager', 'npk' => '111101', 'role' => 'MGR',
+            'password' => bcrypt('secret'), 'origin_id' => $this->origin->id]);
+        $this->actingAs($manager)->get($page)->assertForbidden();
+        $this->put($save, ['targets' => [$shiftId => $shiftId]])->assertForbidden();
+        $this->get(route('dashboard.index', $this->origin->id))->assertOk()->assertDontSee('href="/planning-rotation"', false);
+        $this->assertDatabaseCount('planning_rotation_rules', 0);
     }
 
     private function move(Line $destination)

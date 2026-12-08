@@ -736,6 +736,9 @@ class HenkatenController extends Controller
         $incidentId = request()->validate(['incident' => 'nullable|string|max:191'])['incident'] ?? null;
         $linkedIncident = $incidentId ? (clone $baseHistory)
             ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference'])->findOrFail($incidentId) : null;
+        if ($linkedIncident?->isHandledMan()) {
+            $linkedIncident->load('operatorReplacements');
+        }
 
         $historyTotal = (clone $baseHistory)->count();
         $myActionTotal = (clone $baseHistory)->needsActionFor(auth()->user()->role)->count();

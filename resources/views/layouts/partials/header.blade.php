@@ -48,7 +48,7 @@
             @include('layouts.partials.header-context', ['headerContext' => $operationalNotch])
         @endisset
 
-        @if (request()->routeIs('origins.index') && auth()->user()->activeOriginIds() !== [])
+        @if (request()->routeIs('origins.index', 'planning-rotation.index') && auth()->user()->activeOriginIds() !== [])
             <a class="btn btn-light btn-sm text-nowrap" href="{{ route('portal') }}">Pilih origin</a>
         @endif
 

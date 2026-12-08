@@ -11,6 +11,7 @@ use App\Http\Controllers\OplController;
 use App\Http\Controllers\OperationalContextController;
 use App\Http\Controllers\OriginController;
 use App\Http\Controllers\PlanningController;
+use App\Http\Controllers\PlanningRotationController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\skillController;
@@ -71,6 +72,10 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     Route::post('/origins', [OriginController::class, 'store'])->name('origins.store');
     Route::patch('/origins/{origin}/status', [OriginController::class, 'updateStatus'])->name('origins.status');
     Route::put('/origins/{origin}/whatsapp', [OriginController::class, 'updateWhatsApp'])->name('origins.whatsapp');
+    Route::get('/planning-rotation', [PlanningRotationController::class, 'index'])
+        ->withoutMiddleware(EnsureOriginActive::class)->name('planning-rotation.index');
+    Route::put('/planning-rotation', [PlanningRotationController::class, 'update'])
+        ->withoutMiddleware(EnsureOriginActive::class)->name('planning-rotation.update');
 
     Route::get('line/employees', [EmployeeController::class, 'getEmployees'])->name('line.employees');
 

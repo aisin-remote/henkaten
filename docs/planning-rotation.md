@@ -8,14 +8,17 @@ Cron yang sudah terpasang tetap dapat digunakan:
 0 3 * * 1 /usr/bin/php81 /var/www/html/live/henkaten/artisan employee:update-shifts >> /dev/null 2>&1
 ```
 
-`schedule:run` tidak mendaftarkan rotasi planning; dua baris Senin memanggilnya langsung. `ORIGIN_ELC` memisahkan line ELC dari line lainnya. Tidak ada migrasi database untuk perbaikan ini.
+Rotasi planning berjalan lewat dua baris cron hari Senin. `ORIGIN_ELC` memisahkan line ELC dari line lainnya.
 
-Setelah deploy, jalankan `php81 artisan config:clear` agar konfigurasi baru `planning.elc_origin_id` terbaca. Jika server menggunakan config cache, buat ulang dengan `php81 artisan config:cache`. Nilainya tetap mengambil `ORIGIN_ELC` yang sudah ada, melalui config agar tidak hilang saat `.env` tidak dimuat pada runtime dengan config cache.
+Jika `ORIGIN_ELC` diubah dan server memakai config cache, buat ulang cache dengan `php81 artisan config:cache`.
 
-Command dan endpoint lama `/auto-update` memakai `WeeklyPlanningRotation` yang sama:
+Admin membuka **Master & Dokumen → Rotasi Planning** untuk menentukan shift tujuan tiap minggu bagi semua origin. Aturan yang disimpan dipakai pada pemrosesan berikutnya. Jalankan migrasi `2026_12_08_000001_create_planning_rotation_rules_table.php` saat memasang fitur ini.
+
+Kedua command dan endpoint `/auto-update` membaca aturan yang sama. Shift yang belum dikonfigurasi memakai aturan bawaan berikut.
 
 - Sumber adalah planning yang masih berlaku pada Minggu terakhir, bukan semua baris yang pernah berlaku minggu tersebut.
-- Non-ELC: Shift 1 → Shift 3, Shift 2 → Shift 1, Shift 3 → Shift 2. ELC: Non Shift ↔ Shift 3.
+- Semua origin memakai siklus Shift 1 → Shift 3 → Shift 2 → Shift 1. Planning Non Shift diteruskan sebagai Non Shift setiap minggu.
+- Long Shift 1 dan Long Shift 3 bergantian setiap minggu. Kedua shift harus tersedia di master shift.
 - Operator, JP, dan MH disalin untuk Senin–Minggu berikutnya. Shift yang tidak termasuk rotasi dilewati tanpa menghapus riwayat.
 - Planning tujuan yang sudah ada dipertahankan. Pos terisi pada shift yang sama atau bertumpang tindih tidak ditambah lagi. Operator yang sudah memiliki planning minggu tujuan tidak didaftarkan ulang.
 - Pengulangan command tidak menambah duplikat. Lock pada baris line dipakai juga oleh proses buat, ubah, dan pindah planning.

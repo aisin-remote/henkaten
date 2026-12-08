@@ -8,28 +8,52 @@ use App\Models\MhActive;
 use App\Models\PicActive;
 use App\Models\Shift;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class WeeklyPlanningRotation
 {
+    private const DEFAULT_TARGETS = [
+        'Shift 1' => 'Shift 3',
+        'Shift 2' => 'Shift 1',
+        'Shift 3' => 'Shift 2',
+        'Shift 1 Long' => 'Shift 3 Long',
+        'Shift 3 Long' => 'Shift 1 Long',
+        'Non Shift' => 'Non Shift',
+    ];
+
+    public function targets(Collection $shifts): array
+    {
+        $byName = $shifts->keyBy('name');
+        $defaults = [];
+        foreach (self::DEFAULT_TARGETS as $source => $target) {
+            if (isset($byName[$source], $byName[$target])) {
+                $defaults[$byName[$source]->id] = $byName[$target]->id;
+            }
+        }
+
+        return array_replace($defaults, DB::table('planning_rotation_rules')->pluck('target_shift_id', 'source_shift_id')->all());
+    }
+
+    public function saveTargets(array $targets): void
+    {
+        $rows = [];
+        foreach ($targets as $source => $target) {
+            $rows[] = ['source_shift_id' => $source, 'target_shift_id' => $target];
+        }
+
+        DB::table('planning_rotation_rules')->upsert($rows, ['source_shift_id'], ['target_shift_id']);
+    }
+
     public function rotate(bool $elc = false): array
     {
         $start = Carbon::now()->startOfWeek(Carbon::MONDAY);
         $end = $start->copy()->endOfWeek(Carbon::SUNDAY)->toDateString();
         $previousEnd = $start->copy()->subDay()->toDateString();
         $start = $start->toDateString();
-        $shifts = Shift::all()->keyBy('name');
-        $rotation = $elc
-            ? ['Non Shift' => 'Shift 3', 'Shift 3' => 'Non Shift']
-            : ['Shift 1' => 'Shift 3', 'Shift 2' => 'Shift 1', 'Shift 3' => 'Shift 2'];
-        $shiftIds = [];
-
-        foreach ($rotation as $from => $to) {
-            if (isset($shifts[$from], $shifts[$to])) {
-                $shiftIds[$shifts[$from]->id] = $shifts[$to];
-            }
-        }
+        $shifts = Shift::all()->keyBy('id');
+        $targets = $this->targets($shifts);
 
         $counts = ['created' => 0, 'skipped' => 0];
         $elcOrigin = config('planning.elc_origin_id');
@@ -40,7 +64,7 @@ class WeeklyPlanningRotation
             ->pluck('id');
 
         foreach ($lines as $lineId) {
-            $result = DB::transaction(function () use ($lineId, $shiftIds, $start, $end, $previousEnd) {
+            $result = DB::transaction(function () use ($lineId, $shifts, $targets, $start, $end, $previousEnd) {
                 // Lock the parent even when the destination has no planning rows yet.
                 $line = Line::whereKey($lineId)->lockForUpdate()->firstOrFail();
                 $positionIds = $line->position()->pluck('id')->all();
@@ -71,7 +95,7 @@ class WeeklyPlanningRotation
                     }
 
                     foreach ($sources as $source) {
-                        $target = $shiftIds[$source->shift_id] ?? null;
+                        $target = $shifts->get($targets[$source->shift_id] ?? '');
 
                         if (! $target || ($model === EmployeeActive::class && (
                             ! in_array($source->pos_id, $positionIds, true)

@@ -143,7 +143,7 @@ class WhatsAppMessageTest extends TestCase
 
         $this->assertSame(4, substr_count($message, '```'));
         $this->assertStringContainsString(
-            "```\nLINE GROUP     : MA ASSY\nDATE           : 07-10-2026\nTOTAL HENKATEN : 3\nSOLVED         : 2\nUNSOLVED       : 1\n```",
+            "```\nLINE GROUP     : MA ASSY\nTANGGAL REKAP  : 07-10-2026\nTOTAL HENKATEN : 3\nSOLVED         : 2\nUNSOLVED       : 1\n```",
             $message
         );
         $this->assertStringContainsString(
@@ -151,7 +151,16 @@ class WhatsAppMessageTest extends TestCase
             $message
         );
         $this->assertStringContainsString('MENUNGGU TROUBLESHOOT : 1', $message);
-        $this->assertStringContainsString('Per 10-10-2026 07:30 WIB', $message);
+        $this->assertStringContainsString('Kasus yang sudah menunggu lebih dari 24 jam per 10-10-2026 pukul 07:30 WIB.', $message);
+    }
+
+    public function test_daily_summary_without_overdue_cases_omits_the_reminder(): void
+    {
+        $date = Carbon::parse('2026-10-19');
+        $message = WhatsAppMessage::dailySummary('DC', $date, 2, 2, 0, collect(), $date->copy()->addDay());
+
+        $this->assertStringContainsString('TANGGAL REKAP  : 19-10-2026', $message);
+        $this->assertStringNotContainsString('PENGINGAT KASUS TERTUNDA', $message);
     }
 
     public function test_reminder_groups_have_aligned_columns_inside_monospace_blocks(): void
