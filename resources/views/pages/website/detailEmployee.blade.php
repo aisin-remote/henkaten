@@ -3,52 +3,84 @@
 @section('main')
     @php
         $skillRows = $skills->map(fn($employeeSkill) => $allSkills->firstWhere('id', $employeeSkill->skill_id))->filter();
-        $avgLevel = $skillRows->count() ? number_format($skillRows->avg(fn($s) => (int) $s->level), 1) : '0.0';
-        $initials = collect(explode(' ', $employee->name))->take(2)->map(fn($p) => mb_substr($p, 0, 1))->implode('');
+        $avgLevel = $skillRows->isNotEmpty() ? number_format($skillRows->avg(fn($skill) => (int) $skill->level), 1, ',', '.') : null;
+        $initials = collect(explode(' ', trim($employee->name)))->filter()->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
+        $status = trim((string) $employee->status);
+        $isActive = strtolower($status) === 'active';
+        $statusLabel = match (strtolower($status)) {
+            'active' => 'Aktif',
+            'inactive', 'nonactive', 'non active' => 'Nonaktif',
+            default => $status ?: 'Status belum diisi',
+        };
     @endphp
 
     <div class="toolbar">
-        <div class="me-auto"><h1>Detail Employee</h1><div class="sub">Profil lengkap operator</div></div>
-        <a href="{{ route('editEmployee', $employee->id) }}" class="btn btn-primary"><i class="ti ti-pencil"></i> Ubah</a>
+        <h1 class="me-auto">Detail Employee</h1>
+        <a href="{{ route('editEmployee', $employee->id) }}" class="btn btn-primary"><i class="ti ti-pencil" aria-hidden="true"></i> Ubah</a>
     </div>
 
-    <div class="card">
-        <div class="card-body d-flex align-items-center gap-3 flex-wrap">
-            @if ($employee->photo && is_file(public_path('uploads/doc/'.$employee->photo)))
-                <img src="{{ asset('uploads/doc/'.$employee->photo) }}" alt="{{ $employee->name }}" style="width:72px;height:72px;border-radius:50%;object-fit:cover">
+    <div class="employee-detail-grid">
+        <section class="card" id="profil" aria-labelledby="employee-profile-title">
+            <div class="card-header employee-card-header">
+                <h2 id="employee-profile-title" class="card-title">Data diri</h2>
+            </div>
+            <div class="card-body employee-profile-body">
+                <div class="employee-identity">
+                    @if ($employee->photo && is_file(public_path('uploads/doc/'.$employee->photo)))
+                        <img src="{{ asset('uploads/doc/'.$employee->photo) }}" class="employee-portrait" alt="">
+                    @else
+                        <span class="employee-portrait" aria-hidden="true">{{ mb_strtoupper($initials) }}</span>
+                    @endif
+                    <div>
+                        <p class="employee-name">{{ $employee->name }}</p>
+                        <div class="employee-identity-meta">
+                            <span>{{ $employee->origin->name ?? 'Henkaten' }}</span>
+                            <span @class(['employee-status', 'is-active' => $isActive])>{{ $statusLabel }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <dl class="employee-profile-facts">
+                    <div><dt>NPK</dt><dd class="tabular">{{ $employee->npk }}</dd></div>
+                    <div><dt>Role</dt><dd>{{ $employee->role }}</dd></div>
+                </dl>
+            </div>
+        </section>
+
+        <section class="card" id="skill" aria-labelledby="employee-skill-title">
+            <div class="card-header employee-card-header">
+                <div>
+                    <h2 id="employee-skill-title" class="card-title">Skill</h2>
+                    @if ($skillRows->isNotEmpty())
+                        <p class="employee-skill-count">{{ $skillRows->count() }} skill terdaftar</p>
+                    @endif
+                </div>
+                @if ($avgLevel !== null)
+                    <dl class="employee-skill-average">
+                        <dt>Rata-rata level</dt>
+                        <dd class="tabular">{{ $avgLevel }} <span>/ 4</span></dd>
+                    </dl>
+                @endif
+            </div>
+            @if ($skillRows->isNotEmpty())
+                <ul class="employee-skills" role="list">
+                    @foreach ($skillRows as $skill)
+                        <li class="employee-skill-row">
+                            <strong>{{ $skill->name }}</strong>
+                            <div class="employee-skill-level">
+                                <div class="employee-skill-scale" aria-hidden="true">
+                                    @for ($step = 1; $step <= 4; $step++)
+                                        <span @class(['is-filled' => $step <= (int) $skill->level])></span>
+                                    @endfor
+                                </div>
+                                <span class="tabular">Level {{ $skill->level }}</span>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
             @else
-                <span class="av" style="width:72px;height:72px;border-radius:50%;background:var(--c-accent);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800">{{ strtoupper($initials) }}</span>
+                <div class="empty"><i class="ti ti-certificate-off" aria-hidden="true"></i><p>Belum ada skill yang ditetapkan.</p></div>
             @endif
-            <div class="me-auto">
-                <div style="font-size:1.25rem;font-weight:800">{{ $employee->name }}</div>
-                <div class="text-muted">NPK {{ $employee->npk }} · {{ $employee->role }}</div>
-                <div class="d-flex gap-1 mt-2"><span class="badge bg-light-info">{{ $employee->origin->name ?? 'Henkaten' }}</span><span class="badge {{ strtolower($employee->status ?? '') === 'active' ? 'bg-light-success' : 'bg-light-secondary' }}">{{ $employee->status ?? '-' }}</span></div>
-            </div>
-            <div class="d-flex gap-4 text-center">
-                <div><div class="text-muted" style="font-size:12px">Skill</div><div style="font-size:1.4rem;font-weight:800">{{ $skillRows->count() }}</div></div>
-                <div><div class="text-muted" style="font-size:12px">Rata-rata level</div><div style="font-size:1.4rem;font-weight:800">{{ $avgLevel }}</div></div>
-            </div>
-        </div>
-    </div>
-
-    <div class="tabs mt-3"><a class="on" href="#profil">Profil</a><a href="#skill">Skill</a></div>
-    <div class="row g-3" id="profil">
-        <div class="col-12 col-lg-5">
-            <div class="card h-100"><div class="card-header"><h4 class="card-title">Data diri</h4></div><div class="card-body">
-                <div class="mb-3"><div class="form-label">Nama</div><b>{{ $employee->name }}</b></div>
-                <div class="mb-3"><div class="form-label">NPK</div><span>{{ $employee->npk }}</span></div>
-                <div class="mb-3"><div class="form-label">Role</div><span>{{ $employee->role }}</span></div>
-                <div><div class="form-label">Status</div><span>{{ $employee->status ?? '-' }}</span></div>
-            </div></div>
-        </div>
-        <div class="col-12 col-lg-7" id="skill">
-            <div class="card h-100"><div class="card-header"><h4 class="card-title">Skill</h4></div><div class="table-responsive"><table class="table"><tbody>
-                @forelse ($skillRows as $skill)
-                    <tr><td><b>{{ $skill->name }}</b></td><td style="width:180px"><div class="bar"><span style="width:{{ min(100, ((int) $skill->level) * 25) }}%"></span></div></td><td class="text-end"><span class="badge bg-light-info">Level {{ $skill->level }}</span></td></tr>
-                @empty
-                    <tr><td><div class="empty"><i class="ti ti-certificate-off"></i><p>Belum ada skill yang ditetapkan.</p></div></td></tr>
-                @endforelse
-            </tbody></table></div></div>
-        </div>
+        </section>
     </div>
 @endsection

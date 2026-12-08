@@ -421,6 +421,59 @@ a { text-decoration: none; color: inherit; }
 .card-subtitle { color: var(--c-ink-muted); font-size: 14px; margin: 4px 0 0; }
 .card-body { padding: 20px 24px; }
 
+.employee-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: 16px;
+}
+.employee-detail-grid > .card { min-width: 0; margin-bottom: 0; }
+.employee-card-header { gap: 10px 16px; padding-block: 16px; }
+.employee-profile-body { display: grid; gap: 18px; }
+.employee-identity { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; }
+.employee-portrait {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--c-live-soft);
+    color: var(--c-live);
+    font-size: 17px;
+    font-weight: 800;
+    object-fit: cover;
+}
+.employee-name { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.employee-identity-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 5px; color: var(--c-ink-soft); }
+.employee-status { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 9px; background: var(--c-surface); color: var(--c-ink); font-size: 12px; font-weight: 700; }
+.employee-status.is-active { background: var(--c-ok-soft); }
+.employee-status.is-active::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--c-ok); }
+.employee-profile-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border: 1px solid var(--c-line); border-radius: var(--r-field); background: var(--c-surface); }
+.employee-profile-facts > div { min-width: 0; padding: 10px 14px; }
+.employee-profile-facts > div + div { border-inline-start: 1px solid var(--c-line); }
+.employee-profile-facts dt, .employee-skill-average dt, .employee-skill-count { color: var(--c-ink-soft); font-size: 12px; }
+.employee-profile-facts dd { margin: 3px 0 0; font-weight: 800; overflow-wrap: anywhere; }
+.employee-skill-count { margin: 4px 0 0; }
+.employee-skill-average { margin: 0; text-align: end; }
+.employee-skill-average dd { margin: 2px 0 0; font-size: 19px; font-weight: 800; line-height: 1.15; }
+.employee-skill-average dd span { color: var(--c-ink-soft); font-size: 12px; font-weight: 600; }
+.employee-skills { margin: 0; padding: 0; list-style: none; }
+.employee-skill-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 14px 24px; }
+.employee-skill-row + .employee-skill-row { border-top: 1px solid var(--c-line); }
+.employee-skill-row > strong { min-width: 0; overflow-wrap: anywhere; }
+.employee-skill-level { display: flex; align-items: center; gap: 10px; white-space: nowrap; color: var(--c-ink-soft); font-size: 12px; font-weight: 700; }
+.employee-skill-scale { display: flex; gap: 3px; }
+.employee-skill-scale span { width: 10px; height: 7px; border: 1px solid var(--c-line-strong); border-radius: 2px; background: var(--c-surface); }
+.employee-skill-scale .is-filled { border-color: var(--c-live); background: var(--c-live); }
+
+@media (max-width: 991.98px) {
+    .employee-detail-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 575.98px) {
+    .employee-card-header, .employee-profile-body, .employee-skill-row { padding-inline: 16px; }
+    .employee-portrait { width: 48px; height: 48px; }
+}
+
 /* Pengaturan: satu baris per keputusan agar halaman tetap mudah diperluas. */
 .settings-card { max-width: 920px; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 32px; }

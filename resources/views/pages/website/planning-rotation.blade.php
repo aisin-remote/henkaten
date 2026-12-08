@@ -24,7 +24,7 @@
                     <thead>
                         <tr>
                             <th scope="col" class="w-50 px-3 px-sm-4">Shift asal</th>
-                            <th scope="col" class="w-50 px-3 px-sm-4">Shift minggu depan</th>
+                            <th scope="col" class="w-50 px-3 px-sm-4">Shift selanjutnya</th>
                         </tr>
                     </thead>
                     <tbody>
