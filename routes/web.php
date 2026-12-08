@@ -256,7 +256,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     });
 
     Route::prefix('/skillMatrix')->group(function () {
-        Route::get('/{originId?}', [SkillMatrixController::class, 'index']);
+        Route::get('/{originId?}', [SkillMatrixController::class, 'index'])->name('skillMatrix.index');
         Route::post('/submit-form', [SkillMatrixController::class, 'handleFormSubmission'])->name('skillMatrix.submit');
     });
 

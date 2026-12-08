@@ -15,6 +15,11 @@ class Skill extends Model
 
     protected $guarded = ['id'];
 
+    public function qualificationKey(): string
+    {
+        return $this->origin_id.'|'.mb_strtolower(trim($this->name));
+    }
+
     public function employeeSkill()
     {
         return $this->hasMany(EmployeeSkill::class, 'skill_id');

@@ -3,21 +3,37 @@
 namespace App\Http\Controllers;
 
 use Exception;
+use App\Models\Employee;
+use App\Models\Line;
+use App\Models\MinimumSkill;
 use App\Models\Origin;
 use App\Models\SkillMatrix;
+use App\Services\OperatorSkillCoverage;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 
 class SkillMatrixController extends Controller
 {
-    public function index($originId = null)
+    public function index(Request $request, $originId = null)
     {
         $empOrigin = auth()->user()->originAktif($originId);
+        $showDocuments = $request->query('tab') === 'dokumen';
+        $coverage = ['rows' => [], 'detail' => null];
+        if ($empOrigin && ! $showDocuments) {
+            $lines = Line::select('id', 'name', 'origin_id')->where('origin_id', $empOrigin)
+                ->with('position:id,line_id,pos')->get();
+            $minimums = MinimumSkill::with('skill')->whereIn('line_id', $lines->modelKeys())->get();
+            $employees = Employee::select('id', 'name', 'npk', 'origin_id', 'role', 'status')
+                ->where('origin_id', $empOrigin)->whereIn('role', ['Operator', 'JP'])->with('employeeSkill.skill')->get();
+            $coverage = OperatorSkillCoverage::build($lines, $minimums, $employees, $request->query());
+        }
 
         return view('pages.website.skillMatrix', [
             'skills' => SkillMatrix::milikOrigin($empOrigin)->get(),
             'origin' => Origin::find($empOrigin),
+            'showDocuments' => $showDocuments,
+            'coverage' => $coverage,
         ]);
     }
     

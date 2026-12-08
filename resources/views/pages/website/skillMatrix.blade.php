@@ -1,9 +1,30 @@
 @extends('layouts.root.main')
 
 @section('main')
+    @php
+        $matrixRoute = ['originId' => $origin?->id];
+        $matrixUrl = route('skillMatrix.index', $matrixRoute);
+        $documentsUrl = route('skillMatrix.index', $matrixRoute + ['tab' => 'dokumen']);
+    @endphp
+
+    <div class="toolbar">
+        <div class="me-auto">
+            <h1>Skill Matrix</h1>
+            @if ($origin)
+                <div class="sub">{{ $origin->name }}</div>
+            @endif
+        </div>
+    </div>
+
+    <nav class="tabs" aria-label="Tampilan Skill Matrix">
+        <a href="{{ $matrixUrl }}" @class(['on' => ! $showDocuments]) @if (! $showDocuments) aria-current="page" @endif>Cadangan operator</a>
+        <a href="{{ $documentsUrl }}" @class(['on' => $showDocuments]) @if ($showDocuments) aria-current="page" @endif>Dokumen</a>
+    </nav>
+
+    @if ($showDocuments)
     @include('pages.website.partials.list-page', [
         'title' => 'Skill Matrix',
-        'subtitle' => 'Matriks skill per line' . ($origin ? ' · ' . $origin->name : ''),
+        'showHeading' => false,
         'tableId' => 'tabelskillMatrix',
         'rows' => $skills,
         'searchPlaceholder' => 'Cari berkas...',
@@ -54,4 +75,7 @@
     ])
 
     @include('pages.website.partials.file-viewer')
+    @else
+        @include('pages.website.partials.operator-skill-coverage')
+    @endif
 @endsection

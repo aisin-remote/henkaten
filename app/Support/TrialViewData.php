@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models;
+use App\Services\OperatorSkillCoverage;
 use App\Services\ReportDurations;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -52,7 +53,7 @@ class TrialViewData
         ]));
         $shift = $shifts->firstWhere('id', $state['shiftId']);
         $skills = collect($state['skills'])->where('originId', $origin->id)->map(fn ($row) => $this->model(Models\Skill::class, [
-            'id' => $row['id'], 'name' => $row['name'], 'levels' => $row['level'], 'level' => $row['level'],
+            'id' => $row['id'], 'origin_id' => $origin->id, 'name' => $row['name'], 'levels' => $row['level'], 'level' => $row['level'],
         ]))->values();
         $masterEmployee = collect($state['employees'])->where('originId', $origin->id)->map(fn ($row) => $this->model(Models\Employee::class, [
             'id' => $row['id'], 'origin_id' => $origin->id, 'name' => $row['name'], 'npk' => $row['npk'],
@@ -213,6 +214,10 @@ class TrialViewData
         ];
         if ($page === 'skillMatrix') {
             $data['skills'] = $docs('skillMatrix');
+            $data['showDocuments'] = request()->query('tab') === 'dokumen';
+            if (! $data['showDocuments']) {
+                $data['coverage'] = OperatorSkillCoverage::build($lines, $data['minimumSkills'], $masterEmployee, request()->query());
+            }
         }
         if ($page === 'planning') {
             $data['operators'] = $masterEmployee->whereIn('role', ['Operator', 'JP']);

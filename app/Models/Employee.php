@@ -76,21 +76,25 @@ class Employee extends Model
         return $this->hasMany(EmployeeSkill::class);
     }
 
+    public function qualificationLevels(): Collection
+    {
+        return $this->employeeSkill->pluck('skill')->filter()
+            ->groupBy(fn (Skill $skill) => $skill->qualificationKey())
+            ->map(fn ($skills) => (int) $skills->max('level'));
+    }
+
     public function minimumSkillError(Line $line, string $pos, Collection $requirements): ?string
     {
         if ($this->origin_id !== $line->origin_id) {
             return 'Operator pada pos '.$pos.' tidak sesuai dengan origin line!';
         }
-        // Every level has a separate ID; recommendations and save validation use the same identity.
-        $skillType = fn (Skill $skill) => $skill->origin_id.'|'.mb_strtolower(trim($skill->name));
-        $levels = $this->employeeSkill->pluck('skill')->filter()->groupBy($skillType)
-            ->map(fn ($skills) => (int) $skills->max('level'));
+        $levels = $this->qualificationLevels();
         foreach ($requirements as $requirement) {
             $skill = $requirement->skill;
             if (! $skill) {
                 return 'Minimum skill pos '.$pos.' tidak valid. Periksa Master Minimum Skill!';
             }
-            $actual = $levels->get($skillType($skill));
+            $actual = $levels->get($skill->qualificationKey());
             $minimum = (int) $skill->level;
             if ($actual === null || $actual < $minimum) {
                 $level = $actual === null ? 'belum memiliki skill ini' : 'level '.$actual;

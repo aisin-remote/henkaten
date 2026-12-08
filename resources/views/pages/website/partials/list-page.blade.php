@@ -32,13 +32,15 @@
     $jumlah = $rows instanceof \Countable || is_array($rows) ? count($rows) : $rows->count();
 @endphp
 
-<div class="toolbar">
-    <div class="me-auto">
-        <h1>{{ $title }}</h1>
-        @isset($subtitle)
-            <div class="sub">{{ $subtitle }}</div>
-        @endisset
-    </div>
+<div @class(['toolbar', 'justify-content-end' => !($showHeading ?? true)])>
+    @if ($showHeading ?? true)
+        <div class="me-auto">
+            <h1>{{ $title }}</h1>
+            @isset($subtitle)
+                <div class="sub">{{ $subtitle }}</div>
+            @endisset
+        </div>
+    @endif
 
     @if ($searchable && $jumlah)
         <div class="search">
