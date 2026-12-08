@@ -36,7 +36,7 @@ class MinimumSkillDisplayTest extends TestCase
         $rows = $xpath->query('//section[@data-minimum-line]//li[@data-minimum-skill]');
         $this->assertSame(5, $rows->length);
         foreach (range(0, 4) as $level) {
-            $row = '//section[@data-minimum-line="MA00'.($level + 1).'"]/ul/li[@data-minimum-pos="1"]/ul/li';
+            $row = '//section[@data-minimum-line="MA00'.($level + 1).'"]/details[@open]/ul/li[@data-minimum-pos="1"]/details[@open]/ul/li';
             $this->assertSame('ASSEMBLY & CHECK', trim($xpath->evaluate('string('.$row.'/strong)')));
             $this->assertSame('Level '.$level, trim($xpath->evaluate('string('.$row.'/span)')));
         }
@@ -62,14 +62,14 @@ class MinimumSkillDisplayTest extends TestCase
 
         $response = $this->actingAs($this->user([$origin->id]))->get(route('skill.minimum.index', $origin->id))->assertOk();
         $xpath = $this->document($response->getContent());
-        $lineSelector = '//div[@id="minimumSkillGroups"]/section[@data-minimum-line="DC2"]';
-        $this->assertSame('3 pos', $xpath->evaluate('normalize-space('.$lineSelector.'/div[1]/span)'));
+        $lineSelector = '//div[@id="minimumSkillGroups"]/section[@data-minimum-line="DC2"]/details[@open]';
+        $this->assertSame('3 pos', $xpath->evaluate('normalize-space('.$lineSelector.'/summary/h2/span[2])'));
         $positions = $xpath->query($lineSelector.'/ul/li[@data-minimum-pos]/@data-minimum-pos');
         $this->assertSame(['1', '2', '10', 'lastman'], array_map(fn ($pos) => $pos->nodeValue, iterator_to_array($positions)));
-        $this->assertSame(2, $xpath->query($lineSelector.'/ul/li[@data-minimum-pos="2"]/ul/li')->length);
-        $this->assertSame('Belum ada syarat skill.', $xpath->evaluate('normalize-space('.$lineSelector.'/ul/li[@data-minimum-pos="1"]/p)'));
+        $this->assertSame(2, $xpath->query($lineSelector.'/ul/li[@data-minimum-pos="2"]/details/ul/li')->length);
+        $this->assertSame('Belum ada syarat skill.', $xpath->evaluate('normalize-space('.$lineSelector.'/ul/li[@data-minimum-pos="1"]/details/p)'));
         $this->assertSame('Di luar Master Line', $xpath->evaluate('normalize-space('.$lineSelector.'/ul/li[@data-minimum-pos="lastman"]//small)'));
-        $this->assertSame(1, $xpath->query('//section[@data-minimum-line="DC10"]/ul/li[@data-minimum-pos="1"]')->length);
+        $this->assertSame(1, $xpath->query('//section[@data-minimum-line="DC10"]/details/ul/li[@data-minimum-pos="1"]')->length);
         $response->assertSee(route('minimumSkill.edit', $requirement->id))->assertSee(route('minimumSkill.destroy', $requirement->id));
     }
 
@@ -95,7 +95,7 @@ class MinimumSkillDisplayTest extends TestCase
         $response = $this->postJson(route('trial.render'), ['page' => 'minimumSkills', 'state' => $state])->assertOk();
         $xpath = $this->document($response->json('html'));
         foreach ([1 => '2', 2 => '3'] as $pos => $level) {
-            $row = '//section[@data-minimum-line="LINE A01"]/ul/li[@data-minimum-pos="'.$pos.'"]/ul/li';
+            $row = '//section[@data-minimum-line="LINE A01"]/details/ul/li[@data-minimum-pos="'.$pos.'"]/details/ul/li';
             $this->assertSame('Pemeriksaan visual', trim($xpath->evaluate('string('.$row.'/strong)')));
             $this->assertSame('Level '.$level, trim($xpath->evaluate('string('.$row.'/span)')));
         }

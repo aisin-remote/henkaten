@@ -655,8 +655,14 @@ a { text-decoration: none; color: inherit; }
 }
 .minimum-tree-line { padding-block: 12px; }
 .minimum-tree-line:not([hidden]) ~ .minimum-tree-line { border-block-start: 1px solid var(--c-line); }
+.minimum-skill-tree summary { cursor: pointer; list-style: none; border-radius: 6px; }
+.minimum-skill-tree summary::-webkit-details-marker { display: none; }
+.minimum-skill-tree summary:hover { background: var(--c-surface); }
+.minimum-skill-tree summary:focus-visible { outline: 2px solid var(--c-live); outline-offset: 2px; }
+.minimum-tree-chevron { color: var(--c-ink-soft); font-size: 15px; }
+.minimum-skill-tree details:not([open]) > summary .minimum-tree-chevron { transform: rotate(-90deg); }
 .minimum-line-header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; min-block-size: 32px; }
-.minimum-line-header .card-title { overflow-wrap: anywhere; }
+.minimum-line-header > span:first-child { overflow-wrap: anywhere; }
 .minimum-positions, .minimum-skill-list { list-style: none; margin: 0; padding: 0; }
 .minimum-positions { margin-inline-start: 4px; }
 .minimum-tree-branch { position: relative; padding-inline-start: var(--minimum-indent); }
@@ -679,9 +685,18 @@ a { text-decoration: none; color: inherit; }
     inset-inline-start: 0;
     border-inline-start: 1px solid var(--c-line-strong);
 }
-.minimum-position-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-block-size: 30px; }
-.minimum-position-title { margin: 0; font-size: 14px; font-weight: 750; overflow-wrap: anywhere; }
-.minimum-position-heading small, .minimum-position-empty { color: var(--c-ink-soft); font-size: 13px; }
+.minimum-position-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    min-block-size: 30px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+}
+.minimum-position-heading small, .minimum-position-empty { color: var(--c-ink-soft); font-size: 13px; font-weight: 400; }
 .minimum-position-empty { margin: 0; min-block-size: 30px; padding-block: 5px; }
 .minimum-skill-row {
     --minimum-elbow: 21px;
@@ -706,6 +721,8 @@ a { text-decoration: none; color: inherit; }
     .origin-table .origin-action .btn { min-inline-size: 0; padding-inline: 10px; }
     .minimum-skill-search { max-width: 100%; }
     .minimum-skill-search .form-control { max-width: 100%; }
+    .minimum-line-header, .minimum-position-heading { min-block-size: 44px; }
+    .minimum-position { --minimum-elbow: 22px; }
     .minimum-skill-row { --minimum-elbow: 14px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name actions" "level actions"; }
     .minimum-skill-row .btn.btn-icon { width: 44px; height: 44px; }
 }

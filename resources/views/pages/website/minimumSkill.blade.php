@@ -44,57 +44,67 @@
                         ->uniqueStrict()->sort(SORT_NATURAL | SORT_FLAG_CASE);
                 @endphp
                 <section class="minimum-tree-line" data-minimum-line="{{ $line->name }}" aria-labelledby="minimum-line-{{ $line->id }}">
-                    <div class="minimum-line-header">
-                        <h2 class="card-title" id="minimum-line-{{ $line->id }}">{{ $line->name }}</h2>
-                        <span class="badge bg-light-primary minimum-position-count">{{ $registeredPositions->count() }} pos</span>
-                    </div>
+                    <details open>
+                        <summary>
+                            <h2 class="card-title minimum-line-header" id="minimum-line-{{ $line->id }}">
+                                <span>{{ $line->name }}</span>
+                                <span class="badge bg-light-primary minimum-position-count">{{ $registeredPositions->count() }} pos</span>
+                                <i class="ti ti-chevron-down minimum-tree-chevron" aria-hidden="true"></i>
+                            </h2>
+                        </summary>
 
-                    <ul class="minimum-positions" role="list">
-                        @forelse ($positions as $position)
-                            <li class="minimum-tree-branch minimum-position" data-minimum-pos="{{ $position }}">
-                                <div class="minimum-position-heading">
-                                    <h3 class="minimum-position-title">Pos {{ $position !== '' ? $position : 'tanpa nama' }}</h3>
-                                    @unless ($registeredPositions->containsStrict($position))
-                                        <small>Di luar Master Line</small>
-                                    @endunless
-                                </div>
-                                @if ($requirementsByPosition->has($position))
-                                    <ul class="minimum-skill-list" role="list">
-                                        @foreach ($requirementsByPosition->get($position)->sortBy('skill.name', SORT_NATURAL | SORT_FLAG_CASE) as $requirement)
-                                            @php
-                                                $skillName = $requirement->skill?->name ?? 'Skill tidak ditemukan';
-                                            @endphp
-                                            <li class="minimum-tree-branch minimum-skill-row" data-minimum-skill="{{ $skillName }}">
-                                                <strong>{{ $skillName }}</strong>
-                                                <span class="minimum-skill-level">
-                                                    {{ $requirement->skill?->level !== null ? 'Level '.$requirement->skill->level : 'Level tidak tersedia' }}
-                                                </span>
-                                                <div class="row-act">
-                                                    <a href="{{ route('minimumSkill.edit', $requirement->id) }}"
-                                                        class="btn btn-sm btn-icon btn-light-secondary" aria-label="Ubah syarat {{ $skillName }}" title="Ubah syarat">
-                                                        <i class="ti ti-pencil" aria-hidden="true"></i>
-                                                    </a>
-                                                    <form action="{{ route('minimumSkill.destroy', $requirement->id) }}" method="POST"
-                                                        data-confirm="Hapus syarat minimum skill ini?" data-confirm-title="Hapus syarat" data-confirm-button="Hapus">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button class="btn btn-sm btn-icon btn-light-danger" type="submit"
-                                                            aria-label="Hapus syarat {{ $skillName }}" title="Hapus syarat">
-                                                            <i class="ti ti-trash" aria-hidden="true"></i>
-                                                        </button>
-                                                    </form>
-                                                </div>
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                @else
-                                    <p class="minimum-tree-branch minimum-position-empty">Belum ada syarat skill.</p>
-                                @endif
-                            </li>
-                        @empty
-                            <li class="minimum-tree-branch minimum-position-empty">Belum ada pos pada line ini.</li>
-                        @endforelse
-                    </ul>
+                        <ul class="minimum-positions" role="list">
+                            @forelse ($positions as $position)
+                                <li class="minimum-tree-branch minimum-position" data-minimum-pos="{{ $position }}">
+                                    <details open>
+                                        <summary>
+                                            <h3 class="minimum-position-heading">
+                                                <span>Pos {{ $position !== '' ? $position : 'tanpa nama' }}</span>
+                                                <i class="ti ti-chevron-down minimum-tree-chevron" aria-hidden="true"></i>
+                                                @unless ($registeredPositions->containsStrict($position))
+                                                    <small>Di luar Master Line</small>
+                                                @endunless
+                                            </h3>
+                                        </summary>
+                                        @if ($requirementsByPosition->has($position))
+                                            <ul class="minimum-skill-list" role="list">
+                                                @foreach ($requirementsByPosition->get($position)->sortBy('skill.name', SORT_NATURAL | SORT_FLAG_CASE) as $requirement)
+                                                    @php
+                                                        $skillName = $requirement->skill?->name ?? 'Skill tidak ditemukan';
+                                                    @endphp
+                                                    <li class="minimum-tree-branch minimum-skill-row" data-minimum-skill="{{ $skillName }}">
+                                                        <strong>{{ $skillName }}</strong>
+                                                        <span class="minimum-skill-level">
+                                                            {{ $requirement->skill?->level !== null ? 'Level '.$requirement->skill->level : 'Level tidak tersedia' }}
+                                                        </span>
+                                                        <div class="row-act">
+                                                            <a href="{{ route('minimumSkill.edit', $requirement->id) }}"
+                                                                class="btn btn-sm btn-icon btn-light-secondary" aria-label="Ubah syarat {{ $skillName }}" title="Ubah syarat">
+                                                                <i class="ti ti-pencil" aria-hidden="true"></i>
+                                                            </a>
+                                                            <form action="{{ route('minimumSkill.destroy', $requirement->id) }}" method="POST"
+                                                                data-confirm="Hapus syarat minimum skill ini?" data-confirm-title="Hapus syarat" data-confirm-button="Hapus">
+                                                                @csrf
+                                                                @method('DELETE')
+                                                                <button class="btn btn-sm btn-icon btn-light-danger" type="submit"
+                                                                    aria-label="Hapus syarat {{ $skillName }}" title="Hapus syarat">
+                                                                    <i class="ti ti-trash" aria-hidden="true"></i>
+                                                                </button>
+                                                            </form>
+                                                        </div>
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                        @else
+                                            <p class="minimum-tree-branch minimum-position-empty">Belum ada syarat skill.</p>
+                                        @endif
+                                    </details>
+                                </li>
+                            @empty
+                                <li class="minimum-tree-branch minimum-position-empty">Belum ada pos pada line ini.</li>
+                            @endforelse
+                        </ul>
+                    </details>
                 </section>
             @empty
                 <div class="empty">Belum ada syarat skill minimum.</div>
@@ -111,10 +121,21 @@
             if (!search) return;
             const groups = document.getElementById('minimumSkillGroups');
             const lines = groups.querySelectorAll('[data-minimum-line]');
+            const branches = Array.from(groups.querySelectorAll('details'));
             const noResults = document.getElementById('minimumSkillNoResults');
+            let expandedBeforeSearch = null;
 
             function filter() {
                 const query = search.value.trim().toLowerCase();
+                if (query && !expandedBeforeSearch) {
+                    expandedBeforeSearch = new Set(branches.filter(branch => branch.open));
+                } else if (!query && expandedBeforeSearch) {
+                    for (const branch of branches) {
+                        branch.open = expandedBeforeSearch.has(branch);
+                    }
+                    expandedBeforeSearch = null;
+                }
+
                 let hasResults = false;
 
                 for (const line of lines) {
@@ -131,10 +152,12 @@
                         }
 
                         position.hidden = !showPosition;
+                        if (query && showPosition) position.firstElementChild.open = true;
                         showLine ||= showPosition;
                     }
 
                     line.hidden = !showLine;
+                    if (query && showLine) line.firstElementChild.open = true;
                     hasResults ||= showLine;
                 }
 
