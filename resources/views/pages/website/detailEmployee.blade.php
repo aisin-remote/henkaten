@@ -21,9 +21,6 @@
         </div>
 
         <section class="card" id="profil" aria-labelledby="employee-profile-title">
-            <div class="card-header employee-card-header">
-                <h2 id="employee-profile-title" class="card-title">Data diri</h2>
-            </div>
             <div class="card-body employee-profile-body">
                 <div class="employee-identity">
                     @if ($employee->photo && is_file(public_path('uploads/doc/'.$employee->photo)))
@@ -32,17 +29,16 @@
                         <span class="employee-portrait" aria-hidden="true">{{ mb_strtoupper($initials) }}</span>
                     @endif
                     <div>
+                        <h2 id="employee-profile-title" class="employee-profile-title">Data diri</h2>
                         <p class="employee-name">{{ $employee->name }}</p>
-                        <div class="employee-identity-meta">
-                            <span>{{ $employee->origin->name ?? 'Henkaten' }}</span>
-                            <span @class(['employee-status', 'is-active' => $isActive])>{{ $statusLabel }}</span>
-                        </div>
+                        <span @class(['employee-status', 'is-active' => $isActive])>{{ $statusLabel }}</span>
                     </div>
                 </div>
 
                 <dl class="employee-profile-facts">
                     <div><dt>NPK</dt><dd class="tabular">{{ $employee->npk }}</dd></div>
                     <div><dt>Role</dt><dd>{{ $employee->role }}</dd></div>
+                    <div><dt>Origin</dt><dd>{{ $employee->origin->name ?? 'Henkaten' }}</dd></div>
                 </dl>
             </div>
         </section>
@@ -63,21 +59,43 @@
                 @endif
             </div>
             @if ($skillRows->isNotEmpty())
-                <ul class="employee-skills" role="list">
-                    @foreach ($skillRows as $skill)
-                        <li class="employee-skill-row">
-                            <strong>{{ $skill->name }}</strong>
-                            <div class="employee-skill-level">
-                                <div class="employee-skill-scale" aria-hidden="true">
-                                    @for ($step = 1; $step <= 4; $step++)
-                                        <span @class(['is-filled' => $step <= (int) $skill->level])></span>
-                                    @endfor
-                                </div>
-                                <span class="tabular">Level {{ $skill->level }}</span>
-                            </div>
-                        </li>
-                    @endforeach
-                </ul>
+                <table class="employee-skill-matrix" aria-labelledby="employee-skill-title">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nama skill</th>
+                            @for ($level = 1; $level <= 4; $level++)
+                                <th scope="col" class="employee-level-header tabular" aria-label="Level {{ $level }}">
+                                    <span class="employee-level-prefix">Level </span>{{ $level }}
+                                </th>
+                            @endfor
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($skillRows as $skill)
+                            @php
+                                $currentLevel = (int) $skill->level;
+                            @endphp
+                            <tr>
+                                <th scope="row">
+                                    {{ $skill->name }}
+                                    @if ($currentLevel < 1 || $currentLevel > 4)
+                                        <span class="employee-level-note">Level {{ $skill->level ?? '—' }}</span>
+                                    @endif
+                                </th>
+                                @for ($level = 1; $level <= 4; $level++)
+                                    <td @class(['employee-level-cell', 'is-reached' => $level < $currentLevel, 'is-current' => $level === $currentLevel])>
+                                        <span class="employee-level-mark">
+                                            @if ($level === $currentLevel)
+                                                <i class="ti ti-check" aria-hidden="true"></i>
+                                                <span class="visually-hidden">Level {{ $level }} saat ini</span>
+                                            @endif
+                                        </span>
+                                    </td>
+                                @endfor
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
             @else
                 <div class="empty"><i class="ti ti-certificate-off" aria-hidden="true"></i><p>Belum ada skill yang ditetapkan.</p></div>
             @endif
