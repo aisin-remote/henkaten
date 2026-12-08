@@ -1373,7 +1373,7 @@ class EmployeeController extends Controller
     public function employeeUpdate(Request $request,  $id)
     {
         $employeeOrigin = Employee::findOrFail($id)->origin_id;
-        $skills = $request->skill_name;
+        $skills = $request->skill_name ?? [];
 
         // count same value of input
         $nameCounts = array_count_values(array_map('strtoupper', $skills));

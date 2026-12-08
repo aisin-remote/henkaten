@@ -503,6 +503,37 @@ a { text-decoration: none; color: inherit; }
 .employee-level-cell.is-current .employee-level-mark { border-color: var(--c-live); background: var(--c-live); color: var(--c-card); font-weight: 800; }
 .employee-level-note { display: block; margin-top: 4px; color: var(--c-ink-soft); font-size: 12px; }
 
+.employee-edit-profile { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.employee-edit-origin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; color: var(--c-ink-soft); font-size: 13px; }
+.employee-edit-origin .employee-status { margin-top: 0; }
+.employee-edit-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.employee-edit-fields .form-control { width: 100%; min-width: 0; }
+.employee-photo-limit { color: var(--c-ink-soft); font-weight: 500; }
+.employee-edit-skill-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 44px;
+    grid-template-areas: "name levels remove";
+    gap: 12px 20px;
+    align-items: center;
+    padding-inline: 24px;
+}
+.employee-edit-skill-header { padding-block: 10px; background: var(--c-surface); color: var(--c-ink-soft); font-size: 12px; font-weight: 700; }
+.employee-edit-skill-row { padding-block: 12px; border-top: 1px solid var(--c-line); }
+.employee-edit-skill-name { grid-area: name; min-width: 0; }
+.employee-edit-levels { grid-area: levels; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); text-align: center; }
+.employee-edit-levels label { display: grid; min-height: 44px; place-items: center; margin: 0; cursor: pointer; }
+.employee-edit-levels input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.employee-edit-levels label:hover .employee-level-mark { border-color: var(--c-live); }
+.employee-edit-levels input:focus-visible + .employee-level-mark { outline: 2px solid var(--c-live); outline-offset: 3px; }
+.employee-edit-levels .employee-level-mark { pointer-events: none; }
+.employee-edit-levels .employee-level-mark i { display: none; }
+.employee-edit-levels .is-current .employee-level-mark i { display: inline; }
+.employee-edit-levels .is-current .employee-edit-level-number,
+.employee-edit-levels .is-reached .employee-edit-level-number { display: none; }
+.employee-edit-level-number { color: var(--c-ink-soft); font-size: 12px; font-weight: 700; }
+.employee-edit-skill-row .remove-skill { grid-area: remove; min-width: 44px; min-height: 44px; padding: 0; }
+.employee-detail-grid #emptySkill[hidden] { display: none; }
+
 @media (max-width: 767.98px) {
     .employee-profile-body { grid-template-columns: minmax(0, 1fr); }
 }
@@ -514,6 +545,21 @@ a { text-decoration: none; color: inherit; }
     .employee-skill-matrix .employee-level-header { width: 11%; }
     .employee-level-prefix { display: none; }
     .employee-level-mark { width: 22px; height: 22px; border-radius: 6px; }
+    .employee-edit-skill-grid {
+        grid-template-columns: minmax(0, 1fr) 44px;
+        grid-template-areas: "name name" "levels remove";
+        gap: 6px 10px;
+        padding-inline: 16px;
+    }
+    .employee-edit-skill-header { display: none; }
+    .employee-edit-levels .employee-level-mark { width: 29px; height: 29px; border-radius: 9px; }
+    .employee-edit-levels .is-reached .employee-level-mark::before,
+    .employee-edit-levels .is-current .employee-level-mark i { display: none; }
+    .employee-edit-levels .is-reached .employee-edit-level-number,
+    .employee-edit-levels .is-current .employee-edit-level-number { display: inline; color: inherit; }
+}
+@media (max-width: 479.98px) {
+    .employee-edit-fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 379.98px) {
     .employee-profile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

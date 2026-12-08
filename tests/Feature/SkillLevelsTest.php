@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Employee;
+use App\Models\EmployeeSkill;
 use App\Models\Origin;
 use App\Models\Skill;
 use App\Models\User;
@@ -43,6 +45,31 @@ class SkillLevelsTest extends TestCase
         }
 
         $this->get('/skill/'.$origin->id)->assertOk()->assertSee('>4</span>', false);
+    }
+
+    public function test_edit_employee_can_save_after_removing_the_last_skill(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+        $user = User::create([
+            'name' => 'Manager', 'npk' => '111100', 'role' => 'MGR',
+            'password' => bcrypt('rahasia'), 'origin_id' => $origin->id,
+        ]);
+        $employee = Employee::create([
+            'name' => 'Operator Contoh', 'npk' => '654321', 'role' => 'Operator',
+            'origin_id' => $origin->id, 'photo' => '', 'status' => 'active',
+        ]);
+        $skill = Skill::create(['origin_id' => $origin->id, 'name' => 'ASSEMBLY', 'level' => '3']);
+        EmployeeSkill::create(['employee_id' => $employee->id, 'skill_id' => $skill->id]);
+
+        $this->actingAs($user)->get(route('editEmployee', $employee))->assertOk()
+            ->assertSee('name="level[]" value="3"', false);
+
+        $this->post(route('employee.update', $employee), [
+            'name' => 'Operator Baru', 'npk' => $employee->npk, 'role' => $employee->role,
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('employee_skills', ['employee_id' => $employee->id]);
+        $this->assertSame('Operator Baru', $employee->fresh()->name);
     }
 
     public function test_repair_adds_missing_four_without_changing_existing_levels_or_other_origins(): void
