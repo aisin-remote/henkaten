@@ -649,12 +649,65 @@ a { text-decoration: none; color: inherit; }
 .origin-table .origin-action { width: 18%; text-align: right; }
 .origin-table .origin-action .btn { min-inline-size: 8.5rem; }
 
+.minimum-skill-tree {
+    --minimum-indent: clamp(16px, 2vw, 24px);
+    padding: 4px clamp(12px, 2vw, 24px);
+}
+.minimum-tree-line { padding-block: 12px; }
+.minimum-tree-line:not([hidden]) ~ .minimum-tree-line { border-block-start: 1px solid var(--c-line); }
+.minimum-line-header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; min-block-size: 32px; }
+.minimum-line-header .card-title { overflow-wrap: anywhere; }
+.minimum-positions, .minimum-skill-list { list-style: none; margin: 0; padding: 0; }
+.minimum-positions { margin-inline-start: 4px; }
+.minimum-tree-branch { position: relative; padding-inline-start: var(--minimum-indent); }
+.minimum-tree-branch::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: calc(var(--minimum-indent) - 5px);
+    block-size: var(--minimum-elbow, 15px);
+    border-inline-start: 1px solid var(--c-line-strong);
+    border-block-end: 1px solid var(--c-line-strong);
+    border-end-start-radius: 6px;
+}
+.minimum-tree-branch:has(~ .minimum-tree-branch:not([hidden]))::before { border-end-start-radius: 0; }
+.minimum-tree-branch:has(~ .minimum-tree-branch:not([hidden]))::after {
+    content: '';
+    position: absolute;
+    inset-block: var(--minimum-elbow, 15px) 0;
+    inset-inline-start: 0;
+    border-inline-start: 1px solid var(--c-line-strong);
+}
+.minimum-position-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-block-size: 30px; }
+.minimum-position-title { margin: 0; font-size: 14px; font-weight: 750; overflow-wrap: anywhere; }
+.minimum-position-heading small, .minimum-position-empty { color: var(--c-ink-soft); font-size: 13px; }
+.minimum-position-empty { margin: 0; min-block-size: 30px; padding-block: 5px; }
+.minimum-skill-row {
+    --minimum-elbow: 21px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 10%) auto;
+    grid-template-areas: "name level actions";
+    align-items: center;
+    gap: 2px 12px;
+    min-block-size: 42px;
+    padding-block: 3px;
+}
+.minimum-skill-row > strong { grid-area: name; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.minimum-skill-level { grid-area: level; justify-self: start; color: var(--c-ink-soft); font-size: 13px; font-weight: 700; }
+.minimum-skill-row .row-act { grid-area: actions; }
+#minimumSkillGroups [hidden] { display: none; }
+
 @media (max-width: 575.98px) {
     .origin-table > thead > tr > th,
     .origin-table > tbody > tr > :is(td, th[scope="row"]) { padding-inline: 12px; }
     .origin-table .origin-status,
     .origin-table .origin-action { width: 1%; }
     .origin-table .origin-action .btn { min-inline-size: 0; padding-inline: 10px; }
+    .minimum-skill-search { max-width: 100%; }
+    .minimum-skill-search .form-control { max-width: 100%; }
+    .minimum-skill-row { --minimum-elbow: 14px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name actions" "level actions"; }
+    .minimum-skill-row .btn.btn-icon { width: 44px; height: 44px; }
 }
 
 .dataTables_wrapper .dataTables_filter input,

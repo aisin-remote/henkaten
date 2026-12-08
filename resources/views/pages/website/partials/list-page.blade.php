@@ -71,6 +71,9 @@
     </div>
 @endif
 
+@if (isset($slot) && $slot->isNotEmpty())
+    {{ $slot }}
+@else
 <div class="card">
     <div class="table-responsive">
         <table class="table" id="{{ $tableId }}">
@@ -120,6 +123,7 @@
         </div>
     @endif
 </div>
+@endif
 
 @isset($formAction)
     <div class="drawer" data-form>

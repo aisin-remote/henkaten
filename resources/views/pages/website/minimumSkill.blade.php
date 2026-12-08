@@ -2,47 +2,147 @@
 
 @section('main')
     @php
-        $namaLine = fn($id) => optional($lines->firstWhere('id', $id))->name ?? '-';
+        $requirementsByLine = $minimumSkills->groupBy('line_id');
+        $orderedLines = $lines->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
     @endphp
 
-    @include('pages.website.partials.list-page', [
+    @component('pages.website.partials.list-page', [
         'title' => 'Minimum Skill',
         'subtitle' => 'Syarat skill minimum tiap pos',
-        'tableId' => 'tabelMinSkill',
         'rows' => $minimumSkills,
-        'searchPlaceholder' => 'Cari line atau skill...',
-        'emptyText' => 'Belum ada syarat skill minimum.',
+        'searchable' => false,
         'addLabel' => 'Tambah syarat',
         'formAction' => route('skill.minimum.regist'),
         'fields' => [
-            ['Line', 'line[]', 'select', $lines->pluck('name', 'id')->all()],
+            ['Line', 'line[]', 'select', $orderedLines->pluck('name', 'id')->all()],
             ['Pos', 'pos[]'],
             ['Skill', 'skill[]', 'select', $skills->pluck('name', 'name')->all()],
             ['Level minimum', 'level[]', 'select', [1 => 'Level 1', 2 => 'Level 2', 3 => 'Level 3', 4 => 'Level 4']],
         ],
         'kpis' => [
             ['Total syarat', $minimumSkills->count(), '', 'tercatat'],
-            ['Line diatur', $minimumSkills->pluck('line_id')->unique()->count(), '', 'dari ' . $lines->count() . ' line'],
+            ['Line diatur', $requirementsByLine->count(), '', 'dari ' . $lines->count() . ' line'],
             ['Skill dipakai', $minimumSkills->pluck('skill.name')->filter()->unique()->count(), '', 'jenis skill'],
         ],
-        'columns' => [
-            ['Line', fn($m) => '<span class="badge bg-light-primary">' . e($namaLine($m->line_id)) . '</span>'],
-            ['Pos', fn($m) => e($m->pos)],
-            ['Skill', fn($m) => '<b>' . e($m->skill?->name ?? '-') . '</b>'],
-            [
-                'Level',
-                fn($m) => '<div class="d-flex align-items-center gap-2"><div class="bar" style="width:72px"><span style="width:' .
-                    min(100, (int) ($m->skill?->level ?? 0) * 25) .
-                    '%"></span></div><small class="text-muted">' .
-                    e($m->skill?->level ?? '-') .
-                    '</small></div>',
-            ],
-        ],
-        'rowActions' => fn($m) => '<a href="' . route('minimumSkill.edit', $m->id) . '" class="btn btn-sm btn-light-secondary" aria-label="Ubah syarat"><i class="ti ti-pencil"></i></a> <form action="' .
-            route('minimumSkill.destroy', $m->id) .
-            '" method="POST" class="d-inline" data-confirm="Hapus syarat minimum skill ini?" data-confirm-title="Hapus syarat" data-confirm-button="Hapus">' .
-            csrf_field() .
-            method_field('DELETE') .
-            '<button class="btn btn-sm btn-light-danger"><i class="ti ti-trash"></i></button></form>',
     ])
+        @slot('toolbarExtra')
+            @if ($orderedLines->isNotEmpty())
+                <div class="search minimum-skill-search">
+                    <i class="ti ti-search" aria-hidden="true"></i>
+                    <input type="search" id="minimumSkillSearch" class="form-control form-control-sm"
+                        placeholder="Cari line atau skill..." aria-label="Cari line atau skill" aria-controls="minimumSkillGroups">
+                </div>
+            @endif
+        @endslot
+
+        <div class="card minimum-skill-tree" id="minimumSkillGroups">
+            @forelse ($orderedLines as $line)
+                @php
+                    $requirementsByPosition = $requirementsByLine->get($line->id, collect())->groupBy('pos');
+                    $registeredPositions = $line->position->pluck('pos')->map(fn ($pos) => (string) $pos)->uniqueStrict();
+                    $positions = $registeredPositions->concat($requirementsByPosition->keys()->map(fn ($pos) => (string) $pos))
+                        ->uniqueStrict()->sort(SORT_NATURAL | SORT_FLAG_CASE);
+                @endphp
+                <section class="minimum-tree-line" data-minimum-line="{{ $line->name }}" aria-labelledby="minimum-line-{{ $line->id }}">
+                    <div class="minimum-line-header">
+                        <h2 class="card-title" id="minimum-line-{{ $line->id }}">{{ $line->name }}</h2>
+                        <span class="badge bg-light-primary minimum-position-count">{{ $registeredPositions->count() }} pos</span>
+                    </div>
+
+                    <ul class="minimum-positions" role="list">
+                        @forelse ($positions as $position)
+                            <li class="minimum-tree-branch minimum-position" data-minimum-pos="{{ $position }}">
+                                <div class="minimum-position-heading">
+                                    <h3 class="minimum-position-title">Pos {{ $position !== '' ? $position : 'tanpa nama' }}</h3>
+                                    @unless ($registeredPositions->containsStrict($position))
+                                        <small>Di luar Master Line</small>
+                                    @endunless
+                                </div>
+                                @if ($requirementsByPosition->has($position))
+                                    <ul class="minimum-skill-list" role="list">
+                                        @foreach ($requirementsByPosition->get($position)->sortBy('skill.name', SORT_NATURAL | SORT_FLAG_CASE) as $requirement)
+                                            @php
+                                                $skillName = $requirement->skill?->name ?? 'Skill tidak ditemukan';
+                                            @endphp
+                                            <li class="minimum-tree-branch minimum-skill-row" data-minimum-skill="{{ $skillName }}">
+                                                <strong>{{ $skillName }}</strong>
+                                                <span class="minimum-skill-level">
+                                                    {{ $requirement->skill?->level !== null ? 'Level '.$requirement->skill->level : 'Level tidak tersedia' }}
+                                                </span>
+                                                <div class="row-act">
+                                                    <a href="{{ route('minimumSkill.edit', $requirement->id) }}"
+                                                        class="btn btn-sm btn-icon btn-light-secondary" aria-label="Ubah syarat {{ $skillName }}" title="Ubah syarat">
+                                                        <i class="ti ti-pencil" aria-hidden="true"></i>
+                                                    </a>
+                                                    <form action="{{ route('minimumSkill.destroy', $requirement->id) }}" method="POST"
+                                                        data-confirm="Hapus syarat minimum skill ini?" data-confirm-title="Hapus syarat" data-confirm-button="Hapus">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button class="btn btn-sm btn-icon btn-light-danger" type="submit"
+                                                            aria-label="Hapus syarat {{ $skillName }}" title="Hapus syarat">
+                                                            <i class="ti ti-trash" aria-hidden="true"></i>
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @else
+                                    <p class="minimum-tree-branch minimum-position-empty">Belum ada syarat skill.</p>
+                                @endif
+                            </li>
+                        @empty
+                            <li class="minimum-tree-branch minimum-position-empty">Belum ada pos pada line ini.</li>
+                        @endforelse
+                    </ul>
+                </section>
+            @empty
+                <div class="empty">Belum ada syarat skill minimum.</div>
+            @endforelse
+            <p class="empty mb-0" id="minimumSkillNoResults" role="status" hidden>Tidak ada line atau skill yang cocok.</p>
+        </div>
+    @endcomponent
 @endsection
+
+@push('scripts')
+    <script>
+        (() => {
+            const search = document.getElementById('minimumSkillSearch');
+            if (!search) return;
+            const groups = document.getElementById('minimumSkillGroups');
+            const lines = groups.querySelectorAll('[data-minimum-line]');
+            const noResults = document.getElementById('minimumSkillNoResults');
+
+            function filter() {
+                const query = search.value.trim().toLowerCase();
+                let hasResults = false;
+
+                for (const line of lines) {
+                    const matchesLine = line.dataset.minimumLine.toLowerCase().includes(query);
+                    let showLine = matchesLine;
+
+                    for (const position of line.querySelectorAll('[data-minimum-pos]')) {
+                        let showPosition = matchesLine;
+
+                        for (const skill of position.querySelectorAll('[data-minimum-skill]')) {
+                            const matches = matchesLine || skill.dataset.minimumSkill.toLowerCase().includes(query);
+                            skill.hidden = !matches;
+                            showPosition ||= matches;
+                        }
+
+                        position.hidden = !showPosition;
+                        showLine ||= showPosition;
+                    }
+
+                    line.hidden = !showLine;
+                    hasResults ||= showLine;
+                }
+
+                noResults.hidden = hasResults;
+            }
+
+            search.addEventListener('input', filter);
+            filter();
+        })();
+    </script>
+@endpush
