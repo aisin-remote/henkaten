@@ -423,10 +423,12 @@ a { text-decoration: none; color: inherit; }
 
 .employee-detail-grid {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
+    max-width: 48rem;
+    margin-inline: auto;
 }
+.employee-detail-grid > .toolbar { margin-bottom: 4px; }
 .employee-detail-grid > .card { min-width: 0; margin-bottom: 0; }
 .employee-card-header { gap: 10px 16px; padding-block: 16px; }
 .employee-profile-body { display: grid; gap: 18px; }
@@ -466,9 +468,6 @@ a { text-decoration: none; color: inherit; }
 .employee-skill-scale span { width: 10px; height: 7px; border: 1px solid var(--c-line-strong); border-radius: 2px; background: var(--c-surface); }
 .employee-skill-scale .is-filled { border-color: var(--c-live); background: var(--c-live); }
 
-@media (max-width: 991.98px) {
-    .employee-detail-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 575.98px) {
     .employee-card-header, .employee-profile-body, .employee-skill-row { padding-inline: 16px; }
     .employee-portrait { width: 48px; height: 48px; }

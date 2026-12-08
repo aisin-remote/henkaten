@@ -14,12 +14,12 @@
         };
     @endphp
 
-    <div class="toolbar">
-        <h1 class="me-auto">Detail Employee</h1>
-        <a href="{{ route('editEmployee', $employee->id) }}" class="btn btn-primary"><i class="ti ti-pencil" aria-hidden="true"></i> Ubah</a>
-    </div>
-
     <div class="employee-detail-grid">
+        <div class="toolbar">
+            <h1 class="me-auto">Detail Employee</h1>
+            <a href="{{ route('editEmployee', $employee->id) }}" class="btn btn-primary"><i class="ti ti-pencil" aria-hidden="true"></i> Ubah</a>
+        </div>
+
         <section class="card" id="profil" aria-labelledby="employee-profile-title">
             <div class="card-header employee-card-header">
                 <h2 id="employee-profile-title" class="card-title">Data diri</h2>
