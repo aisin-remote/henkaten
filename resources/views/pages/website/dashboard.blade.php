@@ -172,6 +172,9 @@
             const live = document.getElementById('dashboardLive');
             let refreshing = false;
             let refreshPending = false;
+            let retryTimer;
+            let stream;
+            let pageActive = true;
 
             // Detail abnormality di kartu bahan meeting pagi. Modalnya menunggu
             // di <template> sampai diklik — lihat pastikanModal() di layout.
@@ -213,34 +216,40 @@
             $('#secondPicForm').on('click', function() { select("{{ url('dashboard/selectSecondPic') }}", $('#secondPicSelect').val(), '#secondPicModal', this); });
 
             async function refreshDashboard() {
+                if (!pageActive) return;
                 if (document.querySelector('.modal.show') || refreshing) {
                     refreshPending = true;
                     return;
                 }
 
+                clearTimeout(retryTimer);
+                retryTimer = undefined;
                 refreshing = true;
                 refreshPending = false;
 
                 try {
                     const response = await fetch(live.dataset.liveUrl, {
                         cache: 'no-store',
+                        signal: AbortSignal.timeout?.(10000),
                         headers: { 'X-Requested-With': 'XMLHttpRequest' }
                     });
 
                     if (!response.ok || response.redirected) throw new Error('Dashboard tidak dapat diperbarui.');
 
+                    const html = await response.text();
+                    if (!pageActive) return;
+
                     live.querySelectorAll('.carousel').forEach(carousel => clearInterval(carousel._carouselTimer));
-                    live.innerHTML = await response.text();
+                    live.innerHTML = html;
                     window.pasangCarousel?.(live);
                     window.dispatchEvent(new Event('resize'));
                     document.dispatchEvent(new CustomEvent('henkaten:dashboard-updated'));
                 } catch (error) {
-                    refreshPending = false;
-                    location.reload();
+                    if (pageActive) retryTimer = setTimeout(refreshDashboard, 10000);
                 } finally {
                     refreshing = false;
 
-                    if (refreshPending) refreshDashboard();
+                    if (refreshPending && !retryTimer) refreshDashboard();
                 }
             }
 
@@ -248,13 +257,27 @@
                 if (refreshPending && !document.querySelector('.modal.show')) refreshDashboard();
             });
 
-            if (window.EventSource && live) {
+            function connectStream() {
+                if (!window.EventSource || !live || stream) return;
                 const streamUrl = new URL(live.dataset.streamUrl, window.location.origin);
                 streamUrl.searchParams.set('last', live.dataset.version);
-                const stream = new EventSource(streamUrl);
+                stream = new EventSource(streamUrl);
                 stream.addEventListener('DashboardUpdated', refreshDashboard);
-                window.addEventListener('pagehide', () => stream.close(), { once: true });
             }
+
+            connectStream();
+            window.addEventListener('pagehide', function() {
+                pageActive = false;
+                clearTimeout(retryTimer);
+                stream?.close();
+                stream = undefined;
+            });
+            window.addEventListener('pageshow', function(event) {
+                if (!event.persisted) return;
+                pageActive = true;
+                connectStream();
+                refreshDashboard();
+            });
         });
     </script>
 @endpush

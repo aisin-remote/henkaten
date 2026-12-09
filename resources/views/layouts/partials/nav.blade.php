@@ -1,32 +1,19 @@
 {{--
-    Sidebar: grup yang bisa dibuka-tutup.
-
-    Dua hal yang WAJIB dipertahankan dari versi lama:
-      1. id="*-link" pada tautan. Skrip di main.blade.php menulis ulang href-nya
-         menjadi /path/{origin_id} untuk pengguna multi-origin. Menghapus id-nya
-         membuat perpindahan antar-origin diam-diam salah arah.
-      2. href dasar tanpa origin, karena skrip itulah yang menambahkannya.
-
-    Grup yang memuat halaman aktif terbuka sendiri; sisanya tertutup supaya
-    sidebar tidak menjadi daftar panjang.
+    Sidebar: grup yang memuat halaman aktif terbuka sendiri.
 --}}
 @php
     /*
      * Daftar line untuk submenu Operasional > Line.
      *
      * Satu kueri per halaman, termasuk jumlah problem; relasi tidak dimuat.
-     *
-     * Href-nya sudah memuat origin, jadi tautan ini SENGAJA tanpa id="*-link":
-     * skrip penulis-ulang origin di main.blade.php tidak boleh menyentuhnya,
-     * nanti malah jadi /line/{origin} dan kehilangan id line-nya.
      */
     // logikanya pindah ke User::originAktif() supaya menu dan controller
     // dokumen memakai aturan yang sama persis
     $isTrialNavigation = auth()->user()?->isTrial();
     $isGlobalMaster = request()->routeIs('origins.index', 'planning-rotation.index');
-    $originAktif = $isGlobalMaster || $isTrialNavigation ? null : auth()->user()?->originAktif(request()->route('originId'));
+    $originAktif = $isTrialNavigation ? null : auth()->user()?->originAktif(request()->route('originId'));
 
-    $lineMenu = $originAktif
+    $lineMenu = $originAktif && !$isGlobalMaster
         ? App\Models\Line::where('origin_id', $originAktif)
             ->select(['id', 'name'])
             ->withCount(['henkaten as open_problems_count' => function ($query) {
@@ -208,7 +195,8 @@
                                 </div>
                             </details>
                         @else
-                            <a class="app-nav-link {{ $isItemActive($href) ? 'active' : '' }}" href="{{ $href }}"
+                            <a class="app-nav-link {{ $isItemActive($href) ? 'active' : '' }}"
+                                href="{{ $linkId && $originAktif ? $href . '/' . $originAktif : $href }}"
                                 @if ($linkId) id="{{ $linkId }}" @endif>
                                 <span>{{ $label }}</span>
                             </a>

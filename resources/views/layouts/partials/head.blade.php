@@ -53,11 +53,6 @@
     <link rel="stylesheet" href="{{ asset('css/iziToast.min.css') }}">
     <link rel="stylesheet" href="{{ asset('dist/css/daterangepicker.css') }}">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet">
-
     {{-- Tema aplikasi: harus dimuat TERAKHIR agar menang atas Bootstrap & plugin.
 
          ?v= diisi waktu ubah berkasnya. Tanpa ini browser memakai salinan lama
@@ -78,8 +73,6 @@
     {{-- peta area isometrik; dibuat oleh tools/anatomy/line-floor.mjs --}}
     <link rel="stylesheet" href="{{ $gayaBerkas('anatomy-iso.css') }}">
     <link rel="stylesheet" href="{{ $gayaBerkas('machine-map.css') }}">
-
-    <script src="{{ asset('js/highcharts.js') }}"></script>
 
     <style>
         /* carousel vertikal milik halaman dashboard lama */

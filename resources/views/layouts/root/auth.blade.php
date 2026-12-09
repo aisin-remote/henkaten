@@ -18,10 +18,6 @@
     </script>
     <link rel="stylesheet" href="{{ asset('css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/tabler-icons.css') }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet">
     {{-- Semua select pada form autentikasi mengikuti komponen yang sama dengan
          aplikasi; Department tetap mendukung pilihan lebih dari satu. --}}
     <link rel="stylesheet" href="{{ asset('dist/libs/select2/dist/css/select2.min.css') }}">

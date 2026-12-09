@@ -38,6 +38,8 @@ class OriginContextNavigationTest extends TestCase
             $response = $this->get($url)->assertOk();
             $this->assertOrigin($response, $ma);
             $response->assertSeeText('MA001')->assertDontSeeText('DCAA01');
+            $response->assertSee('href="/employee/planning/'.$ma->id.'"', false);
+            $response->assertSee('href="/dashboard/'.$ma->id.'"', false);
             $response->assertCookie('origin', $ma->id);
             $this->withUnencryptedCookie('origin', $response->getCookie('origin', false)->getValue());
         }

@@ -384,23 +384,11 @@
 
             nav.addEventListener('click', function(e) {
                 var link = e.target.closest('a.app-nav-link[href]');
-                var aktif = nav.querySelector('.app-nav-link.active');
-                if (link && document.body.hasAttribute('data-trial-account') && window.parent.trialHost) {
+                if (link && !e.defaultPrevented && document.body.hasAttribute('data-trial-account') && window.parent.trialHost) {
                     e.preventDefault();
                     posisikanNavPill(link, !kurangiGerak.matches);
-                    setTimeout(function() { window.parent.trialHost.navigate(link.href); }, kurangiGerak.matches || sidebarRingkas() ? 0 : 260);
-                    return;
+                    window.parent.trialHost.navigate(link.href);
                 }
-                if (!link || !aktif || link === aktif || sidebarRingkas() || kurangiGerak.matches ||
-                    e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
-                    link.origin !== location.origin || (link.target && link.target !== '_self') ||
-                    !nav.classList.contains('has-nav-pill')) return;
-
-                e.preventDefault();
-                aktif.classList.add('is-leaving-active');
-                link.classList.add('is-pending-active');
-                posisikanNavPill(link, true);
-                setTimeout(function() { location.assign(link.href); }, 260);
             });
 
             document.querySelectorAll('.app-nav-section').forEach(function(section) {
@@ -575,11 +563,6 @@
             });
         })();
 
-        /*
-         * Tautan menu diarahkan ke origin yang sedang dipilih.
-         * Dipertahankan dari layout lama — id="*-link" di nav.blade.php ada
-         * khusus untuk ini.
-         */
         $(document).ready(function() {
             if (document.body.hasAttribute('data-trial-account')) return;
             var storedOriginId = localStorage.getItem('origin_id');
@@ -600,27 +583,6 @@
                 // sedang dipilih.
                 document.cookie = 'origin=' + storedOriginId + ';path=/;max-age=' + (60 * 60 * 24 * 30) + ';SameSite=Lax';
 
-                $('#dashboard-link').attr('href', '/dashboard/' + storedOriginId);
-                $('#lineDashboard-link').attr('href', '/lineDashboard/' + storedOriginId);
-                $('#employee-link').attr('href', '/employee/' + storedOriginId);
-                $('#employee-master-link').attr('href', '/employee/' + storedOriginId);
-                $('#active-employee-link').attr('href', '/employee/active/' + storedOriginId);
-                $('#attendance-link').attr('href', '/attendance/' + storedOriginId);
-                $('#history-link').attr('href', '/history/' + storedOriginId);
-                $('.history-link').attr('href', '/history/' + storedOriginId);
-                $('#planning-link').attr('href', '/employee/planning/' + storedOriginId);
-                $('.planning-link').attr('href', '/employee/planning/' + storedOriginId);
-                $('#skill-link').attr('href', '/skill/' + storedOriginId);
-                $('#skillMinimum-link').attr('href', '/skill/minimum/' + storedOriginId);
-                $('#addLine-link').attr('href', '/lines/' + storedOriginId);
-                $('#machines-link').attr('href', '/machines/' + storedOriginId);
-                $('#henkatenManagement-link').attr('href', '/henkatenManagement/' + storedOriginId);
-                $('#safety-theme-link').attr('href', '/safetyThemeHistory/' + storedOriginId);
-                $('#report-link').attr('href', '/dashboard/report/' + storedOriginId);
-                $('#skillMatrix-link').attr('href', '/skillMatrix/' + storedOriginId);
-                $('#standard-link').attr('href', '/standard/' + storedOriginId);
-                $('#opl-link').attr('href', '/opl/' + storedOriginId);
-                $('#settings-link').attr('href', '/settings/' + storedOriginId);
             }
 
             $('#logout').on('click', function() {

@@ -12,10 +12,7 @@
     <link rel="shortcut icon" type="image/png" href="{{ asset('images/favicon.ico') }}">
     <link rel="stylesheet" href="{{ asset('css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/tabler-icons.css') }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ filemtime(public_path('css/theme.css')) }}">
     <style>
         .error-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
         .error-card { width: min(100%, 620px); padding: clamp(28px, 7vw, 56px); border: 1px solid var(--c-line); border-radius: var(--r-panel); background: var(--c-card); text-align: center; }
