@@ -458,7 +458,7 @@ a { text-decoration: none; color: inherit; }
     place-items: center;
     width: 72px;
     height: 72px;
-    border-radius: 50%;
+    border-radius: 0;
     background: var(--c-live-soft);
     color: var(--c-live);
     font-size: 17px;
