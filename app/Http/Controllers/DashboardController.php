@@ -122,6 +122,8 @@ class DashboardController extends Controller
             return $this->portal();
         }
 
+        $dashboardVersion = $this->dashboardNotifier->version();
+
         // Master yel-yel cukup diset sekali berdasarkan angka tanggal.
         // Contoh: jadwal tanggal 12 berlaku lagi pada tanggal 12 setiap bulan.
         $yell = Yell::forCalendarDate(Carbon::today())
@@ -151,7 +153,7 @@ class DashboardController extends Controller
                 ->get(),
             'bahanMeeting' => Henkaten::bahanMeeting($empOrigin),
             'lineGroups' => $origins->name,
-            'dashboardVersion' => $this->dashboardNotifier->version(),
+            'dashboardVersion' => $dashboardVersion,
         ]));
     }
 
@@ -164,30 +166,52 @@ class DashboardController extends Controller
         return view('pages.website.partials.dashboard-live', $this->dashboardStatusData($empOrigin, $origin));
     }
 
-    public function stream(Request $request)
+    public function stream(Request $request, $originId = null)
     {
-        $lastVersion = $request->header('Last-Event-ID')
-            ?: $request->query('last', $this->dashboardNotifier->version());
+        $originId ??= $request->user()->originAktif();
+        abort_unless(in_array($originId, $request->user()->activeOriginIds(), true), 403);
 
-        return response()->stream(function () use ($lastVersion) {
-            $currentVersion = $this->dashboardNotifier->version();
+        $lastVersion = $request->header('Last-Event-ID') ?? $request->query('last');
+        $seconds = max(0, min(25, (int) config('dashboard.sse_seconds')));
 
-            echo "retry: 2000\n\n";
-            if ($currentVersion !== $lastVersion) {
-                echo "id: {$currentVersion}\n";
-                echo "event: DashboardUpdated\n";
-                echo 'data: '.json_encode(['version' => $currentVersion])."\n\n";
-            } else {
-                echo ": unchanged\n\n";
+        return response()->stream(function () use ($lastVersion, $seconds) {
+            $flush = static function (): void {
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+            };
+
+            echo "retry: 3000\n: connected\n\n";
+            $flush();
+
+            $start = hrtime(true);
+            $endsAt = $start + $seconds * 1_000_000_000;
+            $heartbeatAt = $start + 10_000_000_000;
+
+            while (!connection_aborted()) {
+                $currentVersion = $this->dashboardNotifier->version();
+                if ($lastVersion === null || $currentVersion !== $lastVersion) {
+                    echo "id: {$currentVersion}\nevent: DashboardUpdated\n";
+                    echo 'data: '.json_encode(['version' => $currentVersion])."\n\n";
+                    $lastVersion = $currentVersion;
+                    $heartbeatAt = hrtime(true) + 10_000_000_000;
+                    $flush();
+                } elseif (hrtime(true) >= $heartbeatAt) {
+                    echo ": heartbeat\n\n";
+                    $heartbeatAt = hrtime(true) + 10_000_000_000;
+                    $flush();
+                }
+
+                if (connection_aborted() || hrtime(true) >= $endsAt) {
+                    break;
+                }
+
+                usleep(1_000_000);
             }
-
-            // shortcut: koneksi singkat tidak menahan worker PHP; pakai event server khusus jika layar dashboard sudah sangat banyak.
-            @ob_flush();
-            flush();
         }, 200, [
             'Content-Type' => 'text/event-stream',
-            'Cache-Control' => 'no-cache, no-store',
-            'Connection' => 'keep-alive',
+            'Cache-Control' => 'no-cache, no-store, no-transform',
             'X-Accel-Buffering' => 'no',
         ]);
     }

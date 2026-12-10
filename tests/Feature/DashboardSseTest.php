@@ -22,7 +22,7 @@ class DashboardSseTest extends TestCase
         $dashboard
             ->assertOk()
             ->assertSee('id="dashboardLive"', false)
-            ->assertSee('new EventSource', false)
+            ->assertSee('js/dashboard-live.js', false)
             ->assertDontSee('new Pusher', false)
             ->assertDontSee('pusher.min.js', false);
 
@@ -37,6 +37,7 @@ class DashboardSseTest extends TestCase
 
     public function test_dashboard_stream_is_an_authenticated_event_stream(): void
     {
+        config(['dashboard.sse_seconds' => 0]);
         [$origin, $user] = $this->dashboardUser();
 
         $this->get(route('dashboard.stream', $origin->id))->assertRedirect('/login');
@@ -49,6 +50,35 @@ class DashboardSseTest extends TestCase
             ->assertHeader('x-accel-buffering', 'no');
 
         $this->assertStringContainsString('event: DashboardUpdated', $response->streamedContent());
+    }
+
+    public function test_dashboard_stream_uses_last_event_id_and_rejects_unassigned_origins(): void
+    {
+        config(['dashboard.sse_seconds' => 0]);
+        [$origin, $user] = $this->dashboardUser();
+        $otherOrigin = Origin::create(['name' => 'MA']);
+        $notifier = app(DashboardNotifier::class);
+
+        $this->actingAs($user)->get(route('dashboard.stream', $otherOrigin->id))->assertForbidden();
+
+        $response = $this->withHeader('Last-Event-ID', $notifier->version())
+            ->get(route('dashboard.stream', $origin->id).'?last=stale')->assertOk();
+        $this->assertStringContainsString(': connected', $response->streamedContent());
+        $this->assertStringNotContainsString('event: DashboardUpdated', $response->streamedContent());
+    }
+
+    public function test_open_stream_waits_for_a_new_version_and_only_emits_it_once(): void
+    {
+        config(['dashboard.sse_seconds' => 2]);
+        [$origin, $user] = $this->dashboardUser();
+        $notifier = $this->mock(DashboardNotifier::class);
+        $notifier->shouldReceive('version')->times(3)->andReturn('before', 'after', 'after');
+
+        $response = $this->actingAs($user)->get(route('dashboard.stream', $origin->id).'?last=before')->assertOk();
+        $content = $response->streamedContent();
+
+        $this->assertSame(1, substr_count($content, 'event: DashboardUpdated'));
+        $this->assertStringContainsString("id: after\nevent: DashboardUpdated\ndata: {\"version\":\"after\"}\n\n", $content);
     }
 
     public function test_notifier_changes_dashboard_version_without_pusher(): void

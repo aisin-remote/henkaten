@@ -169,13 +169,6 @@
     <script>
         $(function() {
             const origin = localStorage.getItem('origin_id') || @json($origin->id ?? null);
-            const live = document.getElementById('dashboardLive');
-            let refreshing = false;
-            let refreshPending = false;
-            let retryTimer;
-            let stream;
-            let pageActive = true;
-
             // Detail abnormality di kartu bahan meeting pagi. Modalnya menunggu
             // di <template> sampai diklik — lihat pastikanModal() di layout.
             $(document).on('click', '.meeting-baris .detail', function() {
@@ -215,69 +208,9 @@
             $('#firstPicForm').on('click', function() { select("{{ url('dashboard/selectFirstPic') }}", $('#firstPicSelect').val(), '#firstPicModal', this); });
             $('#secondPicForm').on('click', function() { select("{{ url('dashboard/selectSecondPic') }}", $('#secondPicSelect').val(), '#secondPicModal', this); });
 
-            async function refreshDashboard() {
-                if (!pageActive) return;
-                if (document.querySelector('.modal.show') || refreshing) {
-                    refreshPending = true;
-                    return;
-                }
-
-                clearTimeout(retryTimer);
-                retryTimer = undefined;
-                refreshing = true;
-                refreshPending = false;
-
-                try {
-                    const response = await fetch(live.dataset.liveUrl, {
-                        cache: 'no-store',
-                        signal: AbortSignal.timeout?.(10000),
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                    });
-
-                    if (!response.ok || response.redirected) throw new Error('Dashboard tidak dapat diperbarui.');
-
-                    const html = await response.text();
-                    if (!pageActive) return;
-
-                    live.querySelectorAll('.carousel').forEach(carousel => clearInterval(carousel._carouselTimer));
-                    live.innerHTML = html;
-                    window.pasangCarousel?.(live);
-                    window.dispatchEvent(new Event('resize'));
-                    document.dispatchEvent(new CustomEvent('henkaten:dashboard-updated'));
-                } catch (error) {
-                    if (pageActive) retryTimer = setTimeout(refreshDashboard, 10000);
-                } finally {
-                    refreshing = false;
-
-                    if (refreshPending && !retryTimer) refreshDashboard();
-                }
-            }
-
-            $(document).on('hidden.bs.modal', function() {
-                if (refreshPending && !document.querySelector('.modal.show')) refreshDashboard();
-            });
-
-            function connectStream() {
-                if (!window.EventSource || !live || stream) return;
-                const streamUrl = new URL(live.dataset.streamUrl, window.location.origin);
-                streamUrl.searchParams.set('last', live.dataset.version);
-                stream = new EventSource(streamUrl);
-                stream.addEventListener('DashboardUpdated', refreshDashboard);
-            }
-
-            connectStream();
-            window.addEventListener('pagehide', function() {
-                pageActive = false;
-                clearTimeout(retryTimer);
-                stream?.close();
-                stream = undefined;
-            });
-            window.addEventListener('pageshow', function(event) {
-                if (!event.persisted) return;
-                pageActive = true;
-                connectStream();
-                refreshDashboard();
-            });
         });
     </script>
+    @unless ($trialFrame ?? false)
+        <script src="{{ asset('js/dashboard-live.js') }}?v={{ filemtime(public_path('js/dashboard-live.js')) }}"></script>
+    @endunless
 @endpush
