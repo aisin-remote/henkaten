@@ -352,6 +352,7 @@
                         <label class="form-label" for="line-{{ $modalId }}">Line baru</label>
                         <select class="form-select form-select-sm" id="line-{{ $modalId }}" data-line-baru>
                             @foreach ($lines as $l)
+                                @continue(!$l->is_active && $l->id !== $lineId)
                                 <option value="{{ $l->id }}" @selected($l->id === $lineId)>{{ $l->name }}</option>
                             @endforeach
                         </select>
@@ -424,6 +425,7 @@
                     <select class="select2 form-select" id="planningLine" name="line" required>
                         <option value="">Pilih line</option>
                         @foreach ($lines as $l)
+                            @continue(!$l->is_active)
                             <option value="{{ $l->id }}">{{ $l->name }}</option>
                         @endforeach
                     </select>

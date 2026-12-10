@@ -23,16 +23,26 @@
             <thead><tr><th>Nama</th><th>NPK</th><th>Role</th><th>Status</th><th>Skill</th><th class="text-end">Aksi</th></tr></thead>
             <tbody>
                 @forelse ($masterEmployee as $emp)
-                    @php $initials = collect(explode(' ', $emp->name))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode(''); @endphp
+                    @php
+                        $initials = collect(explode(' ', $emp->name))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
+                        $isActive = strtolower($emp->status ?? '') === 'active';
+                        $statusAction = $isActive ? 'Nonaktifkan' : 'Aktifkan';
+                    @endphp
                     <tr>
                         <td><div class="d-flex align-items-center gap-2">@if ($emp->photo && is_file(public_path('uploads/doc/'.$emp->photo)))<img src="{{ asset('uploads/doc/'.$emp->photo) }}" alt="{{ $emp->name }}" style="width:34px;height:34px;border-radius:50%;object-fit:cover">@else<span class="av" style="width:34px;height:34px;border-radius:50%;background:var(--c-surface);display:grid;place-items:center;font-size:11px;font-weight:800">{{ strtoupper($initials) }}</span>@endif<b>{{ $emp->name }}</b></div></td>
                         <td><span class="text-muted">{{ $emp->npk }}</span></td>
                         <td>{{ $emp->role }}</td>
-                        <td><span class="badge {{ strtolower($emp->status ?? '') === 'active' ? 'bg-light-success' : 'bg-light-secondary' }}">{{ $emp->status ?? '-' }}</span></td>
+                        <td><span class="badge {{ $isActive ? 'bg-light-success' : 'bg-light-secondary' }}">{{ $isActive ? 'Aktif' : 'Nonaktif' }}</span></td>
                         <td>{{ $emp->employee_skill_count }}</td>
                         <td class="text-end text-nowrap"><span class="row-act">
                             <a class="btn btn-sm btn-light" href="{{ route('detailEmployee', $emp->id) }}" title="Detail"><i class="ti ti-eye"></i></a>
                             <a class="btn btn-sm btn-light-secondary" href="{{ route('editEmployee', $emp->id) }}" title="Ubah"><i class="ti ti-pencil"></i></a>
+                            <form action="{{ route('employee.status', $emp->id) }}" method="POST" class="d-inline"
+                                data-confirm="{{ $statusAction }} karyawan {{ $emp->name }}? Riwayat tetap tersimpan."
+                                data-confirm-title="{{ $statusAction }} karyawan" data-confirm-button="{{ $statusAction }}">@csrf @method('PATCH')
+                                <input type="hidden" name="is_active" value="{{ (int) !$isActive }}">
+                                <button class="btn btn-sm btn-light" type="submit" title="{{ $statusAction }}" aria-label="{{ $statusAction }} {{ $emp->name }}"><i class="ti {{ $isActive ? 'ti-ban' : 'ti-player-play' }}"></i></button>
+                            </form>
                             <form action="{{ route('employee.destroy', $emp->id) }}" method="POST" class="d-inline"
                                 data-confirm="Hapus karyawan {{ $emp->name }}? Data ini tidak dapat dikembalikan."
                                 data-confirm-title="Hapus karyawan" data-confirm-button="Hapus">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger" type="submit" title="Hapus"><i class="ti ti-trash"></i></button></form>

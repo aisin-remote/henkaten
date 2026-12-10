@@ -28,12 +28,19 @@
                     <tr>
                         <td>{{ $lines->firstItem() + $index }}</td>
                         <td><span class="badge bg-light-info">{{ $line->origin->name ?? '-' }}</span></td>
-                        <td><b>{{ $line->name }}</b></td>
+                        <td><b>{{ $line->name }}</b> @unless ($line->is_active)<span class="badge bg-light-secondary">Nonaktif</span>@endunless</td>
                         <td>{{ $line->position_count }} pos</td>
                         <td><span class="badge {{ $line->photo ? 'bg-light-success' : 'bg-light-warning' }}">{{ $line->photo ? 'Tersedia' : 'Belum ada' }}</span></td>
                         <td class="text-end text-nowrap"><span class="row-act">
                             <button class="btn btn-sm btn-light" type="button" data-bs-toggle="modal" data-bs-target="#lineDetail{{ $line->id }}" title="Detail"><i class="ti ti-eye"></i></button>
                             <button class="btn btn-sm btn-light-secondary" type="button" data-bs-toggle="modal" data-bs-target="#lineEdit{{ $line->id }}" title="Ubah"><i class="ti ti-pencil"></i></button>
+                            @php $statusAction = $line->is_active ? 'Nonaktifkan' : 'Aktifkan'; @endphp
+                            <form action="{{ route('lines.status', $line->id) }}" method="POST" class="d-inline"
+                                data-confirm="{{ $statusAction }} line {{ $line->name }}? Riwayat tetap tersimpan."
+                                data-confirm-title="{{ $statusAction }} line" data-confirm-button="{{ $statusAction }}">@csrf @method('PATCH')
+                                <input type="hidden" name="is_active" value="{{ (int) !$line->is_active }}">
+                                <button class="btn btn-sm btn-light" type="submit" title="{{ $statusAction }}" aria-label="{{ $statusAction }} {{ $line->name }}"><i class="ti {{ $line->is_active ? 'ti-ban' : 'ti-player-play' }}"></i></button>
+                            </form>
                             <form action="{{ route('lines.destroy', $line->id) }}" method="POST" class="d-inline"
                                 data-confirm="Hapus line {{ $line->name }}? Seluruh konfigurasi posnya ikut terhapus."
                                 data-confirm-title="Hapus line" data-confirm-button="Hapus">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger" type="submit" title="Hapus"><i class="ti ti-trash"></i></button></form>

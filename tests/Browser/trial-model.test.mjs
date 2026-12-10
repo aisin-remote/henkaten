@@ -218,6 +218,19 @@ test('origin WhatsApp configuration stays local and requires a master role', () 
     assert.throws(() => act(saved, 'origin.whatsapp', {id:'origin-1',groupId:'https://example.test'}), /ID grup/);
 });
 
+test('trial line and employee can be deactivated without dropping history', () => {
+    const active = act(seedTrial(now), 'context', {role:'MGR'});
+    const line = act(active, 'master.status', {collection:'lines',id:'line-1',active:false});
+    const inactive = act(line, 'master.status', {collection:'employees',id:'emp-1',active:false});
+    assert.equal(inactive.lines.find(row=>row.id==='line-1').active,false);
+    assert.equal(inactive.employees.find(row=>row.id==='emp-1').active,false);
+    assert.deepEqual(inactive.planning,active.planning);
+    assert.deepEqual(inactive.attendance,active.attendance);
+    assert.deepEqual(inactive.incidents,active.incidents);
+    assert.throws(()=>act(inactive,'master.delete',{collection:'lines',id:'line-1'}),/data terkait/);
+    assert.throws(()=>act(inactive,'master.delete',{collection:'employees',id:'emp-1'}),/data terkait/);
+});
+
 test('incidents accept multiple categories and tables, counting each category once per event', () => {
     let state = seedTrial(now);
     state.management.push({...state.management[0],id:'management-extra',tableNo:'HK-02',name:'Cek tool'});

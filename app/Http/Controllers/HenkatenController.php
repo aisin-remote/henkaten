@@ -158,7 +158,7 @@ class HenkatenController extends Controller
             'henkatenManagement' => Arr::wrap($request->input('henkatenManagement')),
         ]);
         $request->validate([
-            'line' => ['required', Rule::exists('lines', 'id')->where('origin_id', $empOrigin)],
+            'line' => ['required', Rule::exists('lines', 'id')->where('origin_id', $empOrigin)->where('is_active', true)],
             'type' => ['required', Rule::in(['man', 'machine', 'method', 'material'])],
             'machine_id' => ['nullable', 'uuid', 'prohibited_unless:type,machine', Rule::exists('machines', 'id')
                 ->where('origin_id', $empOrigin)->where('line_id', $request->line)->where('is_active', true)],
@@ -181,6 +181,9 @@ class HenkatenController extends Controller
             DB::beginTransaction();
 
             $lockedLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            if (!$lockedLine->is_active) {
+                throw new \DomainException('Line nonaktif tidak bisa menerima kasus Henkaten baru.');
+            }
             $machine = $request->filled('machine_id') ? Machine::whereKey($request->machine_id)
                 ->where('origin_id', $empOrigin)->where('line_id', $request->line)->where('is_active', true)->lockForUpdate()->first() : null;
             if ($request->filled('machine_id') && ! $machine) {

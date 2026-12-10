@@ -15,6 +15,7 @@ use App\Models\Origin;
 use App\Models\Shift;
 use App\Models\Skill;
 use App\Models\User;
+use App\Services\WeeklyPlanningRotation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -90,6 +91,8 @@ class MasterDataProtectionTest extends TestCase
             'henkaten_management_id' => $master->id, 'date' => now(), 'is_done' => '0',
         ]);
         $approval = Approval::create(['henkaten_id' => $incident->id, 'status' => 'Leader']);
+        $this->delete(route('lines.destroy', $this->line))->assertSessionHas('error');
+        $this->assertModelExists($incident);
 
         $route = route('henkatenManagement.remove');
         $this->delete($route, ['origin_id' => $this->other->id])->assertForbidden();
@@ -115,6 +118,8 @@ class MasterDataProtectionTest extends TestCase
         $other = Skill::create(['origin_id' => $this->other->id, 'name' => 'ASSEMBLY', 'level' => '1']);
         $employeeSkill = EmployeeSkill::create(['employee_id' => $this->employee->id, 'skill_id' => $inUse->id]);
         $minimum = MinimumSkill::create(['line_id' => $this->line->id, 'pos' => '1', 'skill_id' => $inUse->id]);
+        $this->delete(route('employee.destroy', $this->employee))->assertSessionHas('error');
+        $this->assertModelExists($employeeSkill);
         $route = route('skill.destroy', 'ASSEMBLY');
 
         $this->delete($route, ['origin' => $this->other->id])->assertForbidden();
@@ -129,5 +134,61 @@ class MasterDataProtectionTest extends TestCase
         $this->assertModelMissing($inUse);
         $this->assertModelMissing($free);
         $this->assertModelExists($other);
+    }
+
+    public function test_line_and_employee_with_planning_cannot_be_deleted_but_can_be_deactivated(): void
+    {
+        $pos = $this->line->position()->create(['pos' => '1', 'size' => 40]);
+        $assignment = EmployeeActive::create([
+            'line_id' => $this->line->id, 'employee_id' => $this->employee->id, 'shift_id' => $this->shift->id,
+            'pos' => '1', 'pos_id' => $pos->id, 'active_from' => '2026-11-23', 'expired_at' => '2026-11-29',
+        ]);
+        $attendance = Attendance::create(['employee_active_id' => $assignment->id, 'time_in' => '06:00:00']);
+
+        $this->delete(route('lines.destroy', $this->line))->assertSessionHas('error');
+        $this->delete(route('employee.destroy', $this->employee))->assertSessionHas('error');
+        $this->patch(route('lines.status', $this->line), ['is_active' => 0])->assertSessionHas('success');
+        $this->patch(route('employee.status', $this->employee), ['is_active' => 0])->assertSessionHas('success');
+
+        $this->assertFalse($this->line->fresh()->is_active);
+        $this->assertSame('inactive', $this->employee->fresh()->status);
+        $this->assertModelExists($pos);
+        $this->assertModelExists($assignment);
+        $this->assertModelExists($attendance);
+
+        $this->get(route('lines.index', $this->origin->id))->assertOk()->assertSeeText('Nonaktif');
+        $this->get(route('employee.index', $this->origin->id))->assertOk()->assertSeeText('Nonaktif');
+        $page = $this->get(route('employeePlanning.index', $this->origin->id))->assertOk();
+        $page->assertDontSee('<option value="'.$this->line->id.'">'.$this->line->name.'</option>', false);
+        $page->assertDontSee('<option value="'.$this->employee->id.'">'.$this->employee->name.'</option>', false);
+
+        $payload = ['origin' => $this->origin->id, 'line' => $this->line->id, 'shift' => $this->shift->id,
+            'active_from' => '2026-11-30', 'employee_id' => [$this->employee->id], 'pos' => ['1']];
+        $this->post(route('employeePlanning.store'), $payload)->assertSessionHas('error', 'Line nonaktif tidak bisa dipakai untuk planning baru.');
+
+        $this->travelTo(now()->setDate(2026, 11, 30)->setTime(9, 0));
+        Shift::create(['name' => 'Shift 3', 'time_start' => '22:00:00', 'time_end' => '06:00:00']);
+        $rotation = app(WeeklyPlanningRotation::class);
+        $this->assertSame(0, $rotation->rotate()['created']);
+
+        $this->patch(route('lines.status', $this->line), ['is_active' => 1])->assertSessionHas('success');
+        $this->post(route('employeePlanning.store'), $payload)->assertSessionHas('error', 'Pilih karyawan aktif dari origin line yang sama.');
+        $this->assertSame(0, $rotation->rotate()['created']);
+
+        $this->patch(route('employee.status', $this->employee), ['is_active' => 1])->assertSessionHas('success');
+        $this->assertSame(1, $rotation->rotate()['created']);
+        $this->assertModelExists($attendance);
+    }
+
+    public function test_empty_records_can_be_deleted_and_other_origin_is_out_of_scope(): void
+    {
+        $foreign = Line::create(['origin_id' => $this->other->id, 'name' => 'MA01', 'photo' => '', 'total_emp' => 1]);
+        $this->patch(route('lines.status', $foreign), ['is_active' => 0])->assertNotFound();
+        $this->delete(route('lines.destroy', $foreign))->assertNotFound();
+        $this->delete(route('lines.destroy', $this->line))->assertSessionHas('success');
+        $this->delete(route('employee.destroy', $this->employee))->assertSessionHas('success');
+        $this->assertModelMissing($this->line);
+        $this->assertModelMissing($this->employee);
+        $this->assertModelExists($foreign);
     }
 }

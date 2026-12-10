@@ -144,10 +144,12 @@ class DashboardController extends Controller
             'pivot' => $pivot,
             'yell' => $yell,
             'employees' => Employee::select('id', 'name')
+                ->active()
                 ->where('origin_id', $empOrigin)
                 ->whereIn('role', ['Leader', 'JP'])
                 ->get(),
             'supervisors' => Employee::select('id', 'name')
+                ->active()
                 ->where('origin_id', $empOrigin)
                 ->where('role', 'SPV')
                 ->get(),
@@ -240,8 +242,9 @@ class DashboardController extends Controller
         $currentShifts = Shift::activeAt($now)->pluck('name')->all();
         $employeeAtCurrentShift = function ($query) use ($now, $currentShifts, $empOrigin) {
             return $query->plannedAt($now)
+                ->whereHas('line', fn ($line) => $line->active())
                 ->whereHas('shift', fn ($shift) => $shift->whereIn('name', $currentShifts))
-                ->whereHas('employee', fn ($employee) => $employee->where('origin_id', $empOrigin));
+                ->whereHas('employee', fn ($employee) => $employee->active()->where('origin_id', $empOrigin));
         };
 
         $activeEmployees = $employeeAtCurrentShift(EmployeeActive::with(['shift', 'employee', 'pos', 'line']))->get();
@@ -285,7 +288,7 @@ class DashboardController extends Controller
             'activeEmployees' => $activeEmployees,
             'activePics' => $activePics,
             'activeMhs' => $activeMhs,
-            'lines' => Line::with('position')->where('origin_id', $empOrigin)->get(),
+            'lines' => Line::active()->with('position')->where('origin_id', $empOrigin)->get(),
             'histories' => $latestIncidents,
             'active4mProblems' => $active4mProblems,
         ];
@@ -322,12 +325,14 @@ class DashboardController extends Controller
             'updated_at',
         ])
             ->where('origin_id', $empOrigin)
+            ->active()
             ->withCount('position')
             ->with(['employeeActive' => function ($query) use ($now, $activeShiftIds) {
                 $query->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
                     ->plannedAt($now)
                     ->whereIn('shift_id', $activeShiftIds)
                     ->latest('created_at')
+                    ->whereHas('employee', fn ($employee) => $employee->active())
                     ->with(['employee:id,name', 'shift:id,name']);
             }])
             ->get();
@@ -455,7 +460,7 @@ class DashboardController extends Controller
         $line = $lineId;
 
         // dua kolom saja: dipakai untuk tombol tetangga dan kotak lompat line
-        $daftarLine = Line::where('origin_id', $empOrigin)
+        $daftarLine = Line::active()->where('origin_id', $empOrigin)
             ->get(['id', 'name'])
             ->sort(fn ($a, $b) => strnatcasecmp($a->name, $b->name))
             ->values();
@@ -469,7 +474,7 @@ class DashboardController extends Controller
             'showUnscannedEmployeesOnMap' => $showUnscannedEmployeesOnMap,
             'line' => $line,
             'lineMap' => $line,
-            'employees' => Employee::where('origin_id', $empOrigin)->get(),
+            'employees' => Employee::active()->where('origin_id', $empOrigin)->get(),
             // 'employees' => Employee::doesntHave('employeeActive')
             //     ->where('origin_id', $empOrigin)
             //     ->get(),
@@ -821,7 +826,7 @@ class DashboardController extends Controller
                         ->where('origin_id', $empOrigin)
                         ->first();
 
-        $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
+        $employee = Employee::active()->where('id', $pic)->where('origin_id', $empOrigin)->first();
         if (! $employee) {
             return response()->json(
                 [
@@ -927,7 +932,7 @@ class DashboardController extends Controller
                         ->where('origin_id', $empOrigin)
                         ->first();
 
-        $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
+        $employee = Employee::active()->where('id', $pic)->where('origin_id', $empOrigin)->first();
         if (! $employee) {
             return response()->json(
                 [
@@ -1037,7 +1042,7 @@ class DashboardController extends Controller
                         ->where('origin_id', $empOrigin)
                         ->first();
 
-        $employee = Employee::where('id', $pic)->where('origin_id', $empOrigin)->first();
+        $employee = Employee::active()->where('id', $pic)->where('origin_id', $empOrigin)->first();
         if (! $employee) {
             return response()->json(
                 [

@@ -58,6 +58,7 @@ class WeeklyPlanningRotation
         $counts = ['created' => 0, 'skipped' => 0];
         $elcOrigin = config('planning.elc_origin_id');
         $lines = Line::query()
+            ->active()
             ->when($elc, fn ($query) => $query->where('origin_id', $elcOrigin))
             ->when(! $elc && $elcOrigin, fn ($query) => $query->where('origin_id', '<>', $elcOrigin))
             ->orderBy('id')
@@ -66,12 +67,16 @@ class WeeklyPlanningRotation
         foreach ($lines as $lineId) {
             $result = DB::transaction(function () use ($lineId, $shifts, $targets, $start, $end, $previousEnd) {
                 // Lock the parent even when the destination has no planning rows yet.
-                $line = Line::whereKey($lineId)->lockForUpdate()->firstOrFail();
-                $positionIds = $line->position()->pluck('id')->all();
+                $line = Line::active()->whereKey($lineId)->lockForUpdate()->first();
                 $counts = ['created' => 0, 'skipped' => 0];
+                if (!$line) {
+                    return $counts;
+                }
+                $positionIds = $line->position()->pluck('id')->all();
 
                 foreach ([EmployeeActive::class, PicActive::class, MhActive::class] as $model) {
                     $sources = $model::where('line_id', $lineId)
+                        ->whereHas('employee', fn ($employee) => $employee->active())
                         ->whereDate('active_from', '<=', $previousEnd)
                         ->whereDate('expired_at', '>=', $previousEnd)
                         ->orderBy('created_at')->orderBy('id')

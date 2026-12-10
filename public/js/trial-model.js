@@ -303,6 +303,11 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         const origin = find(state.origins, payload.id, 'Origin');
         origin.active = Boolean(payload.active);
         if (!state.origins.some(row => row.id === state.originId && row.active)) state.originId = state.origins.find(row => row.active)?.id || '';
+    } else if (action === 'master.status') {
+        if (!canEditMaster(state.role)) fail('Pilih peran Admin atau MGR.');
+        const { collection, id } = payload;
+        if (!['lines', 'employees'].includes(collection)) fail('Master tidak mendukung perubahan status.');
+        find(state[collection].filter(row => row.originId === state.originId), id, 'Data').active = Boolean(payload.active);
     } else if (action === 'master.delete') {
         if (!canEditMaster(state.role)) fail('Pilih peran Admin atau MGR.');
         const { collection, id } = payload;
@@ -312,14 +317,14 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
             entry.archived = true;
             return state;
         }
-        if (collection === 'lines' && (state.incidents.some(row => row.lineId === id) || state.planning.some(row => row.lineId === id) || state.machines.some(row => row.lineId === id))) fail('Line masih memiliki kejadian, planning, atau mesin.');
-        if (collection === 'employees' && state.planning.some(row => row.jpId === id || row.mhId === id || row.assignments.some(a => a.employeeId === id))) fail('Karyawan masih dipakai planning.');
+        if (collection === 'lines' && [state.incidents, state.planning, state.machines, state.minimumSkills].some(rows => rows.some(row => row.lineId === id))) fail('Line masih memiliki data terkait.');
+        if (collection === 'employees' && (entry.skillIds.length || state.planning.some(row => row.jpId === id || row.mhId === id || row.assignments.some(a => a.employeeId === id)))) fail('Karyawan masih memiliki data terkait.');
         if (collection === 'skills' && (state.employees.some(row => row.skillIds.includes(id)) || state.minimumSkills.some(row => row.skillId === id))) fail('Skill masih digunakan.');
         state[collection] = state[collection].filter(row => row.id !== id);
-        if (collection === 'lines') state.minimumSkills = state.minimumSkills.filter(row => row.lineId !== id);
     } else if (action === 'planning.save') {
         if (!['ADMIN', 'LDR', 'SPV', 'MGR'].includes(state.role)) fail('Pilih peran LDR, SPV, MGR, atau Admin untuk planning.');
         const line = find(state.lines, payload.lineId, 'Line');
+        if (line.active === false) fail('Line nonaktif tidak bisa dipakai untuk planning baru.');
         activeOrigin(state, line.originId);
         const shift = find(state.shifts, payload.shiftId, 'Shift');
         dateValue(payload.from); dateValue(payload.to);
@@ -371,6 +376,7 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         else existing.timeOut = payload.present === false ? stamp : null;
     } else if (action === 'incident.create') {
         const line = find(state.lines, payload.lineId, 'Line'); activeOrigin(state, line.originId);
+        if (line.active === false) fail('Line nonaktif tidak bisa menerima kasus Henkaten baru.');
         if (!TYPES.includes(payload.type) || !['henkaten', 'stop'].includes(payload.status)) fail('Status/4M tidak valid.');
         if (!LEVELS.includes(payload.approvalLevel)) fail('Level approval tidak valid.');
         const categories = payload.categories || (payload.category ? [payload.category] : []);

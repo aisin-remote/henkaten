@@ -14,7 +14,7 @@
     $originAktif = $isTrialNavigation ? null : auth()->user()?->originAktif(request()->route('originId'));
 
     $lineMenu = $originAktif && !$isGlobalMaster
-        ? App\Models\Line::where('origin_id', $originAktif)
+        ? App\Models\Line::active()->where('origin_id', $originAktif)
             ->select(['id', 'name'])
             ->withCount(['henkaten as open_problems_count' => function ($query) {
                 // Bulan berjalan saja. Tanpa batas waktu angkanya cuma bisa naik

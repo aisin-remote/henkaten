@@ -7,9 +7,9 @@ use App\Models\Line;
 use App\Models\MinimumSkill;
 use App\Models\Origin;
 use App\Models\Position;
+use App\Services\DashboardNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class LineController extends Controller
 {
@@ -229,34 +229,41 @@ class LineController extends Controller
         return redirect()->back()->with('success', 'Master line berhasil diupdate.');
     }
 
-    public function destroy($id)
+    public function updateMasterStatus(Request $request, $id, DashboardNotifier $notifier)
     {
-        $line = Line::with('position')->findOrFail($id);
-        if (\App\Models\Machine::where('line_id', $line->id)->exists()) {
-            return redirect()->back()->with('error', 'Line masih memiliki data mesin. Pindahkan mesin sebelum menghapus line ini.');
-        }
+        $request->validate(['is_active' => 'required|boolean']);
+        $line = Line::whereIn('origin_id', $request->user()->activeOriginIds())->findOrFail($id);
+        $active = $request->boolean('is_active');
+        $line->update(['is_active' => $active]);
+        $notifier->afterCommit();
 
-        DB::beginTransaction();
+        return back()->with('success', $active ? 'Line diaktifkan.' : 'Line dinonaktifkan. Riwayat tetap tersimpan.');
+    }
 
-        try {
-            if ($line->photo && Storage::disk('public')->exists($line->photo)) {
-                Storage::disk('public')->delete($line->photo);
+    public function destroy(Request $request, $id, DashboardNotifier $notifier)
+    {
+        return DB::transaction(function () use ($request, $id, $notifier) {
+            $line = Line::whereIn('origin_id', $request->user()->activeOriginIds())->lockForUpdate()->findOrFail($id);
+            $positionIds = $line->position()->lockForUpdate()->pluck('id');
+
+            foreach (['machines', 'henkatens', 'employee_active', 'pic_active', 'mh_active', 'minimum_skills',
+                'henkaten_man', 'henkaten_machine', 'henkaten_method', 'henkaten_material'] as $table) {
+                if (DB::table($table)->where('line_id', $line->id)->exists()) {
+                    return back()->with('error', 'Line masih memiliki data terkait. Nonaktifkan line untuk menyimpan riwayat.');
+                }
+            }
+            if (DB::table('line_status_events')->where('line_id', $line->id)->whereNotNull('from_status')->exists()) {
+                return back()->with('error', 'Line masih memiliki riwayat status. Nonaktifkan line untuk menyimpan riwayat.');
+            }
+            if (EmployeeActive::whereIn('pos_id', $positionIds)->exists()) {
+                return back()->with('error', 'Pos line masih dipakai planning. Nonaktifkan line untuk menyimpan riwayat.');
             }
 
             $line->position()->delete();
             $line->delete();
+            $notifier->afterCommit();
 
-            DB::commit();
-
-            return redirect()
-                ->back()
-                ->with('success', 'Master line berhasil dihapus.');
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return redirect()
-                ->back()
-                ->with('error', 'Gagal menghapus master line. ' . $th->getMessage());
-        }
+            return back()->with('success', 'Master line berhasil dihapus.');
+        }, 3);
     }
 }

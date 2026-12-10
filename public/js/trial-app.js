@@ -147,7 +147,8 @@ async function mutate(url,data) {
         for(let i=0;i<skillNames.length;i++) if(skillNames[i] && skillNames[i]!=='0') skillIds.push(await skillId(skillNames[i],levels[i]||1));
         const previous=state.employees.find(e=>e.id===path.split('/')[2]);
         await save('master.save',{collection:'employees',row:{...previous,originId:state.originId,name:read(data,'name'),npk:read(data,'npk'),role:read(data,'role')==='Leader'?'LDR':read(data,'role'),skillIds,photo:uploads(data)[0]||previous?.photo}});
-    } else if(path.includes('/employee/destroy')) await save('master.delete',{collection:'employees',id});
+    } else if(path.startsWith('/employee/status/')) await save('master.status',{collection:'employees',id,active:read(data,'is_active')==='1'});
+    else if(path.includes('/employee/destroy')) await save('master.delete',{collection:'employees',id});
     else if(path.includes('/skill/minimumRegist')) {
         const line=state.lines.find(l=>l.id===read(data,'line[]','line'));
         const pos=line.positions.find(p=>p.label===read(data,'pos[]','pos') || p.id===read(data,'pos[]','pos'));
@@ -189,7 +190,8 @@ async function mutate(url,data) {
     else if(/^\/(standard|opl|skillMatrix)\//.test(path)) {
         const kind=path.split('/')[1]; for(const file of uploads(data)) await save('master.save',{collection:'documents',row:{originId:state.originId,name:file.name,kind,file}});
     } else if(path.startsWith('/lines')) {
-        if(read(data,'_method')==='DELETE') await save('master.delete',{collection:'lines',id});
+        if(path.startsWith('/lines/status/')) await save('master.status',{collection:'lines',id,active:read(data,'is_active')==='1'});
+        else if(read(data,'_method')==='DELETE') await save('master.delete',{collection:'lines',id});
         else {
             const existing=state.lines.find(l=>l.id===id), positions=[...data.keys()].filter(k=>/^positions\[\d+\]\[pos\]$/.test(k));
             const mappedPositions=positions.map(key=>{const prefix=key.replace(/\[pos\]$/,'');return {id:data.get(prefix+'[id]') || null,label:data.get(key),size:Number(data.get(prefix+'[size]')),top:Number(data.get(prefix+'[top]')),left:Number(data.get(prefix+'[left]'))};});

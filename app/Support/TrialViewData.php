@@ -62,7 +62,8 @@ class TrialViewData
         ], ['origin' => $origin, 'employeeSkill' => collect($row['skillIds'])->map(fn ($skillId) => $this->model(Models\EmployeeSkill::class,
             ['skill_id' => $skillId], ['skill' => $skills->firstWhere('id', $skillId)]))]))->values();
         $lines = collect($state['lines'])->where('originId', $origin->id)->map(function ($row) use ($origin, $state) {
-            $attributes = ['id' => $row['id'], 'origin_id' => $origin->id, 'name' => $row['name'], 'photo' => 'DC-line.png'];
+            $attributes = ['id' => $row['id'], 'origin_id' => $origin->id, 'name' => $row['name'], 'photo' => 'DC-line.png',
+                'is_active' => $row['active'] ?? true];
             foreach (['man', 'machine', 'method', 'material'] as $type) {
                 $status = $state['judgements'][$row['id']]['types'][$type] ?? ($row['off'] ? 'off' : 'running');
                 $attributes['status_'.$type] = in_array($status, ['off', 'running', 'henkaten', 'stop']) ? $status : 'running';
@@ -220,9 +221,9 @@ class TrialViewData
             }
         }
         if ($page === 'planning') {
-            $data['operators'] = $masterEmployee->whereIn('role', ['Operator', 'JP']);
-            $data['pics'] = $masterEmployee->whereNotIn('role', ['Operator', 'MH']);
-            $data['planningMhCandidates'] = $masterEmployee->whereIn('role', ['Operator', 'JP', 'MH']);
+            $data['operators'] = $masterEmployee->where('status', 'active')->whereIn('role', ['Operator', 'JP']);
+            $data['pics'] = $masterEmployee->where('status', 'active')->whereNotIn('role', ['Operator', 'MH']);
+            $data['planningMhCandidates'] = $masterEmployee->where('status', 'active')->whereIn('role', ['Operator', 'JP', 'MH']);
         }
         $paths = ['planning' => '/employee/planning', 'active' => '/employee/active', 'attendance' => '/attendance',
             'attendanceHistory' => '/attendance/history',
@@ -230,7 +231,10 @@ class TrialViewData
             'employees' => '/employee', 'skills' => '/skill', 'minimumSkills' => '/skill/minimum', 'skillMatrix' => '/skillMatrix',
             'origins' => '/origins', 'masterLines' => '/lines', 'machines' => '/machines', 'machineHistory' => '/machines', 'standard' => '/standard', 'opl' => '/opl', 'yells' => '/yell', 'settings' => '/settings'];
         $data['trialPath'] = $page === 'line' ? '/line/'.$id : ($paths[$page] ?? '/dashboard');
-        $data['trialLineMenu'] = $lines->map(fn ($line) => [$line->name, '/line/'.$line->id, '/line/'.$line->id, $records->where('line_id', $line->id)->where('approval_lengkap', false)->count()])->all();
+        $data['trialLineMenu'] = $lines->where('is_active', true)->map(fn ($line) => [$line->name, '/line/'.$line->id, '/line/'.$line->id, $records->where('line_id', $line->id)->where('approval_lengkap', false)->count()])->values()->all();
+        if (in_array($page, ['dashboard', 'lines', 'attendance', 'active'], true)) {
+            $data['lines'] = $lines->where('is_active', true)->values();
+        }
         if ($page === 'employees') {
             $data['skills'] = $skills->pluck('name')->unique();
         }

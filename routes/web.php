@@ -118,6 +118,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
         Route::post('/store', [EmployeeController::class, 'employeeStore'])->name('employee.store');
 
         Route::delete('/destroy/{id}', [EmployeeController::class, 'destroyEmployee'])->name('employee.destroy');
+        Route::patch('/status/{id}', [EmployeeController::class, 'updateMasterStatus'])->name('employee.status');
 
         // planning employees
         Route::get('/planning/{originId?}', [EmployeeController::class, 'employeePlanning'])->name('employeePlanning.index');
@@ -269,6 +270,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
         Route::get('/{originId?}', [LineController::class, 'index'])->name('index');
         Route::post('/store', [LineController::class, 'store'])->name('store');
         Route::put('/update/{id}', [LineController::class, 'update'])->name('update');
+        Route::patch('/status/{id}', [LineController::class, 'updateMasterStatus'])->name('status');
         Route::delete('/delete/{id}', [LineController::class, 'destroy'])->name('destroy');
     });
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,11 @@ class Employee extends Model
     protected $table = 'employees';
 
     protected $guarded = ['id'];
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->whereRaw('LOWER(employees.status) = ?', ['active']);
+    }
 
     public function supervisorPivot()
     {

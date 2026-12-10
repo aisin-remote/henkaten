@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Carbon\Carbon;
+use App\Services\DashboardNotifier;
 use App\Models\Line;
 use App\Models\Shift;
 use App\Models\Skill;
@@ -132,11 +133,12 @@ class EmployeeController extends Controller
             'attendance' => fn($query) => $query->whereDate('created_at', $now->toDateString()),
         ])
             ->plannedAt($now)
+            ->whereHas('line', fn ($line) => $line->active())
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
             ->whereHas('employee', function($query) use ($empOrigin){
-                $query->where('origin_id', $empOrigin);
+                $query->active()->where('origin_id', $empOrigin);
             })
             ->get();
 
@@ -146,11 +148,12 @@ class EmployeeController extends Controller
             'attendance' => fn($query) => $query->whereDate('created_at', $now->toDateString()),
         ])
             ->plannedAt($now)
+            ->whereHas('line', fn ($line) => $line->active())
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
             })
             ->whereHas('employee', function($query) use ($empOrigin){
-                $query->where('origin_id', $empOrigin);
+                $query->active()->where('origin_id', $empOrigin);
             })
             ->get()
             ->unique('employee.name'); // Ensure only unique employee names are returned
@@ -158,7 +161,7 @@ class EmployeeController extends Controller
             $activeEmployees = $activeEmployees->groupBy('line_id');
 
             // get line
-            $lines = Line::select('name','id')->where('origin_id', $empOrigin)->get();
+            $lines = Line::active()->select('name','id')->where('origin_id', $empOrigin)->get();
 
         return view('pages.website.attendance', [
             'originId' => $empOrigin,
@@ -178,11 +181,12 @@ class EmployeeController extends Controller
 
         $employees = EmployeeActive::with(['shift', 'employee', 'pos', 'line.position'])
             ->plannedAt($now)
+            ->whereHas('line', fn ($line) => $line->active())
             ->whereHas('shift', fn($query) => $query->whereIn('name', $currentShifts))
-            ->whereHas('employee', fn($query) => $query->where('origin_id', $empOrigin))
+            ->whereHas('employee', fn($query) => $query->active()->where('origin_id', $empOrigin))
             ->get();
 
-        $lines = Line::with('position')
+        $lines = Line::active()->with('position')
             ->where('origin_id', $empOrigin)
             ->orderBy('name')
             ->get();
@@ -212,7 +216,7 @@ class EmployeeController extends Controller
         }
 
         // check if employee exists
-        $employee = Employee::where('npk', $npk)->first();
+        $employee = Employee::active()->where('npk', $npk)->first();
         if (!$employee) {
             return response()->json([
                 'status' => 'error',
@@ -246,6 +250,7 @@ class EmployeeController extends Controller
         // get active employee
         $activeEmployee = EmployeeActive::with(['shift', 'employee', 'pos'])
             ->plannedAt($now)
+            ->whereHas('line', fn ($line) => $line->active())
             ->when($request->active_id, fn ($query, $activeId) => $query->whereKey($activeId))
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
@@ -259,6 +264,7 @@ class EmployeeController extends Controller
         // get active pic
         $activePic = PicActive::with(['shift', 'employee'])
             ->plannedAt($now)
+            ->whereHas('line', fn ($line) => $line->active())
             ->when($request->active_id, fn ($query, $activeId) => $query->whereKey($activeId))
             ->whereHas('shift', function ($query) use ($currentShifts) {
                 $query->whereIn('name', $currentShifts);
@@ -632,17 +638,19 @@ class EmployeeController extends Controller
         return view('pages.website.planning', [
             'origin' => $origins,
             'operators' => Employee::select('id', 'name', 'origin_id', 'status')->with('employeeSkill.skill')
+                ->active()
                 ->whereIn('role', ['Operator','JP'])
                 ->where('origin_id', $empOrigin)
                 ->orderBy('name')->get(),
             'minimumSkills' => MinimumSkill::with('skill')->whereIn('line_id', Line::where('origin_id', $empOrigin)->select('id'))->get(),
             'pics' =>  Employee::select('id', 'name')
+                ->active()
                 ->whereNotIn('role', ['Operator'])
                 ->where('origin_id', $empOrigin)
                 ->get(),
             'shifts' => Shift::select('id', 'name')->get(),
             'lines' => Line::with('position:id,line_id,pos,size,top,left')
-                ->select('id', 'name', 'photo', 'origin_id')
+                ->select('id', 'name', 'photo', 'origin_id', 'is_active')
                 ->where('origin_id', $empOrigin)
                 ->get(),
             'activePics' => $activePic,
@@ -764,7 +772,11 @@ class EmployeeController extends Controller
         try {
             DB::beginTransaction();
 
-            Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            $line = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            if (!$line->is_active) {
+                throw new \DomainException('Line nonaktif tidak bisa dipakai untuk planning baru.');
+            }
+            $this->ensureActivePlanningEmployees($line, array_filter([...$employees, $picId, $mhId]));
 
             $conflict = EmployeeActive::findPositionConflict(
                 $request->line,
@@ -821,6 +833,15 @@ class EmployeeController extends Controller
         } catch (\Throwable $th) {
             DB::rollBack();
             return redirect()->back()->with('error', $th->getMessage());
+        }
+    }
+
+    private function ensureActivePlanningEmployees(Line $line, array $ids): void
+    {
+        $ids = array_values(array_unique($ids));
+        if (count($ids) !== Employee::active()->where('origin_id', $line->origin_id)
+            ->whereKey($ids)->orderBy('id')->lockForUpdate()->get(['id'])->count()) {
+            throw new \DomainException('Pilih karyawan aktif dari origin line yang sama.');
         }
     }
 
@@ -924,6 +945,12 @@ class EmployeeController extends Controller
             }
         }
 
+        $newEmployees = array_filter($employees, fn ($id, $i) => !$retained->contains('pos_id', $positions[$i]), ARRAY_FILTER_USE_BOTH);
+        if ($newEmployees && !$line->is_active) {
+            throw new \DomainException('Line nonaktif tidak bisa menerima penempatan baru.');
+        }
+        $this->ensureActivePlanningEmployees($line, $newEmployees);
+
         $removed = $current->whereNotIn('id', $retained->pluck('id'));
         foreach ($removed as $assignment) {
             $identical = $retained->first(fn ($kept) => $kept->employee_id === $assignment->employee_id
@@ -992,9 +1019,9 @@ class EmployeeController extends Controller
                     $removed = $assignments->where('employee_id', '!==', $employeeId)->pluck('id');
                     $needsAssignment = $employeeId !== null && !$assignments->contains('employee_id', $employeeId);
                     if ($needsAssignment) {
-                        $eligible = Employee::whereKey($employeeId)->where('origin_id', $line->origin_id);
+                        $eligible = Employee::active()->whereKey($employeeId)->where('origin_id', $line->origin_id);
                         $field === 'jp_id' ? $eligible->where('role', '!=', 'Operator') : $eligible->whereIn('role', ['Operator', 'JP']);
-                        if (!$eligible->exists()) {
+                        if (!$line->is_active || !$eligible->lockForUpdate()->first(['id'])) {
                             $label = $field === 'jp_id' ? 'JP' : 'MH';
                             throw ValidationException::withMessages([$field => 'Pilih '.$label.' yang terdaftar untuk origin line ini.']);
                         }
@@ -1078,10 +1105,17 @@ class EmployeeController extends Controller
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $destinationLine = $planningLines->get($newLineId);
 
-            if (! $destinationLine) {
+            if (! $destinationLine || ! $destinationLine->is_active) {
                 DB::rollBack();
 
-                return response()->json(['status' => 'error', 'message' => 'Line baru tidak ditemukan!'], 422);
+                return response()->json(['status' => 'error', 'message' => 'Line tujuan tidak tersedia atau nonaktif.'], 422);
+            }
+
+            if ($newLineId !== $lineId || $newShift !== $shiftId) {
+                $employeeIds = collect([EmployeeActive::class, PicActive::class, MhActive::class])
+                    ->flatMap(fn ($model) => $model::where(['line_id' => $lineId, 'shift_id' => $shiftId, 'expired_at' => $expired])
+                        ->pluck('employee_id'))->all();
+                $this->ensureActivePlanningEmployees($destinationLine, $employeeIds);
             }
 
             $sourceAssignments = EmployeeActive::where('line_id', $lineId)
@@ -1208,7 +1242,7 @@ class EmployeeController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => $th->getMessage(),
-            ], 500);
+            ], $th instanceof \DomainException ? 422 : 500);
         }
     }
 
@@ -1497,19 +1531,6 @@ class EmployeeController extends Controller
         return view('pages.website.detailEmployee', compact('employee', 'skills', 'allSkills', 'nameSkills'));
     }
 
-    public function destroy($id)
-    {
-        if (request()->isMethod('delete')) {
-            $employee = Employee::findOrFail($id);
-            $employee->delete();
-
-            return redirect()->to(url()->previous())->with('success', 'Employee deleted successfully!');
-        } else {
-            // Handle unsupported methods
-            return response()->json(['error' => 'Method not allowed'], 405);
-        }
-    }
-
     /**
      * Hapus SELURUH planning satu line pada satu periode — semua shift sekaligus.
      *
@@ -1607,19 +1628,37 @@ class EmployeeController extends Controller
             || PicActive::where($scope)->whereHas('attendance')->exists();
     }
 
-    public function destroyEmployee($id)
+    public function updateMasterStatus(Request $request, $id, DashboardNotifier $notifier)
     {
-        try {
-            DB::beginTransaction();
+        $request->validate(['is_active' => 'required|boolean']);
+        $employee = Employee::whereIn('origin_id', $request->user()->activeOriginIds())->findOrFail($id);
+        $active = $request->boolean('is_active');
+        $employee->update(['status' => $active ? 'active' : 'inactive']);
+        $notifier->afterCommit();
 
-            // delete first employee
-            Employee::where('id', $id)->delete();
+        return back()->with('success', $active ? 'Karyawan diaktifkan.' : 'Karyawan dinonaktifkan. Riwayat tetap tersimpan.');
+    }
 
-            DB::commit();
-            return redirect()->to(url()->previous())->with('success', 'Employee deleted successfully!');
-        } catch (\Throwable $th) {
-            DB::rollback();
-            return redirect()->to(url()->previous())->with('error', $th->getMessage());
-        }
+    public function destroyEmployee(Request $request, $id)
+    {
+        return DB::transaction(function () use ($request, $id) {
+            $employee = Employee::whereIn('origin_id', $request->user()->activeOriginIds())->lockForUpdate()->findOrFail($id);
+            foreach ([
+                'employee_active' => ['employee_id'], 'pic_active' => ['employee_id'], 'mh_active' => ['employee_id'],
+                'employee_skills' => ['employee_id'], 'pivots' => ['supervisor_id', 'first_pic_id', 'second_pic_id'],
+                'henkaten_man' => ['employee_before_id', 'employee_after_id'],
+                'troubleshoots' => ['done_by', 'employee_before_id', 'employee_after_id', 'pic_before_id', 'pic_after_id'],
+            ] as $table => $columns) {
+                foreach ($columns as $column) {
+                    if (DB::table($table)->where($column, $employee->id)->exists()) {
+                        return back()->with('error', 'Karyawan masih memiliki data terkait. Nonaktifkan karyawan untuk menyimpan riwayat.');
+                    }
+                }
+            }
+
+            $employee->delete();
+
+            return back()->with('success', 'Karyawan berhasil dihapus.');
+        }, 3);
     }
 }

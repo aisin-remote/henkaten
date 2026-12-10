@@ -338,6 +338,7 @@
         <div class="me-auto">
             <div class="d-flex align-items-center flex-wrap gap-2">
                 <h1>{{ $line->name }}</h1>
+                @unless ($line->is_active)<span class="badge bg-light-secondary">Nonaktif</span>@endunless
                 @foreach ($lineShifts as $lineShift)
                     <span class="badge bg-light-info">{{ $lineShift->displayLabel() }}</span>
                 @endforeach
@@ -507,7 +508,7 @@
 
     <div class="col-12 col-xl-6 d-grid gap-3">
             <div class="card mb-0">
-                <div class="card-header"><h4 class="card-title">Status 4M</h4><span class="text-muted" style="font-size:12px">Klik status untuk mencatat abnormality</span></div>
+                <div class="card-header"><h4 class="card-title">Status 4M</h4>@if ($line->is_active)<span class="text-muted" style="font-size:12px">Klik status untuk mencatat abnormality</span>@endif</div>
                 <div class="table-responsive">
                     <table class="table"><tbody>
                         @foreach ($modals as $modal)
@@ -527,6 +528,7 @@
                                 <td style="width:170px">
                                     <button type="button" class="st4m is-{{ $nada }}" data-bs-toggle="modal"
                                         data-bs-target="{{ $target }}"
+                                        @disabled(!$line->is_active)
                                         title="Catat abnormality {{ $modal['title'] }}">
                                         <i class="sh {{ $shapeClass }}"></i>
                                         <span>{{ $modal['status'] }}</span>
