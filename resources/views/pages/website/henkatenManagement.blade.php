@@ -144,13 +144,13 @@
             <div class="card-header" style="border-bottom:0;border-top:1px solid var(--c-line)">
                 <small class="text-muted"><span id="jumlahTampil">{{ $total }}</span> item</small>
                 <form action="{{ route('henkatenManagement.remove') }}" method="POST"
-                    data-confirm="Hapus seluruh item henkaten untuk origin ini? Tindakan ini tidak dapat dibatalkan."
-                    data-confirm-title="Hapus seluruh item" data-confirm-button="Hapus semua">
+                    data-confirm="Arsipkan semua item Master Henkaten di origin ini? Riwayat kasus tetap tersimpan."
+                    data-confirm-title="Arsipkan semua item" data-confirm-button="Arsipkan semua">
                     @csrf
                     @method('DELETE')
                     <input type="hidden" name="origin_id" value="{{ $origin }}">
                     <button class="btn btn-sm btn-light-danger">
-                        <i class="ti ti-trash"></i> Hapus semua
+                        <i class="ti ti-archive"></i> Arsipkan semua
                     </button>
                 </form>
             </div>

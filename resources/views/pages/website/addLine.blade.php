@@ -237,9 +237,12 @@
             }
 
             function reindex(list) {
-                list.querySelectorAll('.position-item').forEach((row, index) => {
+                const rows = [...list.querySelectorAll('.position-item')];
+                let next = rows.reduce((max, row) => row.querySelector('[data-field="id"]').value
+                    ? Math.max(max, Number(row.querySelector('[data-pos]').value) || 0) : max, 0);
+                rows.forEach((row, index) => {
                     row.dataset.positionIndex = index;
-                    row.querySelector('[data-pos]').value = index + 1;
+                    if (!row.querySelector('[data-field="id"]').value) row.querySelector('[data-pos]').value = ++next;
                     row.querySelectorAll('[data-field]').forEach(input => input.name = 'positions[' + index + '][' + input.dataset.field + ']');
                 });
                 renderEditor(editorFor(list));

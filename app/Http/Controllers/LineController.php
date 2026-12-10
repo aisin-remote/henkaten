@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EmployeeActive;
 use App\Models\Line;
+use App\Models\MinimumSkill;
 use App\Models\Origin;
 use App\Models\Position;
 use Illuminate\Http\Request;
@@ -136,80 +138,95 @@ class LineController extends Controller
 
     public function update(Request $request, $id)
     {
-        $line = Line::with('position')->findOrFail($id);
-
-        $positions = collect($request->positions ?? [])
-            ->filter(function ($item) {
-                return !empty($item['pos']) || !empty($item['size']) || !empty($item['top']) || !empty($item['left']);
-            })
-            ->values()
-            ->all();
-
-        $request->merge([
-            'positions' => $positions
-        ]);
-
         $validated = $request->validate([
             'origin_id' => 'required|exists:origins,id',
             'name' => 'required|string|max:255',
             'photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'positions' => 'required|array|min:1',
-            'positions.*.pos' => 'required|string|max:255',
+            'positions.*.id' => 'present|nullable|uuid|distinct',
+            'positions.*.pos' => 'required|string|max:255|distinct',
             'positions.*.size' => 'required|integer|min:1',
             'positions.*.top' => 'nullable|integer|min:0',
             'positions.*.left' => 'nullable|integer|min:0',
         ]);
 
+        $originIds = $request->user()->activeOriginIds();
+        abort_unless(in_array($validated['origin_id'], $originIds, true), 403);
+        Line::whereIn('origin_id', $originIds)->findOrFail($id);
+
+        $newPhoto = null;
         DB::beginTransaction();
 
         try {
+            $line = Line::whereIn('origin_id', $originIds)->lockForUpdate()->findOrFail($id);
+            $existing = $line->position()->lockForUpdate()->get()->keyBy('id');
+            $submittedIds = collect($validated['positions'])->pluck('id')->filter()->all();
+
+            foreach ($validated['positions'] as $position) {
+                if ($position['id'] && $existing->get($position['id'])?->pos !== $position['pos']) {
+                    throw new \RuntimeException('Posisi berubah atau tidak cocok dengan line ini. Muat ulang halaman dan coba lagi.');
+                }
+            }
+
+            $removed = $existing->except($submittedIds);
+            $removedIds = $removed->modelKeys();
+            if ($removedIds && (
+                EmployeeActive::whereIn('pos_id', $removedIds)->exists()
+                || MinimumSkill::where('line_id', $line->id)->whereIn('pos', $removed->pluck('pos'))->exists()
+            )) {
+                throw new \RuntimeException('Posisi masih dipakai planning, riwayat absensi, atau minimum skill.');
+            }
+
             $photoPath = $line->photo;
 
             if ($request->hasFile('photo')) {
-                if ($line->photo && file_exists(public_path('assets/images/' . $line->photo))) {
-                    unlink(public_path('assets/images/' . $line->photo));
-                }
-
                 $file = $request->file('photo');
-
-                $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-
-                $file->move(public_path('assets/images'), $fileName);
-
-                $photoPath = $fileName;
+                $newPhoto = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                $file->move(public_path('assets/images'), $newPhoto);
             }
 
             $line->update([
                 'origin_id' => $validated['origin_id'],
                 'name' => $validated['name'],
-                'photo' => $photoPath,
+                'photo' => $newPhoto ?? $photoPath,
                 'total_emp' => count($validated['positions']),
             ]);
 
-            $line->position()->delete();
+            $line->position()->whereKey($removedIds)->delete();
 
             foreach ($validated['positions'] as $position) {
-                $line->position()->create([
+                $attributes = [
                     'pos' => $position['pos'],
                     'size' => $position['size'],
                     'top' => $position['top'] ?? null,
                     'left' => $position['left'] ?? null,
-                ]);
+                ];
+                if (!empty($position['id'])) {
+                    $existing->get($position['id'])->update($attributes);
+                } else {
+                    $line->position()->create($attributes);
+                }
             }
 
             DB::commit();
-
-            return redirect()
-                ->back()
-                ->with('success', 'Master line berhasil diupdate.');
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($newPhoto && is_file(public_path('assets/images/' . $newPhoto))) {
+                unlink(public_path('assets/images/' . $newPhoto));
+            }
 
             return redirect()
                 ->back()
                 ->withInput()
                 ->with('error', 'Gagal update master line. ' . $th->getMessage());
         }
+
+        if ($newPhoto && $photoPath && !Line::where('photo', $photoPath)->exists()
+            && is_file(public_path('assets/images/' . $photoPath))) {
+            unlink(public_path('assets/images/' . $photoPath));
+        }
+
+        return redirect()->back()->with('success', 'Master line berhasil diupdate.');
     }
 
     public function destroy($id)

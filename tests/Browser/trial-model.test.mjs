@@ -238,6 +238,11 @@ test('incidents accept multiple categories and tables, counting each category on
     const foreign = {...state.management[0],id:'foreign',originId:'origin-2'};
     state.management.push(foreign);
     assert.throws(()=>act(state,'incident.create',{...payload,managementIds:[foreign.id]}),/tidak ditemukan/);
+
+    const archived = act(act(saved, 'context', {role:'MGR'}), 'master.delete', {collection:'management', id:'management-1'});
+    assert.equal(archived.management.find(row=>row.id==='management-1').archived, true);
+    assert.deepEqual(archived.incidents.at(-1).tables, incident.tables);
+    assert.throws(()=>act(archived,'incident.create',payload),/tidak ditemukan/);
 });
 
 test('local import validates the entire batch before saving any rows', () => {

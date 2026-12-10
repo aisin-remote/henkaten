@@ -25,9 +25,9 @@
                     ->implode(' '),
             ],
         ],
-        'rowActions' => function ($s) {
+        'rowActions' => function ($s) use ($originId) {
             $name = e($s->name);
-            return '<button type="button" class="btn btn-sm btn-light-secondary" data-edit-skill="' . $name . '" data-drawer="#skillEditDrawer" aria-label="Ubah skill"><i class="ti ti-pencil"></i></button> <form action="' . route('skill.destroy', $s->name) . '" method="POST" class="d-inline" data-confirm="Hapus skill ' . $name . ' dari seluruh level?" data-confirm-title="Hapus skill" data-confirm-button="Hapus">' . csrf_field() . method_field('DELETE') . '<button class="btn btn-sm btn-light-danger" aria-label="Hapus skill"><i class="ti ti-trash"></i></button></form>';
+            return '<button type="button" class="btn btn-sm btn-light-secondary" data-edit-skill="' . $name . '" data-drawer="#skillEditDrawer" aria-label="Ubah skill"><i class="ti ti-pencil"></i></button> <form action="' . route('skill.destroy', $s->name) . '" method="POST" class="d-inline" data-confirm="Hapus semua level skill ' . $name . ' di origin ini?" data-confirm-title="Hapus skill" data-confirm-button="Hapus">' . csrf_field() . method_field('DELETE') . '<input type="hidden" name="origin" value="' . e($originId) . '"><button class="btn btn-sm btn-light-danger" aria-label="Hapus skill"><i class="ti ti-trash"></i></button></form>';
         },
     ])
 

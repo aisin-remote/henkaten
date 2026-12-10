@@ -178,10 +178,17 @@ function saveMaster(state, collection, row) {
         const count = Number(record.positionCount);
         if (!Number.isInteger(count) || count < 1 || count > 50) fail('Jumlah pos harus 1–50.');
         if (state.lines.some(item => item.id !== record.id && item.originId === record.originId && item.name.toUpperCase() === record.name.toUpperCase())) fail('Nama line sudah digunakan.');
-        record.positions = Array.from({ length: count }, (_, i) => ({ ...(current?.positions[i] || { id: uid(), label: String(i + 1) }), ...(row.positions?.[i] || {}) }));
+        record.positions = Array.from({ length: count }, (_, i) => {
+            const input = row.positions?.[i] || {};
+            const previous = Object.hasOwn(input, 'id')
+                ? (input.id ? find(current?.positions || [], input.id, 'Pos') : null)
+                : current?.positions[i];
+            return { ...previous, ...input, id: previous?.id || uid(), label: input.label ?? previous?.label ?? String(i + 1) };
+        });
         if (record.positions.some(pos => ['size', 'top', 'left'].some(key => pos[key] !== undefined && (!Number.isFinite(pos[key]) || pos[key] < 0)))) fail('Koordinat pos tidak valid.');
         const removed = (current?.positions || []).filter(pos => !record.positions.some(item => item.id === pos.id));
         if (state.planning.some(plan => plan.lineId === record.id && plan.assignments.some(item => removed.some(pos => pos.id === item.posId)))) fail('Pos masih dipakai planning. Ubah planning terlebih dahulu.');
+        if (state.minimumSkills.some(item => item.lineId === record.id && removed.some(pos => pos.id === item.posId))) fail('Pos masih dipakai minimum skill.');
         record.off = current?.off ?? false;
     }
     if (collection === 'machines') {
@@ -300,7 +307,11 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (!canEditMaster(state.role)) fail('Pilih peran Admin atau MGR.');
         const { collection, id } = payload;
         if (!COLLECTIONS.includes(collection) || ['origins','machines'].includes(collection)) fail('Gunakan aksi nonaktif untuk origin atau mesin.');
-        find(state[collection], id, 'Data');
+        const entry = find(state[collection], id, 'Data');
+        if (collection === 'management') {
+            entry.archived = true;
+            return state;
+        }
         if (collection === 'lines' && (state.incidents.some(row => row.lineId === id) || state.planning.some(row => row.lineId === id) || state.machines.some(row => row.lineId === id))) fail('Line masih memiliki kejadian, planning, atau mesin.');
         if (collection === 'employees' && state.planning.some(row => row.jpId === id || row.mhId === id || row.assignments.some(a => a.employeeId === id))) fail('Karyawan masih dipakai planning.');
         if (collection === 'skills' && (state.employees.some(row => row.skillIds.includes(id)) || state.minimumSkills.some(row => row.skillId === id))) fail('Skill masih digunakan.');
@@ -366,7 +377,7 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         const managementIds = payload.managementIds || (payload.managementId ? [payload.managementId] : []);
         if (!Array.isArray(categories) || !categories.length || categories.some(category => !CATEGORIES.includes(category)) || new Set(categories).size !== categories.length) fail('Pilih kategori yang valid dan tidak ganda.');
         if (!Array.isArray(managementIds) || !managementIds.length || new Set(managementIds).size !== managementIds.length) fail('Pilih tabel Henkaten yang valid dan tidak ganda.');
-        const tables = managementIds.map(id => find(state.management.filter(row => row.originId === line.originId), id, 'Tabel Henkaten'));
+        const tables = managementIds.map(id => find(state.management.filter(row => !row.archived && row.originId === line.originId), id, 'Tabel Henkaten'));
         if (payload.machineId && payload.type !== 'machine') fail('Mesin hanya dapat dipilih untuk Henkaten MACHINE.');
         const machine = payload.machineId ? find(state.machines.filter(row => row.active && row.lineId === line.id && row.originId === line.originId), payload.machineId, 'Mesin aktif pada line') : null;
         state.incidents.push({ ...payload, id: uid(), abnormality: text(payload.abnormality, 'Abnormality'),

@@ -1,4 +1,5 @@
 <div class="position-item card" data-position-row style="border-radius:var(--r-field);margin-bottom:12px">
+    <input type="hidden" data-field="id" name="{{ $prefix }}[{{ $index }}][id]" value="{{ $position->id ?? '' }}">
     <div class="card-body p-3">
         <div class="row g-2 align-items-end">
             <div class="col-6 col-md-2"><label class="form-label">Pos</label><input class="form-control" data-pos data-field="pos" name="{{ $prefix }}[{{ $index }}][pos]" value="{{ $position->pos ?? $index + 1 }}" readonly required></div>

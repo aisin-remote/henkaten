@@ -79,7 +79,7 @@ class TrialViewData
         ], ['line' => $lines->firstWhere('id', $row['lineId']), 'mapPosition' => isset($row['mapObjectId']) && ! empty($row['mapKey'])
             ? $this->model(Models\MachineMapPosition::class, ['machine_id' => $row['id'], 'line_id' => $row['lineId'], 'object_id' => $row['mapObjectId'], 'target_key' => $row['mapKey']]) : null]))->sortBy('code')->values();
         $management = collect($state['management'])->where('originId', $origin->id)->map(fn ($row) => $this->model(Models\HenkatenManagement::class, [
-            'id' => $row['id'], 'henkaten_item' => $row['name'], 'table_no' => $row['tableNo'], '4M' => $row['type'], 'origin_id' => $origin->id,
+            'id' => $row['id'], 'henkaten_item' => $row['name'], 'table_no' => $row['tableNo'], '4M' => $row['type'], 'origin_id' => $origin->id, 'archived' => $row['archived'] ?? false,
         ]))->values();
         $records = collect($state['incidents'])->filter(fn ($row) => $lines->contains('id', $row['lineId']))->map(function ($row) use ($lines, $shift, $masterEmployee, $management) {
             $ts = $row['troubleshoot'];
@@ -200,7 +200,7 @@ class TrialViewData
             'employees' => $masterEmployee, 'operators' => $masterEmployee->where('role', 'Operator'), 'pics' => $masterEmployee,
             'histories' => $visible->take(2), 'active4mProblems' => $visible,
             'bahanMeeting' => $records->groupBy(fn ($h) => $shift->occurrenceKey(Carbon::parse($h->date))),
-            'henkatenManagements' => $management, 'masterSkill' => $skills,
+            'henkatenManagements' => $management->where('archived', false)->values(), 'masterSkill' => $skills,
             'minimumSkills' => collect($state['minimumSkills'])->where('originId', $origin->id)->map(fn ($row) => (object) [
                 'id' => $row['id'], 'line_id' => $row['lineId'], 'pos' => $lines->firstWhere('id', $row['lineId'])?->position->firstWhere('id', $row['posId'])?->pos,
                 'skill_id' => $row['skillId'], 'level' => $skills->firstWhere('id', $row['skillId'])?->levels ?? 1,

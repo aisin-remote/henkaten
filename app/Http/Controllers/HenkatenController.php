@@ -165,7 +165,8 @@ class HenkatenController extends Controller
             'category' => ['required', 'array', 'min:1', 'max:5'],
             'category.*' => ['required', 'string', 'distinct', Rule::in(Henkaten::CATEGORIES)],
             'henkatenManagement' => ['required', 'array', 'min:1'],
-            'henkatenManagement.*' => ['required', 'string', 'distinct', Rule::exists('henkaten_managements', 'id')->where('origin_id', $empOrigin)],
+            'henkatenManagement.*' => ['required', 'string', 'distinct', Rule::exists('henkaten_managements', 'id')
+                ->where('origin_id', $empOrigin)->whereNull('deleted_at')],
         ]);
         $categories = array_values($request->category);
         $tableIds = array_values($request->henkatenManagement);
@@ -187,6 +188,9 @@ class HenkatenController extends Controller
             }
             $selectedTables = HenkatenManagement::where('origin_id', $empOrigin)->whereIn('id', $tableIds)
                 ->lockForUpdate()->get()->keyBy('id');
+            if ($selectedTables->count() !== count($tableIds)) {
+                throw new \RuntimeException('Item Henkaten sudah diarsipkan. Pilih ulang item yang masih aktif.');
+            }
 
             // storing image
             if ($request->has('photo')) {
@@ -959,9 +963,12 @@ class HenkatenController extends Controller
 
     public function henkatenManagementRemove(Request $request)
     {
-        HenkatenManagement::where('origin_id', $request->origin_id)->delete();
+        $origin = $request->validate(['origin_id' => 'required|string'])['origin_id'];
+        abort_unless(in_array($origin, $request->user()->activeOriginIds(), true), 403);
 
-        return redirect()->back()->with('success', 'All records for your origin have been removed.');
+        HenkatenManagement::where('origin_id', $origin)->delete();
+
+        return redirect()->back()->with('success', 'Item Master Henkaten diarsipkan. Riwayat kasus tetap tersimpan.');
     }
 
     public function autoUpdate(WeeklyPlanningRotation $rotation)

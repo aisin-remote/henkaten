@@ -356,17 +356,23 @@ class skillController extends Controller
         }
     }
 
-    public function destroySkill($name)
+    public function destroySkill(Request $request, $name)
     {
-        if (request()->isMethod('delete')) {
-            $employee = Skill::where('name', $name);
-            // dd($employee);
-            $employee->delete();
+        $origin = $request->validate(['origin' => 'required|string'])['origin'];
+        abort_unless(in_array($origin, $request->user()->activeOriginIds(), true), 403);
 
-            return redirect()->back()->with('success', 'Skill deleted successfully!');
-        } else {
-            // Handle unsupported methods
-            return response()->json(['error' => 'Method not allowed'], 405);
-        }
+        return DB::transaction(function () use ($origin, $name) {
+            $skills = Skill::where('origin_id', $origin)->where('name', $name)->lockForUpdate()->get(['id']);
+            abort_if($skills->isEmpty(), 404);
+
+            $ids = $skills->modelKeys();
+            if (EmployeeSkill::whereIn('skill_id', $ids)->exists() || MinimumSkill::whereIn('skill_id', $ids)->exists()) {
+                return redirect()->back()->with('error', 'Skill masih digunakan pada data karyawan atau minimum skill.');
+            }
+
+            Skill::whereKey($ids)->delete();
+
+            return redirect()->back()->with('success', 'Skill berhasil dihapus.');
+        });
     }
 }

@@ -154,7 +154,11 @@ async function mutate(url,data) {
         await save('master.save',{collection:'minimumSkills',row:{id:path.split('/').length>3?id:undefined,lineId:line.id,posId:pos?.id,skillId:await skillId(read(data,'skill[]','skill'),read(data,'level[]','level')||1)}});
     } else if(path.startsWith('/skill/minimum/')) await save('master.delete',{collection:'minimumSkills',id});
     else if(path.includes('/skill/regist')) for(const item of rows(data)) for(let level=1;level<=4;level++) await skillId(item.name,level);
-    else if(path.startsWith('/skill/') && read(data,'_method')==='DELETE') { for(const item of state.skills.filter(s=>s.name===id)) await save('master.delete',{collection:'skills',id:item.id}); }
+    else if(path.startsWith('/skill/') && read(data,'_method')==='DELETE') {
+        const actions=state.skills.filter(s=>s.name===id && s.originId===read(data,'origin'))
+            .map(item=>({action:'master.delete',payload:{collection:'skills',id:item.id}}));
+        await save('batch',{actions});
+    }
     else if(path.includes('/skill/edit/')) {
         const parts=path.split('/'); for(const item of state.skills.filter(s=>s.name===parts[3])) await save('master.save',{collection:'skills',row:{...item,name:parts[4]}});
     } else if(path==='/yellStore' || path.startsWith('/yell/')) {
@@ -169,13 +173,15 @@ async function mutate(url,data) {
         });
         if(!['table_no','henkaten_item','type'].every(key=>headers.includes(key))) throw new Error('Gunakan kolom table_no, type, henkaten_item seperti template.');
         const unique=[...new Map(actions.map(action=>[JSON.stringify(action.payload.row),action])).values()];
-        await save('batch',{actions:unique.filter(action=>!state.management.some(item=>item.originId===state.originId && item.tableNo===action.payload.row.tableNo && item.type===action.payload.row.type && item.name===action.payload.row.name))});
+        await save('batch',{actions:unique.filter(action=>!state.management.some(item=>!item.archived && item.originId===state.originId && item.tableNo===action.payload.row.tableNo && item.type===action.payload.row.type && item.name===action.payload.row.name))});
     } else if(path.includes('/henkatenManagement/store')) {
         for(const item of rows(data)) await save('master.save',{collection:'management',row:{originId:state.originId,name:item.henkaten_item,tableNo:item.table_no,type:item['4M']}});
     } else if(path.includes('/henkatenManagement/remove')) {
-        for(const item of [...state.management].filter(m=>m.originId===state.originId)) await save('master.delete',{collection:'management',id:item.id});
+        const actions=state.management.filter(m=>!m.archived && m.originId===state.originId)
+            .map(item=>({action:'master.delete',payload:{collection:'management',id:item.id}}));
+        await save('batch',{actions});
     } else if(path.includes('/henkatenManagement/edit/')) {
-        const parts=path.split('/'); const old=state.management.find(m=>m.originId===state.originId && m.tableNo===parts[4] && m.type===parts[5] && m.name===parts[6]);
+        const parts=path.split('/'); const old=state.management.find(m=>!m.archived && m.originId===state.originId && m.tableNo===parts[4] && m.type===parts[5] && m.name===parts[6]);
         if(!old) throw new Error('Item tidak ditemukan.');
         await save('master.save',{collection:'management',row:{...old,tableNo:parts[7],type:parts[8],name:parts[9]}});
         return {status:'success',table:parts[7],type:parts[8],item:parts[9],message:'Perubahan trial tersimpan.'};
@@ -186,7 +192,7 @@ async function mutate(url,data) {
         if(read(data,'_method')==='DELETE') await save('master.delete',{collection:'lines',id});
         else {
             const existing=state.lines.find(l=>l.id===id), positions=[...data.keys()].filter(k=>/^positions\[\d+\]\[pos\]$/.test(k));
-            const mappedPositions=positions.map(key=>{const prefix=key.replace(/\[pos\]$/,'');return {label:data.get(key),size:Number(data.get(prefix+'[size]')),top:Number(data.get(prefix+'[top]')),left:Number(data.get(prefix+'[left]'))};});
+            const mappedPositions=positions.map(key=>{const prefix=key.replace(/\[pos\]$/,'');return {id:data.get(prefix+'[id]') || null,label:data.get(key),size:Number(data.get(prefix+'[size]')),top:Number(data.get(prefix+'[top]')),left:Number(data.get(prefix+'[left]'))};});
             await save('master.save',{collection:'lines',row:{...existing,originId:read(data,'origin_id')||state.originId,name:read(data,'name'),positionCount:positions.length||1,positions:mappedPositions,photo:uploads(data)[0]||existing?.photo}});
         }
     } else throw new Error('Aksi lokal belum dikenali: '+path);

@@ -104,7 +104,7 @@ class Henkaten extends Model
     
     public function henkatenManagement()
     {
-        return $this->belongsTo(HenkatenManagement::class);
+        return $this->belongsTo(HenkatenManagement::class)->withTrashed();
     }
 
     public function approval()
