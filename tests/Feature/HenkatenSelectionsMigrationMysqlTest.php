@@ -104,6 +104,54 @@ class HenkatenSelectionsMigrationMysqlTest extends TestCase
         $this->assertSame(1, DB::table('approvals')->count());
     }
 
+    public function test_line_active_flag_preserves_legacy_references_and_is_safe_to_retry(): void
+    {
+        DB::statement('CREATE TABLE origins (id VARCHAR(191) PRIMARY KEY) ENGINE=InnoDB');
+        DB::statement('CREATE TABLE `lines` (id VARCHAR(191) PRIMARY KEY, origin_id VARCHAR(191) NOT NULL,
+            FOREIGN KEY (origin_id) REFERENCES origins(id)) ENGINE=InnoDB');
+        DB::statement('CREATE TABLE positions (id VARCHAR(191) PRIMARY KEY, line_id VARCHAR(191) NOT NULL,
+            FOREIGN KEY (line_id) REFERENCES `lines`(id)) ENGINE=InnoDB');
+        DB::table('origins')->insert(['id' => 'origin-1']);
+        DB::table('lines')->insert(['id' => 'line-1', 'origin_id' => 'origin-1']);
+        DB::table('positions')->insert(['id' => 'pos-1', 'line_id' => 'line-1']);
+
+        $duringAlter = [];
+        DB::listen(function (QueryExecuted $query) use (&$duringAlter) {
+            if (str_starts_with(strtolower($query->sql), 'alter table `lines`')) {
+                $duringAlter[] = $this->checks();
+            }
+        });
+
+        $migration = require database_path('migrations/2026_12_10_000002_add_active_flag_to_lines.php');
+        $migration->up();
+        $this->assertSame(1, (int) DB::table('lines')->value('is_active'));
+        DB::table('lines')->update(['is_active' => false]);
+        $migration->up();
+        $this->assertSame(0, (int) DB::table('lines')->value('is_active'));
+        $migration->down();
+
+        $this->assertSame([0, 0], $duringAlter);
+        $this->assertSame(1, $this->checks());
+        $this->assertFalse(Schema::hasColumn('lines', 'is_active'));
+        $this->assertSame('origin-1', DB::table('lines')->value('origin_id'));
+        $this->assertSame('line-1', DB::table('positions')->value('line_id'));
+        $this->expectException(QueryException::class);
+        DB::table('positions')->insert(['id' => 'bad-pos', 'line_id' => 'missing']);
+    }
+
+    public function test_line_active_flag_restores_session_checks_if_alter_fails(): void
+    {
+        DB::statement("CREATE VIEW `lines` AS SELECT 'legacy' AS id");
+        $migration = require database_path('migrations/2026_12_10_000002_add_active_flag_to_lines.php');
+        try {
+            $migration->up();
+            $this->fail('ALTER pada view seharusnya ditolak MySQL.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('alter table `lines`', strtolower($exception->getSql()));
+        }
+        $this->assertSame(1, $this->checks());
+    }
+
     private function legacyTables(): void
     {
         DB::statement('CREATE TABLE henkaten_managements (id VARCHAR(191) PRIMARY KEY) ENGINE=InnoDB');
