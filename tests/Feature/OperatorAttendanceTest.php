@@ -7,6 +7,8 @@ use App\Models\Employee;
 use App\Models\EmployeeActive;
 use App\Models\Line;
 use App\Models\Origin;
+use App\Models\PicActive;
+use App\Models\PicAttendance;
 use App\Models\Position;
 use App\Models\Shift;
 use App\Models\User;
@@ -129,5 +131,73 @@ class OperatorAttendanceTest extends TestCase
 
         $this->assertDatabaseMissing('attendance', ['employee_active_id' => $this->planning->id]);
         $this->assertDatabaseHas('attendance', ['employee_active_id' => $planningYangDiklik->id]);
+    }
+
+    /** @dataProvider nightShifts */
+    public function test_midnight_keeps_the_same_planning_and_attendance_record(string $shiftName, string $startsAt): void
+    {
+        $night = Shift::create(['name' => $shiftName, 'time_start' => $startsAt, 'time_end' => '06:00:00']);
+        $this->planning->update(['shift_id' => $night->id, 'active_from' => '2026-10-12', 'expired_at' => '2026-10-18']);
+        $nextWeek = $this->planning->replicate();
+        $nextWeek->forceFill(['active_from' => '2026-10-19', 'expired_at' => '2026-10-25'])->save();
+
+        Carbon::setTestNow('2026-10-18 23:50:00');
+        $scan = route('attendance.store', ['npk' => '003067']);
+        $this->getJson($scan)->assertJsonPath('status', 'success');
+        $record = Attendance::sole();
+
+        Carbon::setTestNow('2026-10-19 00:10:00');
+        $this->getJson($scan)->assertJsonPath('status', 'error')->assertJsonPath('message', 'Karyawan npk 003067 sudah absen!');
+        $this->get(route('attendance.index', $this->planning->line->origin_id))->assertOk()
+            ->assertSeeText('23:50')->assertSee('data-id="'.$record->id.'"', false)
+            ->assertDontSee('data-active-id="'.$nextWeek->id.'"', false);
+        $this->get(route('dashboard.line', ['lineId' => $this->planning->line_id, 'originId' => $this->planning->line->origin_id]))
+            ->assertOk()->assertViewHas('attendance', fn ($records) => $records->sole()->id === $record->id);
+
+        $this->getJson(route('attendance.rollback', ['id' => $record->id, 'status' => 'Pulang']))->assertJsonPath('status', 'success');
+        $this->assertSame('00:10:00', $record->fresh()->time_out);
+        $this->getJson($scan)->assertJsonPath('status', 'success');
+        $this->assertNull($record->fresh()->time_out);
+        $this->assertDatabaseCount('attendance', 1);
+
+        Carbon::setTestNow('2026-10-19 23:50:00');
+        $this->getJson($scan)->assertJsonPath('status', 'success');
+        $this->assertDatabaseHas('attendance', ['employee_active_id' => $nextWeek->id, 'time_in' => '23:50:00']);
+        $this->assertDatabaseCount('attendance', 2);
+    }
+
+    public static function nightShifts(): array
+    {
+        return [['Shift 3', '22:16:00'], ['Shift 3 Long', '18:30:00']];
+    }
+
+    public function test_jp_first_scan_after_midnight_uses_the_previous_day_planning(): void
+    {
+        $night = Shift::create(['name' => 'Shift 3', 'time_start' => '22:16:00', 'time_end' => '06:00:00']);
+        $employee = $this->planning->employee;
+        $employee->update(['role' => 'JP']);
+        $plan = PicActive::create([
+            'employee_id' => $employee->id, 'line_id' => $this->planning->line_id, 'shift_id' => $night->id,
+            'active_from' => '2026-10-12', 'expired_at' => '2026-10-18',
+        ]);
+        $secondLine = $this->planning->line->replicate(['id']);
+        $secondLine->name = 'MA002';
+        $secondLine->save();
+        $otherPlan = $plan->replicate();
+        $otherPlan->line_id = $secondLine->id;
+        $otherPlan->save();
+
+        $scan = fn (PicActive $assignment) => route('attendance.store', ['npk' => $employee->npk, 'active_id' => $assignment->id]);
+        Carbon::setTestNow('2026-10-18 23:50:00');
+        $this->getJson($scan($plan))->assertJsonPath('status', 'success');
+        Carbon::setTestNow('2026-10-19 00:10:00');
+        $this->getJson($scan($otherPlan))->assertJsonPath('status', 'error');
+        $this->assertSame($plan->id, PicAttendance::sole()->pic_active_id);
+        $this->get(route('attendance.index', $employee->origin_id))->assertOk()->assertSeeText('23:50');
+
+        PicAttendance::sole()->delete();
+        $this->getJson($scan($plan))->assertJsonPath('status', 'success');
+        $this->assertSame($plan->id, PicAttendance::sole()->pic_active_id);
+        $this->get(route('attendance.index', $employee->origin_id))->assertOk()->assertSeeText('00:10');
     }
 }

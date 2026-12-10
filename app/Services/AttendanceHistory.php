@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\EmployeeActive;
 use App\Models\PicActive;
-use App\Models\Shift;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -62,7 +61,7 @@ class AttendanceHistory
                     return true;
                 }
                 // Midnight scans can reference Monday's new planning while belonging to Sunday's night shift.
-                [$start, $end] = $this->shiftBounds($assignment->shift, $date);
+                [$start, $end] = $assignment->shift->boundsOn($date);
 
                 return $assignment->attendance->contains(fn ($record) => $record->created_at
                     && $record->created_at->gte($start) && $record->created_at->lt($end));
@@ -77,7 +76,7 @@ class AttendanceHistory
                 if (! $shift || ! $assignment->employee) {
                     continue;
                 }
-                [$start, $end] = $this->shiftBounds($shift, $date);
+                [$start, $end] = $shift->boundsOn($date);
                 $records = $group->flatMap->attendance
                     ->filter(fn ($record) => $record->created_at && $record->created_at->gte($start) && $record->created_at->lt($end))
                     ->sortBy('created_at')->values();
@@ -98,17 +97,6 @@ class AttendanceHistory
         }
 
         return $rows->sortBy([['line_name', 'asc'], ['shift_name', 'asc'], ['employee_name', 'asc']])->values();
-    }
-
-    private function shiftBounds(Shift $shift, Carbon $date): array
-    {
-        $start = $date->copy()->setTimeFromTimeString($shift->time_start);
-        $end = $date->copy()->setTimeFromTimeString($shift->time_end);
-        if ($end->lte($start)) {
-            $end->addDay();
-        }
-
-        return [$start, $end];
     }
 
     public function page(Collection $rows, array $filters, string $url): array

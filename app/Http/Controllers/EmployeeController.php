@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Carbon\Carbon;
+use App\Services\CurrentAttendance;
 use App\Services\DashboardNotifier;
 use App\Models\Line;
 use App\Models\Shift;
@@ -106,7 +107,7 @@ class EmployeeController extends Controller
         return Storage::url($compressedPath . $filename);
     }
 
-    public function attendance($originId = null)
+    public function attendance(CurrentAttendance $currentAttendance, $originId = null)
     {
         // Get the origin id from the authenticated user
         if(json_decode(auth()->user()->origin_id)){
@@ -123,45 +124,30 @@ class EmployeeController extends Controller
         }
 
         $now = Carbon::now();
-        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+        $currentShifts = Shift::activeAt($now);
         $shift = Shift::currentProductionAt($now);
 
-        $activeEmployees = EmployeeActive::with([
-            'shift',
-            'employee',
-            'pos',
-            'attendance' => fn($query) => $query->whereDate('created_at', $now->toDateString()),
-        ])
-            ->plannedAt($now)
+        $activeEmployees = $currentAttendance->planning(EmployeeActive::with(['shift', 'employee', 'pos']), $now, $currentShifts)
+            ->select(['id', 'line_id', 'employee_id', 'shift_id', 'pos_id'])
             ->whereHas('line', fn ($line) => $line->active())
-            ->whereHas('shift', function ($query) use ($currentShifts) {
-                $query->whereIn('name', $currentShifts);
-            })
             ->whereHas('employee', function($query) use ($empOrigin){
                 $query->active()->where('origin_id', $empOrigin);
             })
             ->get();
 
-        $activePics = PicActive::with([
-            'shift',
-            'employee',
-            'attendance' => fn($query) => $query->whereDate('created_at', $now->toDateString()),
-        ])
-            ->plannedAt($now)
+        $activePics = $currentAttendance->planning(PicActive::with(['shift', 'employee', 'line']), $now, $currentShifts)
             ->whereHas('line', fn ($line) => $line->active())
-            ->whereHas('shift', function ($query) use ($currentShifts) {
-                $query->whereIn('name', $currentShifts);
-            })
             ->whereHas('employee', function($query) use ($empOrigin){
                 $query->active()->where('origin_id', $empOrigin);
             })
-            ->get()
-            ->unique('employee.name'); // Ensure only unique employee names are returned
+            ->get();
 
-            $activeEmployees = $activeEmployees->groupBy('line_id');
+        $activeEmployees = $currentAttendance->loadRecords($activeEmployees, $now)->groupBy('line_id');
+        $activePics = $currentAttendance->loadRecords($activePics, $now)
+            ->sortByDesc(fn ($pic) => $pic->attendance->isNotEmpty())
+            ->unique(fn ($pic) => $pic->employee_id.'|'.$pic->shift_id);
 
-            // get line
-            $lines = Line::active()->select('name','id')->where('origin_id', $empOrigin)->get();
+        $lines = Line::active()->select('name', 'id')->where('origin_id', $empOrigin)->get();
 
         return view('pages.website.attendance', [
             'originId' => $empOrigin,
@@ -199,11 +185,10 @@ class EmployeeController extends Controller
         ]);
     }
 
-    public function storeAttendance(Request $request)
+    public function storeAttendance(Request $request, CurrentAttendance $currentAttendance)
     {
         $npk = $request->npk;
         $now = Carbon::now();
-        $currentDate = $now->toDateString();
 
         // get shift
         $shift = Shift::currentProductionAt($now);
@@ -225,83 +210,31 @@ class EmployeeController extends Controller
         }
 
         // check if employee is already planned
-        $employeePlanned = EmployeeActive::with('employee')
-            ->whereHas('employee', function ($query) use ($npk) {
-                $query->where('npk', $npk);
-            })
-            ->first();
-
-        $picPlanned = PicActive::with('employee')
-            ->whereHas('employee', function ($query) use ($npk) {
-                $query->where('npk', $npk);
-            })
-            ->first();
-
-
-        if (!$employeePlanned && !$picPlanned) {
+        if (!$employee->employeeActive()->exists() && !$employee->picActive()->exists()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Karyawan belum masuk planning!'
             ]);
         }
 
-        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+        $currentShifts = Shift::activeAt($now);
 
         // get active employee
-        $activeEmployee = EmployeeActive::with(['shift', 'employee', 'pos'])
-            ->plannedAt($now)
+        $activeEmployee = $currentAttendance->planning(EmployeeActive::with('shift'), $now, $currentShifts)
             ->whereHas('line', fn ($line) => $line->active())
             ->when($request->active_id, fn ($query, $activeId) => $query->whereKey($activeId))
-            ->whereHas('shift', function ($query) use ($currentShifts) {
-                $query->whereIn('name', $currentShifts);
-            })
-            ->whereHas('employee', function ($query) use ($npk) {
-                $query->where('npk', $npk);
-            })
+            ->where('employee_id', $employee->id)
+            ->orderByDesc('active_from')->orderBy('id')
             ->first();
 
 
         // get active pic
-        $activePic = PicActive::with(['shift', 'employee'])
-            ->plannedAt($now)
+        $activePic = $currentAttendance->planning(PicActive::with('shift'), $now, $currentShifts)
             ->whereHas('line', fn ($line) => $line->active())
             ->when($request->active_id, fn ($query, $activeId) => $query->whereKey($activeId))
-            ->whereHas('shift', function ($query) use ($currentShifts) {
-                $query->whereIn('name', $currentShifts);
-            })
-            ->whereHas('employee', function ($query) use ($npk) {
-                $query->where('npk', $npk);
-            })
+            ->where('employee_id', $employee->id)
+            ->orderByDesc('active_from')->orderBy('id')
             ->first();
-
-        // check activeEmployee
-        // $activeEmployee = EmployeeActive::with('shift')
-        //     ->with('employee')
-        //     ->with('pos')
-        //     ->where('active_from', '<=', $currentDate)
-        //     ->where('expired_at', '>=', $currentDate)
-        //     ->whereHas('shift', function ($query) use ($currentTime) {
-        //         $query->where('time_start', '<=', $currentTime)
-        //             ->where('time_end', '>=', $currentTime);
-        //     })
-        //     ->whereHas('employee', function ($query) use ($npk) {
-        //         $query->where('npk', $npk);
-        //     })
-        //     ->first();
-
-        // // check activePic
-        // $activePic = PicActive::with('shift')
-        //     ->with('employee')
-        //     ->where('active_from', '<=', $currentDate)
-        //     ->where('expired_at', '>=', $currentDate)
-        //     ->whereHas('shift', function ($query) use ($currentTime) {
-        //         $query->where('time_start', '<=', $currentTime)
-        //             ->where('time_end', '>=', $currentTime);
-        //     })
-        //     ->whereHas('employee', function ($query) use ($npk) {
-        //         $query->where('npk', $npk);
-        //     })
-        //     ->first();
 
         // check if neither activeEmployee nor activePic exists
         if (!$activeEmployee && !$activePic) {
@@ -311,95 +244,41 @@ class EmployeeController extends Controller
             ]);
         }
 
-        // Insert into the appropriate table
         try {
-            DB::beginTransaction();
-
-            // Check if already marked attendance in the respective table
-            if ($activeEmployee) {
-                $attendance = Attendance::where('employee_active_id', $activeEmployee->id)
-                    ->where('created_at', 'LIKE', $currentDate . '%')
-                    ->first();
-                if ($attendance) {
-                    if ($attendance->time_out === null) {
-                        DB::rollBack();
-
-                        return response()->json([
-                            'status' => 'error',
-                            'message' => 'Karyawan npk ' . $npk . ' sudah absen!'
-                        ]);
-                    } else {
-                        $attendance->time_out = null;
-                        $attendance->save();
-
-                        DB::commit();
-
-                        return response()->json([
-                            'status' => 'success',
-                            'time' => Carbon::now()->format('H:i:s'),
-                            'message' => 'Data absen karyawan sudah tersimpan!'
-                        ]);
-                    }
-                } else {
-                    Attendance::create([
-                        'employee_active_id' => $activeEmployee->id,
-                        'time_in' => Carbon::now()->format('H:i:s'),
-                    ]);
-
-                    DB::commit();
-
+            return DB::transaction(function () use ($activeEmployee, $activePic, $now, $npk, $employee) {
+                $selected = $activeEmployee ?? $activePic;
+                if (!$activeEmployee) {
+                    Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+                }
+                $assignment = $selected->newQuery()->whereKey($selected->id)->lockForUpdate()->firstOrFail();
+                [$start, $end] = $selected->shift->boundsOn($selected->shift->occurrenceDate($now));
+                $records = $assignment->attendance();
+                if (!$activeEmployee) {
+                    // JP can cover multiple lines, but has one attendance record per shift.
+                    $records = PicAttendance::whereHas('picActive', fn ($plan) => $plan
+                        ->where('employee_id', $employee->id)->where('shift_id', $selected->shift_id));
+                }
+                $record = $records->where('created_at', '>=', $start)->where('created_at', '<', $end)
+                    ->orderBy('created_at')->orderBy('id')->lockForUpdate()->first();
+                if ($record && $record->time_out === null) {
                     return response()->json([
-                        'status' => 'success',
-                        'time' => Carbon::now()->format('H:i:s'),
-                        'message' => 'Data absen karyawan sudah tersimpan!'
+                        'status' => 'error', 'message' => 'Karyawan npk '.$npk.' sudah absen!',
                     ]);
                 }
-            }
 
-            if ($activePic) {
-                $picAttendance = PicAttendance::where('pic_active_id', $activePic->id)
-                    ->where('created_at', 'LIKE', $currentDate . '%')
-                    ->first();
-
-                if ($picAttendance) {
-                    if ($picAttendance->time_out === null) {
-                        DB::rollBack();
-
-                        return response()->json([
-                            'status' => 'error',
-                            'message' => 'Karyawan npk ' . $npk . ' sudah absen!'
-                        ]);
-                    } else {
-                        $picAttendance->time_out = null;
-                        $picAttendance->save();
-
-                        DB::commit();
-
-                        return response()->json([
-                            'status' => 'success',
-                            'time' => Carbon::now()->format('H:i:s'),
-                            'message' => 'Data absen karyawan sudah tersimpan!'
-                        ]);
-                    }
+                if ($record) {
+                    $record->update(['time_out' => null]);
                 } else {
-                // Insert into PicAttendance table
-                    PicAttendance::create([
-                        'pic_active_id' => $activePic->id,
-                        'time_in' => Carbon::now()->format('H:i:s'),
-                    ]);
-
-                    DB::commit();
-
-                    return response()->json([
-                        'status' => 'success',
-                        'time' => Carbon::now()->format('H:i:s'),
-                        'message' => 'Data absen karyawan sudah tersimpan!'
-                    ]);
+                    $assignment->attendance()->create(['time_in' => $now->format('H:i:s'), 'created_at' => $now]);
                 }
-            }
+
+                return response()->json([
+                    'status' => 'success', 'time' => $now->format('H:i:s'),
+                    'message' => 'Data absen karyawan sudah tersimpan!',
+                ]);
+            }, 3);
 
         } catch (\Throwable $th) {
-            DB::rollBack();
             return response()->json([
                 'status' => 'error',
                 'message' => $th->getMessage(),
@@ -431,13 +310,13 @@ class EmployeeController extends Controller
             if (strtolower($status) === 'pulang') {
                 if ($attendance) {
                     $attendance->update([
-                        'time_out' => now()
+                        'time_out' => now()->format('H:i:s')
                     ]);
                 }
 
                 if ($picAttendance) {
                     $picAttendance->update([
-                        'time_out' => now()
+                        'time_out' => now()->format('H:i:s')
                     ]);
                 }
 

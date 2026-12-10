@@ -89,13 +89,29 @@ class Shift extends Model
 
     public function occurrenceKey(Carbon $at): string
     {
+        return $this->occurrenceDate($at)->toDateString().':'.$this->id;
+    }
+
+    public function occurrenceDate(Carbon $at): Carbon
+    {
         $startedAt = $at->copy()->startOfDay();
 
         if (self::secondsSinceMidnight($at->format('H:i:s')) < self::secondsSinceMidnight($this->time_start)) {
             $startedAt->subDay();
         }
 
-        return $startedAt->toDateString().':'.$this->id;
+        return $startedAt;
+    }
+
+    public function boundsOn(Carbon $date): array
+    {
+        $start = $date->copy()->setTimeFromTimeString($this->time_start);
+        $end = $date->copy()->setTimeFromTimeString($this->time_end);
+        if ($end->lte($start)) {
+            $end->addDay();
+        }
+
+        return [$start, $end];
     }
 
     public function displayLabel(): string

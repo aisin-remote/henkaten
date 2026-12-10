@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Approval;
-use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\EmployeeActive;
 use App\Models\Henkaten;
@@ -19,6 +18,7 @@ use App\Models\SystemSetting;
 use App\Models\Theme;
 use App\Models\Troubleshoot;
 use App\Models\Yell;
+use App\Services\CurrentAttendance;
 use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
 use App\Services\ReportDurations;
@@ -365,7 +365,7 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function dashboardLine(Line $lineId, $originId = null)
+    public function dashboardLine(CurrentAttendance $currentAttendance, Line $lineId, $originId = null)
     {
         // get origin id
         if (json_decode(auth()->user()->origin_id)) {
@@ -403,36 +403,26 @@ class DashboardController extends Controller
         $pendingHistoryCount = $histories->filter(fn ($history) => $history->henkaten->is_done === '0'
             || !$history->henkaten->troubleshoot || !$history->henkaten->approval_lengkap)->count();
 
-        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+        $shifts = Shift::activeAt($now);
+        $currentShifts = $shifts->pluck('name')->all();
 
         // get active employee
-        $activeEmployees = EmployeeActive::with(['shift', 'employee', 'pos'])
-            ->plannedAt($now)
+        $activeEmployees = $currentAttendance->planning(EmployeeActive::with(['shift', 'employee', 'pos']), $now, $shifts)
+            ->select(['id', 'line_id', 'employee_id', 'shift_id', 'pos_id'])
             ->where('line_id', $lineId->id)
-            ->whereHas('shift', function ($query) use ($currentShifts) {
-                $query->whereIn('name', $currentShifts);
-            })
             ->whereHas('employee', function ($query) use ($empOrigin) {
                 $query->where('origin_id', $empOrigin);
             })
             ->get();
 
         // get active pic
-        $activePic = PicActive::with(['shift', 'employee'])
-            ->plannedAt($now)
+        $activePic = $currentAttendance->planning(PicActive::with(['shift', 'employee']), $now, $shifts)
             ->where('line_id', $lineId->id)
-            ->whereHas('shift', function ($query) use ($currentShifts) {
-                $query->whereIn('name', $currentShifts);
-            })
             ->first();
 
         // get active mh
-        $activeMh = MhActive::with(['shift', 'employee'])
-            ->plannedAt($now)
+        $activeMh = $currentAttendance->planning(MhActive::with(['shift', 'employee']), $now, $shifts)
             ->where('line_id', $lineId->id)
-            ->whereHas('shift', function ($query) use ($currentShifts) {
-                $query->whereIn('name', $currentShifts);
-            })
             ->first();
 
         // get man henkaten
@@ -447,9 +437,7 @@ class DashboardController extends Controller
             })
             ->get();
 
-        $attendance = Attendance::whereDate('created_at', $currentDate)
-            ->whereIn('employee_active_id', $activeEmployees->pluck('id'))
-            ->get();
+        $attendance = $currentAttendance->loadRecords($activeEmployees, $now)->flatMap->attendance;
 
         $showUnscannedEmployeesOnMap = SystemSetting::boolean(
             $empOrigin,
