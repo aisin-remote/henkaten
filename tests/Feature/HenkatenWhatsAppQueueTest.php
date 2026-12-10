@@ -98,6 +98,34 @@ class HenkatenWhatsAppQueueTest extends TestCase
         $this->assertSame('henkaten', $this->line->fresh()->status_machine);
     }
 
+    public function test_new_body_alert_queues_its_configured_group(): void
+    {
+        $body = Origin::create(['name' => 'BODY']);
+        $this->line->update(['origin_id' => $body->id]);
+        $this->management->update(['origin_id' => $body->id]);
+        $this->user->update(['origin_id' => $body->id]);
+        $phone = '120363000000000002@g.us';
+        config(['services.whatsapp.groups.'.$body->id => $phone]);
+        Approval::creating(function (Approval $approval) {
+            $approval->status ??= 'Leader';
+        });
+
+        $this->actingAs($this->user)->post(route('dashboard.storeHenkaten'), [
+            'origin' => $body->id, 'line' => $this->line->id,
+            'type' => 'machine', 'status' => 'henkaten', 'category' => 'Other',
+            'henkatenManagement' => $this->management->id, 'abnormality' => 'Sensor error',
+            'unplanned' => '10/21/2026 - 10/21/2026',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull(session('error'), (string) session('error'));
+        $this->assertSame('Data berhasil disimpan!', session('success'));
+
+        $this->assertDatabaseHas('whatsapp_deliveries', [
+            'henkaten_id' => Henkaten::sole()->id, 'kind' => 'incident', 'status' => 'queued', 'phone' => $phone,
+        ]);
+        $this->assertDatabaseCount('jobs', 1);
+        Http::assertNothingSent();
+    }
+
     public function test_approval_is_saved_without_contacting_the_broken_gateway(): void
     {
         $incident = Henkaten::create([
@@ -125,15 +153,23 @@ class HenkatenWhatsAppQueueTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_new_notifications_use_the_origin_group_saved_by_admin(): void
+    public function test_body_approval_uses_its_line_group_even_with_a_stale_form_origin(): void
     {
-        SystemSetting::create(['origin_id' => $this->line->origin_id, 'key' => SystemSetting::WHATSAPP_GROUP_ID, 'value' => '120363000000000002@g.us']);
+        $dc = $this->line->origin_id;
+        $body = Origin::create(['name' => 'BODY']);
+        $this->line->update(['origin_id' => $body->id]);
+        SystemSetting::create(['origin_id' => $body->id, 'key' => SystemSetting::WHATSAPP_GROUP_ID, 'value' => '120363000000000002@g.us']);
         $incident = Henkaten::create(['line_id' => $this->line->id, '4M' => 'machine', 'status' => 'henkaten',
             'date' => now(), 'is_done' => '0', 'abnormality' => 'Sensor error']);
         Approval::create(['henkaten_id' => $incident->id, 'status' => 'Leader']);
-        $this->actingAs($this->user)->post(route('dashboard.troubleshootApproval'), [
-            'henkaten_id' => $incident->id, 'origin' => $this->line->origin_id,
-        ])->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+        $payload = ['henkaten_id' => $incident->id, 'origin' => $dc];
+        $this->actingAs($this->user)->post(route('dashboard.troubleshootApproval'), $payload)->assertForbidden();
+        $this->assertDatabaseCount('whatsapp_deliveries', 0);
+        $this->assertSame('0', $incident->fresh()->is_done);
+
+        $this->user->update(['origin_id' => json_encode([$dc, $body->id])]);
+        $this->post(route('dashboard.troubleshootApproval'), $payload)
+            ->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
         $delivery = WhatsAppDelivery::sole();
         $this->assertSame('120363000000000002@g.us', $delivery->phone);
         $this->assertStringContainsString('/henkaten/'.$incident->id, $delivery->message);

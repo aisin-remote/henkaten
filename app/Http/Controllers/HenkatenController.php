@@ -23,6 +23,7 @@ use App\Models\HenkatenMachine;
 use App\Models\HenkatenMaterial;
 use App\Models\HenkatenManagement;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Models\WhatsAppDelivery;
 use App\Services\DashboardNotifier;
@@ -231,6 +232,11 @@ class HenkatenController extends Controller
                     WhatsAppMessage::incident($henkaten, auth()->user()->name),
                     $groupId
                 );
+            } else {
+                Log::info('Alert Henkaten tidak masuk antrean WA karena tujuan grup tidak aktif atau belum diatur.', [
+                    'origin_id' => $empOrigin,
+                    'henkaten_id' => $henkaten->id,
+                ]);
             }
 
             // push to websocket
@@ -632,29 +638,19 @@ class HenkatenController extends Controller
 
     public function troubleShootApproval(Request $request)
     {
-        // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
-                $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            }else{
-                $empOrigin = $request->origin;
-            }
-        }else{
-            $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
-        }
-
-        $groupId = WhatsAppGroups::forOrigin($empOrigin);
-
-        // get henkaten info
-        $henkatenInfo = Henkaten::with(['troubleshoot.employee', 'shift', 'line', 'henkatenManagement'])
-            ->where('id', $request->henkaten_id)
-            ->first();
+        $henkatenInfo = Henkaten::findOrFail($request->henkaten_id);
 
         try {
             DB::beginTransaction();
 
             $lockedLine = Line::whereKey($henkatenInfo->line_id)->lockForUpdate()->firstOrFail();
             $lockedHenkaten = Henkaten::whereKey($request->henkaten_id)->lockForUpdate()->firstOrFail();
+
+            if (!in_array($lockedLine->origin_id, auth()->user()->activeOriginIds(), true)) {
+                DB::rollBack();
+
+                return response()->noContent(403);
+            }
 
             // make the approval sequential
             if (auth()->user()->role === 'LDR') {
@@ -688,6 +684,7 @@ class HenkatenController extends Controller
                 $this->lineStatuses->sync($lockedLine, $lockedHenkaten->{'4M'}, $fallback);
                 $lockedLine->save();
 
+                $groupId = WhatsAppGroups::forOrigin($lockedLine->origin_id);
                 if ($groupId) {
                     $lockedHenkaten->load(['line.origin', 'shift', 'troubleshoot']);
                     WhatsAppDelivery::enqueue($lockedHenkaten, 'approval',

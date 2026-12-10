@@ -26,6 +26,19 @@ Worker harus terus berjalan dan dinyalakan kembali otomatis setelah deploy
 atau restart server. Cron `schedule:run` tetap dipakai untuk menjadwalkan
 rangkuman pukul 07.30 WIB; worker memproses pesan yang masuk ke antrean.
 
+Setiap origin aktif dengan grup WA terpasang mendapat satu rekap per hari,
+termasuk saat total kasus kemarin nol. Bagian pengingat hanya muncul jika ada
+kasus yang sudah menunggu lebih dari 24 jam.
+
+Untuk menjalankan rekap hari ini secara manual setelah deploy:
+
+```sh
+php81 artisan send:whatsapp
+```
+
+Command ini memasukkan pesan ke antrean. Origin yang sudah masuk antrean hari
+ini dilewati selama cache yang sama masih berlaku.
+
 Jika migration pencatatan WA sebelumnya gagal saat membuat foreign key
 (`errno: 150`), pasang versi migration terbaru lalu jalankan ulang perintah
 `migrate --path` di atas. Migration mengikuti charset/collation `henkatens.id`

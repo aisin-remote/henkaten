@@ -1,5 +1,16 @@
 <?php
 
+use Illuminate\Support\Str;
+
+$whatsappGroups = [];
+foreach (['MA', 'DC', 'ELC', 'BODY'] as $origin) {
+    $originId = trim((string) env('ORIGIN_'.$origin));
+    $groupId = trim((string) env('GROUP_ID_'.$origin));
+    if ($originId !== '' && $groupId !== '') {
+        $whatsappGroups[$originId] = Str::finish($groupId, '@g.us');
+    }
+}
+
 return [
 
     /*
@@ -35,12 +46,7 @@ return [
         'url' => env('WHATSAPP_API_URL'),
         'api_key' => env('WHATSAPP_API_KEY'),
         'daily_at' => env('WHATSAPP_DAILY_AT', '07:30'),
-        'groups' => array_filter([
-            (string) env('ORIGIN_MA') => env('GROUP_ID_MA') ? env('GROUP_ID_MA').'@g.us' : null,
-            (string) env('ORIGIN_DC') => env('GROUP_ID_DC') ? env('GROUP_ID_DC').'@g.us' : null,
-            (string) env('ORIGIN_ELC') => env('GROUP_ID_ELC') ? env('GROUP_ID_ELC').'@g.us' : null,
-            (string) env('ORIGIN_BODY') => env('GROUP_ID_BODY') ? env('GROUP_ID_BODY').'@g.us' : null,
-        ]),
+        'groups' => $whatsappGroups,
     ],
 
 ];

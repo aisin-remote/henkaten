@@ -75,10 +75,6 @@ class SendWhatsapp extends Command
                 ->sortBy(fn ($item) => $item['since']->timestamp)
                 ->values();
 
-            if ($pending->isEmpty()) {
-                continue;
-            }
-
             // Satu rangkuman per origin per hari, termasuk saat command dipanggil ulang.
             $key = 'whatsapp:daily:'.$originId.':'.$now->toDateString();
             $lock = Cache::lock($key.':lock', 120);

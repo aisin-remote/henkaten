@@ -35,15 +35,17 @@ class WhatsAppReminderTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_only_overdue_open_cases_are_sent_once_per_origin_per_day(): void
+    public function test_all_configured_origins_get_a_summary_once_per_day_with_only_overdue_reminders(): void
     {
         $line = $this->line('DC');
         $other = $this->line('ASSY');
         $quiet = $this->line('ELECTRIC');
+        $empty = $this->line('PAINT');
         config(['services.whatsapp.groups' => [
             $line->origin_id => 'dc@g.us',
             $other->origin_id => 'body@g.us',
             $quiet->origin_id => 'elc@g.us',
+            $empty->origin_id => 'paint@g.us',
         ]]);
 
         $this->incident($line, 'Oldest DC', '2026-10-15 07:30:00');
@@ -55,10 +57,11 @@ class WhatsAppReminderTest extends TestCase
         Approval::create(['henkaten_id' => $complete->id, 'status' => 'Leader', 'ldr' => 'Leader']);
 
         $this->incident($other, 'BODY only', '2026-10-15 07:30:00');
+        $this->incident($quiet, 'Solved yesterday', '2026-10-19 08:00:00')->update(['is_done' => '1']);
         $this->incident($quiet, 'Recent ELC', '2026-10-20 07:00:00');
 
         $this->sendReminders();
-        Http::assertSentCount(2);
+        Http::assertSentCount(4);
         Http::assertSent(function ($request) {
             if ($request['phone'] !== 'dc@g.us') {
                 return false;
@@ -77,12 +80,18 @@ class WhatsAppReminderTest extends TestCase
         Http::assertSent(fn ($request) => $request['phone'] === 'body@g.us'
             && str_contains($request['message'], 'BODY only')
             && !str_contains($request['message'], 'Oldest DC'));
+        Http::assertSent(fn ($request) => $request['phone'] === 'elc@g.us'
+            && str_contains($request['message'], "TOTAL HENKATEN : 1\nSOLVED         : 1\nUNSOLVED       : 0")
+            && !str_contains($request['message'], 'PENGINGAT KASUS TERTUNDA'));
+        Http::assertSent(fn ($request) => $request['phone'] === 'paint@g.us'
+            && str_contains($request['message'], 'TOTAL HENKATEN : 0')
+            && !str_contains($request['message'], 'PENGINGAT KASUS TERTUNDA'));
 
         $this->sendReminders();
-        Http::assertSentCount(2);
+        Http::assertSentCount(4);
         Carbon::setTestNow(Carbon::parse('2026-10-21 07:30:00', 'Asia/Jakarta'));
         $this->sendReminders();
-        Http::assertSentCount(5);
+        Http::assertSentCount(8);
     }
 
     public function test_approval_age_starts_at_its_stage_and_reminders_stop_when_completed(): void
@@ -118,7 +127,9 @@ class WhatsAppReminderTest extends TestCase
         $nextStage->update(['is_done' => '1']);
         Carbon::setTestNow(Carbon::parse('2026-10-21 07:30:00', 'Asia/Jakarta'));
         $this->sendReminders();
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => str_contains($request['message'], 'TANGGAL REKAP  : 20-10-2026')
+            && !str_contains($request['message'], 'PENGINGAT KASUS TERTUNDA'));
     }
 
     public function test_scheduler_uses_jakarta_time_at_0730(): void
