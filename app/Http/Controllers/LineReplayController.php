@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EmployeeActive;
 use App\Models\Line;
+use App\Models\Shift;
+use App\Services\CurrentAttendance;
 use App\Services\LineStatusHistory;
-use App\Services\LineStatusService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,19 +19,16 @@ use Illuminate\Http\Request;
  */
 class LineReplayController extends Controller
 {
-    public function __construct(private LineStatusHistory $riwayat)
-    {
+    public function __construct(
+        private LineStatusHistory $riwayat,
+        private CurrentAttendance $attendance,
+    ) {
     }
 
-    /**
-     * Keadaan line pada waktu $at.
-     *
-     * Dipanggil berulang saat penggeser digeser, jadi dijaga ringan: satu kueri
-     * riwayat dan satu kueri roster, tanpa memuat ulang halaman.
-     */
     public function state(Request $request, string $lineId): JsonResponse
     {
-        $line = Line::findOrFail($lineId);
+        $line = $this->lineFor($request, $lineId);
+        $validated = $request->validate(['at' => 'nullable|string|max:64|date']);
 
         /*
          * Dikonversi ke zona aplikasi, BUKAN dipakai apa adanya.
@@ -39,8 +38,8 @@ class LineReplayController extends Controller
          * changed_at yang tersimpan sebagai waktu lokal — jadi meleset 7 jam
          * dan seluruh riwayat 7 jam terakhir terbaca "belum tercatat".
          */
-        $at = $request->filled('at')
-            ? Carbon::parse($request->string('at')->toString())->setTimezone(config('app.timezone'))
+        $at = isset($validated['at'])
+            ? Carbon::parse($validated['at'], config('app.timezone'))->setTimezone(config('app.timezone'))
             : Carbon::now();
 
         // Tidak ada gunanya menanyakan masa depan; dibatasi ke sekarang supaya
@@ -49,17 +48,7 @@ class LineReplayController extends Controller
             $at = Carbon::now();
         }
 
-        $semua = $this->riwayat->stateAt($at);
-        $status = $semua[$line->id] ?? [];
-
-        // Tipe yang belum pernah tercatat sengaja dikembalikan null, bukan
-        // 'running' — agar tampilan bisa membedakan "normal" dari "belum ada
-        // datanya", terutama untuk waktu sebelum pencatatan dimulai.
-        $perTipe = [];
-        foreach (LineStatusService::TYPES as $type) {
-            $perTipe[$type] = $status[$type] ?? null;
-        }
-
+        $perTipe = $this->riwayat->stateAtForLine($line->id, $at);
         $tercatat = array_values(array_filter($perTipe));
 
         return response()->json([
@@ -72,47 +61,75 @@ class LineReplayController extends Controller
         ]);
     }
 
-    /**
-     * Siapa yang bertugas pada waktu itu.
-     *
-     * employee_active sudah menyimpan active_from & expired_at, jadi roster
-     * historis bisa dibaca langsung tanpa tabel riwayat tambahan.
-     *
-     * @return array<int, array{nama: string, pos: ?string}>
-     */
     private function rosterPada(Line $line, Carbon $at): array
     {
-        $tanggal = $at->toDateString();
+        $query = EmployeeActive::with(['employee:id,name,npk', 'pos:id,pos'])->where('line_id', $line->id);
 
-        return $line->employeeActive()
-            ->with(['employee:id,name,npk', 'pos:id,pos'])
-            ->whereDate('active_from', '<=', $tanggal)
-            ->where(function ($q) use ($tanggal) {
-                $q->whereNull('expired_at')->orWhereDate('expired_at', '>=', $tanggal);
-            })
+        return $this->attendance->planning($query, $at, Shift::activeAt($at), includeOpenEnded: true)
+            ->select(['employee_id', 'pos_id'])
             ->get()
-            ->map(fn($a) => [
+            ->map(fn ($a) => [
                 'nama' => $a->employee->name ?? '-',
                 'npk' => $a->employee->npk ?? null,
                 'pos' => $a->pos->pos ?? null,
             ])
-            ->sortBy('pos')
+            ->sortBy('pos', SORT_NATURAL)
             ->values()
             ->all();
     }
 
     /**
-     * Rentang waktu yang punya riwayat — menentukan batas kiri & kanan penggeser.
+     * Rentang shift atau tanggal pilihan, beserta perubahan 4M di dalamnya.
      */
-    public function range(string $lineId): JsonResponse
+    public function range(Request $request, string $lineId): JsonResponse
     {
-        $line = Line::findOrFail($lineId);
+        $line = $this->lineFor($request, $lineId);
+        $scope = $request->validate([
+            'period' => 'nullable|in:current,previous',
+            'day' => 'nullable|date_format:Y-m-d|before_or_equal:today',
+        ]);
         [$dari, $sampai] = $this->riwayat->rangeLine($line->id);
+        $now = Carbon::now();
+        $shifts = Shift::whereIn('name', Shift::PRODUCTION_NAMES)->get();
+        $current = Shift::resolveProduction($shifts, $now);
+        $currentStart = $current ? $current->boundsOn($current->occurrenceDate($now))[0] : null;
+        $before = $currentStart?->copy()->subSecond();
+        $previous = $before ? Shift::resolveProduction($shifts, $before) : null;
+        $period = $scope['period'] ?? 'current';
+        $shift = null;
+
+        if (isset($scope['day'])) {
+            $start = Carbon::parse($scope['day'], config('app.timezone'))->startOfDay();
+            $end = $start->copy()->endOfDay()->min($now);
+        } elseif ($period === 'previous' && $previous) {
+            [$start, $end] = $previous->boundsOn($previous->occurrenceDate($before));
+            $end = $end->subSecond()->min($before);
+            $shift = $previous->displayLabel();
+        } else {
+            $start = $currentStart ?? $now->copy()->startOfDay();
+            $end = $now;
+            $shift = $current?->displayLabel();
+        }
+
+        $events = $this->riwayat->eventsForLine($line->id, $start, $end);
 
         return response()->json([
             'dari' => $dari?->toIso8601String(),
             'sampai' => $sampai?->toIso8601String(),
-            'sekarang' => Carbon::now()->toIso8601String(),
+            'sekarang' => $now->toIso8601String(),
+            'start' => $start->toIso8601String(),
+            'end' => $end->toIso8601String(),
+            'shift' => $shift,
+            'previous_available' => $previous !== null,
+            'events' => $events->take(100)->map(fn ($event) => [
+                'at' => $event->changed_at->toIso8601String(), 'type' => $event->type, 'status' => $event->to_status,
+            ])->values(),
+            'events_truncated' => $events->count() > 100,
         ]);
+    }
+
+    private function lineFor(Request $request, string $lineId): Line
+    {
+        return Line::whereIn('origin_id', $request->user()->activeOriginIds())->findOrFail($lineId, ['id', 'name']);
     }
 }

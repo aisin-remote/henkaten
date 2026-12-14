@@ -671,6 +671,22 @@ class EmployeeController extends Controller
                 return redirect()->back()->with('error', $this->planningConflictMessage($conflict, $requestedShift));
             }
 
+            foreach (['JP' => [PicActive::class, $picId], 'MH' => [MhActive::class, $mhId]] as $role => [$model, $employeeId]) {
+                if (!$employeeId) {
+                    continue;
+                }
+
+                $occupied = $model::with('shift')->where('line_id', $line->id)
+                    ->whereDate('active_from', '<=', $endDate)
+                    ->whereDate('expired_at', '>=', $activeFrom)
+                    ->lockForUpdate()->get()
+                    ->contains(fn ($assignment) => $assignment->shift?->overlaps($requestedShift));
+
+                if ($occupied) {
+                    throw new \DomainException($role.' sudah terisi pada line dan waktu yang bertumpang tindih. Gunakan Ubah tim untuk menggantinya.');
+                }
+            }
+
             foreach ($employees as $key => $employeeId) {
                 EmployeeActive::create([
                     'employee_id' => $employeeId,

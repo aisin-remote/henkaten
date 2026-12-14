@@ -508,7 +508,10 @@
 
     <div class="col-12 col-xl-6 d-grid gap-3">
             <div class="card mb-0">
-                <div class="card-header"><h4 class="card-title">Status 4M</h4>@if ($line->is_active)<span class="text-muted" style="font-size:12px">Klik status untuk mencatat abnormality</span>@endif</div>
+                <div class="card-header gap-2 flex-wrap">
+                    <h4 class="card-title">Status 4M</h4>
+                    <a class="btn btn-light replay-link" href="#lineReplay"><i class="ti ti-history" aria-hidden="true"></i> Putar ulang</a>
+                </div>
                 <div class="table-responsive">
                     <table class="table"><tbody>
                         @foreach ($modals as $modal)

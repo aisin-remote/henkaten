@@ -160,6 +160,9 @@ class LineController extends Controller
         try {
             $line = Line::whereIn('origin_id', $originIds)->lockForUpdate()->findOrFail($id);
             $existing = $line->position()->lockForUpdate()->get()->keyBy('id');
+            if ($line->origin_id !== $validated['origin_id'] && $this->lineDependency($line, $existing->modelKeys())) {
+                throw new \RuntimeException('Origin tidak bisa diubah karena line sudah memiliki data terkait atau riwayat.');
+            }
             $submittedIds = collect($validated['positions'])->pluck('id')->filter()->all();
 
             foreach ($validated['positions'] as $position) {
@@ -244,19 +247,9 @@ class LineController extends Controller
     {
         return DB::transaction(function () use ($request, $id, $notifier) {
             $line = Line::whereIn('origin_id', $request->user()->activeOriginIds())->lockForUpdate()->findOrFail($id);
-            $positionIds = $line->position()->lockForUpdate()->pluck('id');
-
-            foreach (['machines', 'henkatens', 'employee_active', 'pic_active', 'mh_active', 'minimum_skills',
-                'henkaten_man', 'henkaten_machine', 'henkaten_method', 'henkaten_material'] as $table) {
-                if (DB::table($table)->where('line_id', $line->id)->exists()) {
-                    return back()->with('error', 'Line masih memiliki data terkait. Nonaktifkan line untuk menyimpan riwayat.');
-                }
-            }
-            if (DB::table('line_status_events')->where('line_id', $line->id)->whereNotNull('from_status')->exists()) {
-                return back()->with('error', 'Line masih memiliki riwayat status. Nonaktifkan line untuk menyimpan riwayat.');
-            }
-            if (EmployeeActive::whereIn('pos_id', $positionIds)->exists()) {
-                return back()->with('error', 'Pos line masih dipakai planning. Nonaktifkan line untuk menyimpan riwayat.');
+            $positionIds = $line->position()->lockForUpdate()->pluck('id')->all();
+            if ($dependency = $this->lineDependency($line, $positionIds)) {
+                return back()->with('error', $dependency.' Nonaktifkan line untuk menyimpan riwayat.');
             }
 
             $line->position()->delete();
@@ -265,5 +258,23 @@ class LineController extends Controller
 
             return back()->with('success', 'Master line berhasil dihapus.');
         }, 3);
+    }
+
+    private function lineDependency(Line $line, array $positionIds): ?string
+    {
+        foreach (['machines', 'henkatens', 'employee_active', 'pic_active', 'mh_active', 'minimum_skills',
+            'henkaten_man', 'henkaten_machine', 'henkaten_method', 'henkaten_material'] as $table) {
+            if (DB::table($table)->where('line_id', $line->id)->exists()) {
+                return 'Line masih memiliki data terkait.';
+            }
+        }
+        if (DB::table('line_status_events')->where('line_id', $line->id)->whereNotNull('from_status')->exists()) {
+            return 'Line masih memiliki riwayat status.';
+        }
+        if (EmployeeActive::whereIn('pos_id', $positionIds)->exists()) {
+            return 'Pos line masih dipakai planning.';
+        }
+
+        return null;
     }
 }

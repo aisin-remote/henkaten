@@ -145,6 +145,16 @@ test('planning allows optional operators, JP and MH without creating empty assig
     assert.throws(() => act(state,'planning.save',{...base,assignments:[],jpId:'unknown',mhId:''}), /tidak ditemukan/);
 });
 
+test('trial blocks adding JP and MH into occupied planning slots independently', () => {
+    const initial = act(seedTrial(now), 'context', {role:'SPV'});
+    const slot = {lineId:'line-1',shiftId:'shift-1',from:'2026-12-01',to:'2026-12-05',assignments:[]};
+    const jp = act(initial, 'planning.save', {...slot,jpId:'emp-5'});
+    assert.throws(() => act(jp, 'planning.save', {...slot,jpId:'emp-5'}), /JP sudah terisi/);
+    const withMh = act(jp, 'planning.save', {...slot,mhId:'emp-6'});
+    assert.throws(() => act(withMh, 'planning.save', {...slot,mhId:'emp-6',from:'2026-12-04'}), /MH sudah terisi/);
+    assert.equal(act(withMh, 'planning.save', {...slot,jpId:'emp-5',from:'2026-12-06',to:'2026-12-07'}).planning.length, withMh.planning.length + 1);
+});
+
 test('planning compares skill type and minimum level in trial as in normal accounts', () => {
     const original = act(seedTrial(now), 'context', {role:'LDR'});
     const plan = {...original.planning[0],id:undefined,from:'2026-12-01',to:'2026-12-05',assignments:[{posId:'pos-1-1',employeeId:'emp-1'}]};
@@ -229,6 +239,16 @@ test('trial line and employee can be deactivated without dropping history', () =
     assert.deepEqual(inactive.incidents,active.incidents);
     assert.throws(()=>act(inactive,'master.delete',{collection:'lines',id:'line-1'}),/data terkait/);
     assert.throws(()=>act(inactive,'master.delete',{collection:'employees',id:'emp-1'}),/data terkait/);
+});
+
+test('trial prevents moving an in-use line to another origin', () => {
+    const state = act(seedTrial(now), 'context', {role:'MGR'});
+    const line = state.lines.find(row=>row.id==='line-1');
+    assert.throws(()=>act(state,'master.save',{collection:'lines',row:{...line,originId:'origin-2'}}),/Origin tidak bisa diubah/);
+    const empty = act(state,'master.save',{collection:'lines',row:{originId:'origin-1',name:'Empty line',positionCount:1}});
+    const created = empty.lines.at(-1);
+    const moved = act(empty,'master.save',{collection:'lines',row:{...created,originId:'origin-2'}});
+    assert.equal(moved.lines.find(row=>row.id===created.id).originId,'origin-2');
 });
 
 test('incidents accept multiple categories and tables, counting each category once per event', () => {

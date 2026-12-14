@@ -209,6 +209,47 @@ class PlanningSebagianPosTest extends TestCase
         return [['pic_name', PicActive::class], ['mh_name', MhActive::class]];
     }
 
+    /** @dataProvider penanggungJawab */
+    public function test_buat_planning_menolak_jp_atau_mh_jika_slot_sudah_terisi(string $field, string $model): void
+    {
+        $period = ['line_id' => $this->line->id, 'shift_id' => $this->shift->id,
+            'active_from' => '2026-12-14', 'expired_at' => '2026-12-20'];
+        $existing = $model::create($period + ['employee_id' => $this->operator[5]->id]);
+        $role = $field === 'pic_name' ? 'JP' : 'MH';
+        $roleOnly = ['pic_name' => null, 'mh_name' => null];
+        $roleOnly[$field] = $role === 'JP' ? [$this->operator[5]->id] : $this->operator[5]->id;
+
+        $this->kirim([], ['active_from' => '2026-12-14'] + $roleOnly)
+            ->assertSessionHas('error', fn ($error) => str_starts_with($error, $role.' sudah terisi'));
+
+        $longShift = Shift::create(['name' => 'Shift 1 Long', 'time_start' => '06:00:00', 'time_end' => '18:00:00']);
+        $this->kirim([1 => $this->operator[1]->id], ['active_from' => '2026-12-16', 'shift' => $longShift->id])
+            ->assertSessionHas('error', fn ($error) => str_starts_with($error, $role.' sudah terisi'));
+
+        $this->assertSame($existing->id, $model::sole()->id);
+        $this->assertSame(0, EmployeeActive::count());
+        $this->assertSame(0, ($role === 'JP' ? MhActive::class : PicActive::class)::count());
+
+        $secondLine = $this->line->replicate();
+        $secondLine->name = 'DELIVERY 2';
+        $secondLine->save();
+        $otherShift = Shift::create(['name' => 'Shift 2', 'time_start' => '14:16:00', 'time_end' => '22:15:00']);
+
+        foreach ([
+            ['active_from' => '2026-12-14', 'line' => $secondLine->id],
+            ['active_from' => '2026-12-14', 'shift' => $otherShift->id],
+            ['active_from' => '2026-12-21'],
+        ] as $changes) {
+            $this->kirim([], $changes + $roleOnly)->assertSessionMissing('error')->assertSessionHas('success');
+        }
+        $this->assertSame(4, $model::count());
+
+        $this->kirim([1 => $this->operator[1]->id], ['active_from' => '2026-12-14', 'pic_name' => null, 'mh_name' => null])
+            ->assertSessionMissing('error')->assertSessionHas('success');
+        $this->assertSame(1, EmployeeActive::count());
+        $this->assertSame(4, $model::count());
+    }
+
     public function test_pos_kosong_bisa_diisi_dan_dikosongkan_lagi_di_planning_hanya_jp(): void
     {
         $this->kirim([1 => '', 2 => ''], ['mh_name' => null])->assertSessionMissing('error');

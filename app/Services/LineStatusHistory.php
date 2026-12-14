@@ -6,6 +6,7 @@ use App\Models\Line;
 use App\Models\LineStatusEvent;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Membaca keadaan status 4M pada satu titik waktu.
@@ -14,6 +15,27 @@ use Illuminate\Support\Collection;
  */
 class LineStatusHistory
 {
+    public function stateAtForLine(string $lineId, Carbon $at): array
+    {
+        $state = DB::query();
+
+        foreach (LineStatusService::TYPES as $type) {
+            $state->selectSub(LineStatusEvent::query()->select('to_status')
+                ->where('line_id', $lineId)->where('type', $type)->where('changed_at', '<=', $at)
+                ->orderByDesc('changed_at')->orderByDesc('id')->limit(1), $type);
+        }
+
+        return (array) $state->first();
+    }
+
+    public function eventsForLine(string $lineId, Carbon $start, Carbon $end): Collection
+    {
+        return LineStatusEvent::where('line_id', $lineId)
+            ->whereBetween('changed_at', [$start, $end])->whereNotNull('from_status')
+            ->orderByDesc('changed_at')->orderByDesc('id')->limit(101)
+            ->get(['type', 'to_status', 'changed_at']);
+    }
+
     /**
      * Keadaan tiap line pada waktu $at.
      *

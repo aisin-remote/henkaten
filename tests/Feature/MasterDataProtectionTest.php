@@ -10,6 +10,7 @@ use App\Models\EmployeeSkill;
 use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
 use App\Models\Line;
+use App\Models\Machine;
 use App\Models\MinimumSkill;
 use App\Models\Origin;
 use App\Models\Shift;
@@ -80,6 +81,56 @@ class MasterDataProtectionTest extends TestCase
         $this->assertSame('DC renamed', $this->line->fresh()->name);
         $this->assertModelExists($used);
         $this->assertModelExists($attendance);
+    }
+
+    /** @dataProvider lineOriginDependencies */
+    public function test_line_origin_can_only_change_before_operational_use(?string $dependency): void
+    {
+        $user = auth()->user();
+        $user->update(['origin_id' => json_encode([$this->origin->id, $this->other->id])]);
+        $position = $this->line->position()->create(['pos' => '1', 'size' => 40]);
+        switch ($dependency) {
+            case 'machine':
+                Machine::create(['code' => 'DC-TEST', 'name' => 'Machine', 'line_id' => $this->line->id, 'origin_id' => $this->origin->id]);
+                break;
+            case 'planning':
+                EmployeeActive::create([
+                    'line_id' => $this->line->id, 'employee_id' => $this->employee->id, 'shift_id' => $this->shift->id,
+                    'pos' => '1', 'pos_id' => $position->id, 'active_from' => '2026-11-23', 'expired_at' => '2026-11-29',
+                ]);
+                break;
+            case 'henkaten':
+                $master = HenkatenManagement::create(['origin_id' => $this->origin->id, '4M' => 'machine', 'table_no' => 'HK-1']);
+                Henkaten::create([
+                    'line_id' => $this->line->id, 'shift_id' => $this->shift->id, 'henkaten_management_id' => $master->id,
+                    '4M' => 'machine', 'status' => 'henkaten', 'date' => now(), 'is_done' => '1',
+                ]);
+                break;
+            case 'status':
+                $this->line->refresh()->update(['status_machine' => 'off']);
+                break;
+        }
+
+        $route = route('lines.update', $this->line);
+        $payload = ['origin_id' => $this->other->id, 'name' => 'Moved', 'positions' => [['id' => $position->id, 'pos' => '1', 'size' => 45]]];
+        $response = $this->put($route, $payload);
+        if ($dependency === null) {
+            $response->assertSessionHas('success');
+            $this->assertSame($this->other->id, $this->line->fresh()->origin_id);
+            $this->assertDatabaseHas('positions', ['id' => $position->id, 'size' => 45]);
+
+            return;
+        }
+
+        $response->assertSessionHas('error', fn ($error) => str_contains($error, 'Origin tidak bisa diubah'));
+        $this->assertDatabaseHas('lines', ['id' => $this->line->id, 'name' => 'DC01', 'origin_id' => $this->origin->id]);
+        $this->assertDatabaseHas('positions', ['id' => $position->id, 'size' => 40]);
+        $this->put($route, array_replace($payload, ['origin_id' => $this->origin->id]))->assertSessionHas('success');
+    }
+
+    public static function lineOriginDependencies(): array
+    {
+        return [['machine'], ['planning'], ['henkaten'], ['status'], [null]];
     }
 
     public function test_archive_preserves_incident_approval_and_legacy_table_label(): void

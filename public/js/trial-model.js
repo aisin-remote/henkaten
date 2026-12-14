@@ -161,6 +161,9 @@ const timeRanges = shift => {
 };
 const shiftOverlap = (a, b) => timeRanges(a).some(([start, end]) => timeRanges(b).some(([otherStart, otherEnd]) => Math.max(start, otherStart) < Math.min(end, otherEnd)));
 
+const lineHasDependencies = (state, id) => [state.incidents, state.planning, state.machines, state.minimumSkills]
+    .some(rows => rows.some(row => row.lineId === id));
+
 function saveMaster(state, collection, row) {
     if (!COLLECTIONS.includes(collection)) fail('Jenis master tidak dikenal.');
     if (!(collection === 'machines' ? ['ADMIN','LDR','SPV','MGR'].includes(state.role) : canEditMaster(state.role))) fail(collection === 'machines' ? 'Pilih peran LDR, SPV, MGR, atau Admin untuk mengelola mesin.' : 'Pilih peran Admin atau MGR untuk mengelola master.');
@@ -175,6 +178,9 @@ function saveMaster(state, collection, row) {
     }
     if (collection === 'lines') {
         activeOrigin(state, record.originId);
+        if (current && current.originId !== record.originId && lineHasDependencies(state, current.id)) {
+            fail('Origin tidak bisa diubah karena line sudah memiliki data terkait atau riwayat.');
+        }
         const count = Number(record.positionCount);
         if (!Number.isInteger(count) || count < 1 || count > 50) fail('Jumlah pos harus 1–50.');
         if (state.lines.some(item => item.id !== record.id && item.originId === record.originId && item.name.toUpperCase() === record.name.toUpperCase())) fail('Nama line sudah digunakan.');
@@ -317,7 +323,7 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
             entry.archived = true;
             return state;
         }
-        if (collection === 'lines' && [state.incidents, state.planning, state.machines, state.minimumSkills].some(rows => rows.some(row => row.lineId === id))) fail('Line masih memiliki data terkait.');
+        if (collection === 'lines' && lineHasDependencies(state, id)) fail('Line masih memiliki data terkait.');
         if (collection === 'employees' && (entry.skillIds.length || state.planning.some(row => row.jpId === id || row.mhId === id || row.assignments.some(a => a.employeeId === id)))) fail('Karyawan masih memiliki data terkait.');
         if (collection === 'skills' && (state.employees.some(row => row.skillIds.includes(id)) || state.minimumSkills.some(row => row.skillId === id))) fail('Skill masih digunakan.');
         state[collection] = state[collection].filter(row => row.id !== id);
@@ -331,6 +337,15 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (payload.from > payload.to) fail('Rentang tanggal planning tidak valid.');
         const assignments = validatedPlanningAssignments(state, line, shift, payload);
         for (const key of ['jpId', 'mhId']) if (payload[key]) find(state.employees.filter(item => item.originId === line.originId && item.active), payload[key], 'JP/MH');
+        if (!payload.id && (payload.jpId || payload.mhId)) {
+            const overlapping = state.planning.filter(row => row.lineId === line.id && overlapsDates(row, payload)
+                && shiftOverlap(shift, find(state.shifts, row.shiftId, 'Shift')));
+            for (const [field, role] of [['jpId', 'JP'], ['mhId', 'MH']]) {
+                if (payload[field] && overlapping.some(row => row[field])) {
+                    fail(`${role} sudah terisi pada line dan waktu yang bertumpang tindih. Gunakan Ubah tim untuk menggantinya.`);
+                }
+            }
+        }
         if (payload.id) find(state.planning, payload.id, 'Planning');
         const plan = { ...payload, assignments, id: payload.id || uid() };
         const previous = state.planning.find(row => row.id === plan.id);

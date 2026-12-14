@@ -8,14 +8,23 @@ use Illuminate\Database\Eloquent\Collection;
 
 class CurrentAttendance
 {
-    public function planning(Builder $query, Carbon $now, iterable $shifts): Builder
+    public function planning(Builder $query, Carbon $now, iterable $shifts, bool $includeOpenEnded = false): Builder
     {
         $query->whereIn('shift_id', collect($shifts)->pluck('id'));
 
-        return $query->where(function (Builder $query) use ($now, $shifts) {
+        return $query->where(function (Builder $query) use ($now, $shifts, $includeOpenEnded) {
             foreach ($shifts as $shift) {
-                $query->orWhere(fn (Builder $planned) => $planned->where('shift_id', $shift->id)
-                    ->plannedAt($shift->occurrenceDate($now)));
+                $date = $shift->occurrenceDate($now);
+                $query->orWhere(function (Builder $planned) use ($shift, $date, $includeOpenEnded) {
+                    $planned->where('shift_id', $shift->id);
+                    if (!$includeOpenEnded) {
+                        $planned->plannedAt($date);
+                        return;
+                    }
+
+                    $planned->whereDate('active_from', '<=', $date)
+                        ->where(fn (Builder $end) => $end->whereNull('expired_at')->orWhereDate('expired_at', '>=', $date));
+                });
             }
         });
     }
