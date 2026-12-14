@@ -10,6 +10,7 @@ use App\Models\Troubleshoot;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class ReportAnalitikTest extends TestCase
@@ -139,6 +140,69 @@ class ReportAnalitikTest extends TestCase
         ]))->assertOk()->assertSeeText('Belum ada data laporan pada periode ini.')
             ->assertViewHas('reportDurations', fn ($result) => collect($result['averages'])
                 ->every(fn ($average) => $average === ['hours' => null, 'count' => 0]));
+    }
+
+    public function test_export_mencakup_hari_terakhir_dan_mengikuti_status_report(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+        $line = $this->buatLine($origin, 'DCAA01');
+        $first = $this->lapor($line, 'machine', 'Other', 'Belum ditangani', '2026-12-31 00:00:00');
+        $waitingLeader = $this->lapor($line, 'machine', 'Other', 'Menunggu LDR', '2026-12-31 09:00:00');
+        $waitingSupervisor = $this->lapor($line, 'machine', 'Other', 'Menunggu SPV', '2026-12-31 14:25:00');
+        $waitingManager = $this->lapor($line, 'machine', 'Other', 'Menunggu MGR', '2026-12-31 16:00:00');
+        $completed = $this->lapor($line, 'machine', 'Other', 'Selesai oleh LDR', '2026-12-31 23:59:59');
+        $this->lapor($line, 'machine', 'Other', 'Di luar tanggal awal', '2026-12-30 23:59:59');
+        $this->lapor($line, 'machine', 'Other', 'Di luar tanggal akhir', '2027-01-01 00:00:00');
+        $otherLine = $this->buatLine(Origin::create(['name' => 'MA']), 'MA001');
+        $this->lapor($otherLine, 'machine', 'Other', 'Origin lain', '2026-12-31 09:00:00');
+
+        foreach ([$waitingLeader, $waitingSupervisor, $waitingManager, $completed] as $incident) {
+            Troubleshoot::create([
+                'henkaten_id' => $incident->id, 'troubleshoot' => 'Penanganan tercatat',
+                'result_check' => 'ok', 'inspection_report' => 'no need',
+                'before_treatment' => 'ng', 'after_treatment' => 'ok',
+            ]);
+        }
+        foreach ([
+            [$waitingSupervisor, 'Supervisor', 'Leader', null],
+            [$waitingManager, 'Manager', 'Leader', 'Supervisor'],
+            [$completed, 'Leader', 'Leader', null],
+        ] as [$incident, $status, $ldr, $spv]) {
+            Approval::create(['henkaten_id' => $incident->id, 'status' => $status, 'ldr' => $ldr, 'spv' => $spv]);
+        }
+
+        $this->actingAs($this->buatUser($origin))->get(route('dashboard.report', [
+            'originId' => $origin->id, 'month' => '2026-12',
+        ]))->assertOk()->assertSeeText('Menunggu approval')->assertSeeText('Menunggu troubleshoot');
+
+        $response = $this->get(route('henkaten.export', [
+            'origin_id' => $origin->id, 'start_date' => '2026-12-31', 'end_date' => '2026-12-31',
+        ]))->assertOk()->assertDownload('henkaten.xlsx');
+        $workbook = IOFactory::load($response->baseResponse->getFile()->getPathname());
+        try {
+            $sheet = $workbook->getActiveSheet();
+            $this->assertSame('Status', $sheet->getCell('I1')->getValue());
+            $this->assertSame(6, $sheet->getHighestDataRow());
+            $statuses = array_column($sheet->rangeToArray('D2:I6'), 5, 0);
+            $this->assertEquals([
+                $first->abnormality => 'Menunggu troubleshoot',
+                $waitingLeader->abnormality => 'Menunggu approval',
+                $waitingSupervisor->abnormality => 'Menunggu approval',
+                $waitingManager->abnormality => 'Menunggu approval',
+                $completed->abnormality => 'Selesai',
+            ], $statuses);
+        } finally {
+            $workbook->disconnectWorksheets();
+        }
+    }
+
+    public function test_export_menolak_rentang_terbalik_atau_tidak_lengkap(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+        $this->actingAs($this->buatUser($origin));
+        $url = route('henkaten.export', ['origin_id' => $origin->id, 'start_date' => '2026-12-31']);
+        $this->getJson($url)->assertUnprocessable()->assertJsonValidationErrors('end_date');
+        $this->getJson($url.'&end_date=2026-12-30')->assertUnprocessable()->assertJsonValidationErrors('end_date');
     }
 
     private function buatLine(Origin $origin, string $name): Line

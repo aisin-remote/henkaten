@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -110,6 +111,19 @@ class Henkaten extends Model
     public function approval()
     {
         return $this->hasOne(Approval::class);
+    }
+
+    public function scopeWithReportStatus(Builder $query): Builder
+    {
+        return $query->withExists([
+            'troubleshoot as sudah_ditangani',
+            'approval as approval_lengkap' => fn ($approval) => $approval->lengkap(),
+        ]);
+    }
+
+    public static function reportStatusLabel(bool $approvalComplete, bool $handled): string
+    {
+        return $approvalComplete ? 'Selesai' : ($handled ? 'Menunggu approval' : 'Menunggu troubleshoot');
     }
 
     public function scopeVisibleDuringShift($query, ?Carbon $at = null)

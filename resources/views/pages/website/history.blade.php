@@ -173,6 +173,10 @@
             </form>
         </div>
 
+        @if ($errors->has('start_date') || $errors->has('end_date'))
+            <p class="text-danger mb-0 px-3 pt-2" role="alert">{{ $errors->first('start_date') ?: $errors->first('end_date') }}</p>
+        @endif
+
         <form class="history-filterbar" id="historyFilterForm" method="GET" action="{{ url()->current() }}#history-list">
             <input type="hidden" name="status" id="historyStatus" value="{{ request('status') }}">
             @if(request('status') === 'mine')

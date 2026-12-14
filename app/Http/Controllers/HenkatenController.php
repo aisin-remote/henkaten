@@ -1007,11 +1007,23 @@ class HenkatenController extends Controller
 
     public function export(Request $request)
     {
-        $originId = $request->input('origin_id');
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date');
-    
-        return Excel::download(new HenkatenExport($originId, $startDate, $endDate), 'henkaten.xlsx');
+        $filters = $request->validate([
+            'origin_id' => 'nullable|string',
+            'start_date' => 'nullable|required_with:end_date|date_format:Y-m-d',
+            'end_date' => 'nullable|required_with:start_date|date_format:Y-m-d|after_or_equal:start_date',
+        ], [
+            'start_date.required_with' => 'Pilih tanggal mulai ekspor.',
+            'start_date.date_format' => 'Tanggal mulai ekspor tidak valid.',
+            'end_date.required_with' => 'Pilih tanggal akhir ekspor.',
+            'end_date.date_format' => 'Tanggal akhir ekspor tidak valid.',
+            'end_date.after_or_equal' => 'Tanggal akhir ekspor tidak boleh sebelum tanggal mulai.',
+        ]);
+        $originId = $request->user()->originAktif($filters['origin_id'] ?? null);
+        abort_unless($originId, 403);
+
+        return Excel::download(new HenkatenExport(
+            $originId, $filters['start_date'] ?? null, $filters['end_date'] ?? null
+        ), 'henkaten.xlsx');
     }
 
     public function editHankatenManagement($origin, $table , $type, $item, $newTable, $newType, $newItem)

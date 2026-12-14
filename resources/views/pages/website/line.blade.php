@@ -399,8 +399,7 @@
                 ($pos->size ?: 5) * $vhPx / $mapW * 100,
             );
         };
-        $photoMap = $manHenkaten->where('henkaten.is_done', '1')->filter(fn($man) => $man->manAfter)->pluck('manAfter.photo', 'employee_before_id')->all();
-        $manAfterMap = $manHenkaten->where('henkaten.is_done', '1')->filter(fn($man) => $man->manAfter)->pluck('manAfter', 'employee_before_id')->all();
+        $manAfterMap = $manHenkaten->filter(fn($man) => $man->manAfter)->pluck('manAfter', 'employee_before_id')->all();
         $isBody = $origin->id === env('ORIGIN_BODY');
 
         /*
@@ -484,8 +483,9 @@
                 @foreach ($activeEmployees as $emp)
                     @continue(!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id))
                     @php
-                        $pinPhoto = $photoMap[$emp->employee_id] ?? optional($emp->employee)->photo;
-                        $pinName = optional($emp->employee)->name ?? 'Operator';
+                        $pinEmployee = $manAfterMap[$emp->employee_id] ?? $emp->employee;
+                        $pinPhoto = optional($pinEmployee)->photo;
+                        $pinName = optional($pinEmployee)->name ?? 'Operator';
                         $pinInitial = collect(explode(' ', $pinName))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
                     @endphp
                     <div class="line-map-pin {{ $line->status_man !== 'running' ? 'is-hen' : '' }}" style="{{ $pinStyle($emp->pos) }}" title="{{ $pinName }}">
@@ -556,10 +556,7 @@
                 <div class="card-body pt-0" style="max-height:360px;overflow-y:auto">
                     @forelse ($activeEmployees as $emp)
                         @php
-                            $shownEmployee = $emp->employee;
-                            foreach ($manHenkaten as $man) {
-                                if ($man->henkaten->is_done === '1' && $man->employee_before_id == $emp->employee_id && $man->manAfter) $shownEmployee = $man->manAfter;
-                            }
+                            $shownEmployee = $manAfterMap[$emp->employee_id] ?? $emp->employee;
                             $shownName = optional($shownEmployee)->name ?? '-';
                             $initials = collect(explode(' ', $shownName))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
                             $positionLabel = 'Pos ' . optional($emp->pos)->pos;

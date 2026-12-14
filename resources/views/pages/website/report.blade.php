@@ -199,9 +199,7 @@
                 <tbody>
                     @forelse ($records as $item)
                         @php
-                            $statusLabel = $item->approval_lengkap
-                                ? 'Selesai'
-                                : ($item->sudah_ditangani ? 'Menunggu approval' : 'Menunggu troubleshoot');
+                            $statusLabel = \App\Models\Henkaten::reportStatusLabel($item->approval_lengkap, $item->sudah_ditangani);
                             $statusClass = $item->approval_lengkap ? 'bg-light-success' : ($item->sudah_ditangani ? 'bg-light-warning' : 'bg-light-danger');
                             $times = $reportDurations['records'][$item->id];
                         @endphp

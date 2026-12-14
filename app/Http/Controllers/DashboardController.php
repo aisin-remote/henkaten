@@ -385,7 +385,6 @@ class DashboardController extends Controller
         $role = auth()->user()->role;
 
         $now = Carbon::now();
-        $currentDate = $now->toDateString();
         $incidents = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference'])
             ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
             ->where('line_id', $lineId->id)
@@ -404,7 +403,6 @@ class DashboardController extends Controller
             || !$history->henkaten->troubleshoot || !$history->henkaten->approval_lengkap)->count();
 
         $shifts = Shift::activeAt($now);
-        $currentShifts = $shifts->pluck('name')->all();
 
         // get active employee
         $activeEmployees = $currentAttendance->planning(EmployeeActive::with(['shift', 'employee', 'pos']), $now, $shifts)
@@ -425,17 +423,21 @@ class DashboardController extends Controller
             ->where('line_id', $lineId->id)
             ->first();
 
-        // get man henkaten
-        $manHenkaten = Troubleshoot::with(['henkaten.shift', 'manAfter', 'manBefore', 'picAfter', 'picBefore'])
-            ->whereHas('henkaten', function ($query) use ($lineId, $currentDate, $currentShifts) {
-                $query
-                    ->where('date', 'LIKE', $currentDate.'%')
-                    ->where('line_id', $lineId->id)
-                    ->whereHas('shift', function ($subQuery) use ($currentShifts) {
-                        $subQuery->whereIn('name', $currentShifts);
+        $manHenkaten = $shifts->isEmpty() ? collect() : Troubleshoot::with('manAfter')
+            ->whereNotNull('employee_before_id')
+            ->whereNotNull('employee_after_id')
+            ->whereHas('henkaten', function ($query) use ($lineId, $now, $shifts) {
+                $query->where('line_id', $lineId->id)->where('4M', 'man')
+                    ->where('is_done', '1')->where('date', '<=', $now)
+                    ->where(function ($occurrences) use ($now, $shifts) {
+                        foreach ($shifts as $shift) {
+                            [$start] = $shift->boundsOn($shift->occurrenceDate($now));
+                            $occurrences->orWhere(fn ($occurrence) => $occurrence
+                                ->where('shift_id', $shift->id)->where('date', '>=', $start));
+                        }
                     });
             })
-            ->get();
+            ->orderBy('created_at')->orderBy('id')->get();
 
         $attendance = $currentAttendance->loadRecords($activeEmployees, $now)->flatMap->attendance;
 
@@ -557,10 +559,7 @@ class DashboardController extends Controller
 
         $records = (clone $baseRecords)
             ->with(['line:id,name', 'shift:id,name', 'reference'])
-            ->withExists([
-                'troubleshoot as sudah_ditangani',
-                'approval as approval_lengkap' => fn ($query) => $query->lengkap(),
-            ])
+            ->withReportStatus()
             ->orderByDesc('date')
             ->limit(20)
             ->get();

@@ -68,9 +68,10 @@ class MachineMap
             if (! $object || ! hash_equals(self::targetKey($line, $layout, $object), $position->target_key)) return null;
             $issues = $open->get($machine->id, collect())->sortByDesc('date');
             $status = $issues->isEmpty() ? ($machine->is_active ? 'running' : 'off') : ($issues->contains('status', 'stop') ? 'stop' : 'henkaten');
-            $waiting = $issues->contains(fn ($h) => ! ($h->sudah_ditangani ?? $h->troubleshoot));
-            $stage = $issues->isEmpty() ? ($machine->is_active ? 'Normal' : 'Nonaktif') : ($waiting ? 'Menunggu troubleshoot' : 'Menunggu approval');
             $focus = $issues->firstWhere('status', $status) ?? $issues->first();
+            $stage = $focus
+                ? (($focus->sudah_ditangani ?? $focus->troubleshoot) ? 'Menunggu approval' : 'Menunggu troubleshoot')
+                : ($machine->is_active ? 'Normal' : 'Nonaktif');
 
             return ['id' => $machine->id, 'object_id' => $position->object_id, 'code' => $machine->code, 'name' => $machine->name,
                 'bounds' => $object['sourceBounds'], 'status' => $status, 'open_count' => $issues->count(), 'stage' => $stage,

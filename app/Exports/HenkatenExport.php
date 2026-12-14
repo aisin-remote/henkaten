@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\Henkaten;
+use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -26,13 +27,15 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
     public function collection()
     {
         return Henkaten::with(['line.origin', 'approval', 'henkatenManagement', 'troubleshoot', 'reference'])
+            ->withReportStatus()
             ->when($this->originId, function ($q) {
                 $q->whereHas('line', function ($query) {
                     $query->where('origin_id', $this->originId);
                 });
             })
             ->when($this->startDate && $this->endDate, function ($q) {
-                $q->whereBetween('date', [$this->startDate, $this->endDate]);
+                $q->where('date', '>=', Carbon::parse($this->startDate)->startOfDay())
+                    ->where('date', '<', Carbon::parse($this->endDate)->startOfDay()->addDay());
             })
             ->get();
     }
@@ -77,7 +80,7 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
             $h->table_numbers,
             optional($ts)->troubleshoot,
             optional($ts)->created_at ? $ts->created_at->format('Y-m-d H:i:s') : null,
-            $h->approval?->ldr ? 'Solved' : 'Waiting Troubleshoot',
+            Henkaten::reportStatusLabel($h->approval_lengkap, $h->sudah_ditangani),
             $ts?->result_check,
             $ts?->inspection_report,
             $ts?->part,
@@ -95,7 +98,7 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
 
     public function styles(Worksheet $sheet)
     {
-        $rowCount = $this->collection()->count() + 1; // +1 untuk heading
+        $rowCount = $sheet->getHighestDataRow();
         $columnCount = count($this->headings());
 
         $lastCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnCount);

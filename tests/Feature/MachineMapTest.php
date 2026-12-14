@@ -159,6 +159,34 @@ class MachineMapTest extends TestCase
         }
     }
 
+    public function test_machine_marker_stage_matches_the_case_opened_by_its_link(): void
+    {
+        $machine = $this->machine();
+        $stop = $this->incident($machine, 'stop');
+        $stop->update(['date' => now()->subHour()]);
+        Troubleshoot::create(['henkaten_id' => $stop->id, 'troubleshoot' => 'Repaired', 'result_check' => 'ok',
+            'inspection_report' => 'no need', 'before_treatment' => 'ng', 'after_treatment' => 'ok']);
+        $unhandled = $this->incident($machine);
+
+        $this->getJson(route('machines.map-state', $this->line))->assertOk()
+            ->assertJsonPath('machines.0.status', 'stop')->assertJsonPath('machines.0.open_count', 2)
+            ->assertJsonPath('machines.0.stage', 'Menunggu approval')
+            ->assertJsonPath('machines.0.url', route('henkaten.show', $stop));
+
+        $html = $this->get(route('dashboard.line', ['lineId' => $this->line->id, 'originId' => $this->origin->id]))
+            ->assertOk()->getContent();
+        $this->assertMatchesRegularExpression(
+            '/<a class="machine-map-pin" href="'.preg_quote(route('henkaten.show', $stop), '/').'"[^>]*aria-label="[^"]*Menunggu approval[^"]*"/s',
+            $html
+        );
+
+        $stop->approval->update(['ldr' => 'Leader']);
+        $this->getJson(route('machines.map-state', $this->line))->assertOk()
+            ->assertJsonPath('machines.0.status', 'henkaten')->assertJsonPath('machines.0.open_count', 1)
+            ->assertJsonPath('machines.0.stage', 'Menunggu troubleshoot')
+            ->assertJsonPath('machines.0.url', route('henkaten.show', $unhandled));
+    }
+
     public function test_moving_machine_clears_the_binding_and_changed_geometry_never_points_to_a_different_object(): void
     {
         $machine = $this->machine();

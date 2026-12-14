@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Approval;
 use App\Models\Employee;
+use App\Models\EmployeeActive;
 use App\Models\Henkaten;
 use App\Models\Line;
 use App\Models\Origin;
 use App\Models\Shift;
+use App\Models\SystemSetting;
 use App\Models\Troubleshoot;
 use App\Models\User;
 use Carbon\Carbon;
@@ -83,6 +85,59 @@ class LineAbnormalityContextTest extends TestCase
         $this->getLine()->assertOk()->assertViewHas('histories', fn ($rows) => $rows->pluck('henkaten_id')->all() === [$done->id]);
         Carbon::setTestNow(Carbon::parse('2026-11-02 06:00:00'));
         $this->getLine()->assertOk()->assertViewHas('histories', fn ($rows) => $rows->isEmpty());
+    }
+
+    public function test_line_maps_and_roster_keep_the_approved_operator_until_the_night_shift_ends(): void
+    {
+        $night = Shift::where('name', 'Shift 3')->firstOrFail();
+        $morning = Shift::where('name', 'Shift 1')->firstOrFail();
+        $operators = collect(['Operator awal', 'Operator pengganti', 'Operator belum disetujui', 'Pengganti shift lampau'])
+            ->map(fn ($name, $index) => Employee::create([
+                'name' => $name, 'npk' => '00900'.$index, 'role' => 'Operator', 'status' => 'active',
+                'photo' => '', 'origin_id' => $this->line->origin_id,
+            ]));
+        $position = $this->line->position()->create(['pos' => '1', 'left' => 110, 'top' => 80, 'size' => 5]);
+        SystemSetting::create(['origin_id' => $this->line->origin_id,
+            'key' => SystemSetting::SHOW_UNSCANNED_EMPLOYEES_ON_MAP, 'value' => '1']);
+        foreach ([[$night, '2026-11-01'], [$morning, '2026-11-02']] as [$shift, $date]) {
+            EmployeeActive::create([
+                'line_id' => $this->line->id, 'shift_id' => $shift->id, 'employee_id' => $operators[0]->id,
+                'pos' => '1', 'pos_id' => $position->id, 'active_from' => $date, 'expired_at' => $date,
+            ]);
+        }
+
+        foreach ([
+            ['2026-11-01 23:50:00', 1, '1', '2026-11-01 23:51:00'],
+            ['2026-11-01 23:52:00', 2, '0', '2026-11-01 23:53:00'],
+            ['2026-11-01 05:15:00', 3, '1', '2026-11-01 05:20:00'],
+        ] as [$date, $replacement, $done, $updated]) {
+            $incident = Henkaten::create([
+                'line_id' => $this->line->id, 'shift_id' => $night->id, '4M' => 'man',
+                'date' => $date, 'status' => 'henkaten', 'is_done' => $done, 'updated_at' => $updated,
+            ]);
+            Troubleshoot::create([
+                'henkaten_id' => $incident->id, 'employee_before_id' => $operators[0]->id,
+                'employee_after_id' => $operators[$replacement]->id, 'troubleshoot' => 'Pergantian operator',
+                'result_check' => 'ok', 'inspection_report' => 'no need',
+                'before_treatment' => 'ng', 'after_treatment' => 'ok', 'created_at' => $updated,
+            ]);
+        }
+
+        foreach (['2026-11-01 23:55:00', '2026-11-02 00:00:00', '2026-11-02 05:59:59'] as $now) {
+            Carbon::setTestNow(Carbon::parse($now));
+            $this->getLine()->assertOk()
+                ->assertSee('title="Operator pengganti"', false)
+                ->assertSee('data-nama="Operator pengganti" data-npk="009001"', false)
+                ->assertSee('<b>Operator pengganti</b>', false)
+                ->assertDontSee('<b>Operator belum disetujui</b>', false);
+        }
+
+        Carbon::setTestNow(Carbon::parse('2026-11-02 06:00:00'));
+        $this->getLine()->assertOk()
+            ->assertSee('title="Operator awal"', false)
+            ->assertSee('data-nama="Operator awal" data-npk="009000"', false)
+            ->assertSee('<b>Operator awal</b>', false)
+            ->assertDontSee('<b>Operator pengganti</b>', false);
     }
 
     public function test_man_detail_shows_each_operator_pair_and_handles_missing_replacements(): void
