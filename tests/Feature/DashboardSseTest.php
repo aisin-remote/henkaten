@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Employee;
 use App\Models\Line;
+use App\Models\MhActive;
 use App\Models\Origin;
+use App\Models\Shift;
 use App\Models\User;
 use App\Services\DashboardNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,6 +53,33 @@ class DashboardSseTest extends TestCase
             ->assertHeader('x-accel-buffering', 'no');
 
         $this->assertStringContainsString('event: DashboardUpdated', $response->streamedContent());
+    }
+
+    public function test_mh_readiness_counts_covered_lines_instead_of_assignments(): void
+    {
+        $this->travelTo(now()->startOfDay()->setTime(8, 0));
+        [$origin, $user] = $this->dashboardUser();
+        $first = Line::sole();
+        $second = Line::create(['name' => 'DCAA02', 'origin_id' => $origin->id]);
+        $shift = Shift::create(['name' => 'Shift 1', 'time_start' => '06:00:00', 'time_end' => '14:00:00']);
+        foreach (['000001', '000002'] as $npk) {
+            $employee = Employee::create(['name' => 'Operator '.$npk, 'npk' => $npk, 'origin_id' => $origin->id,
+                'role' => 'Operator', 'status' => 'active', 'photo' => '']);
+            $assignment = MhActive::create(['employee_id' => $employee->id, 'line_id' => $first->id, 'shift_id' => $shift->id,
+                'active_from' => now()->toDateString(), 'expired_at' => now()->toDateString()]);
+        }
+
+        $this->actingAs($user);
+        foreach (['dashboard.index', 'dashboard.live'] as $route) {
+            $this->get(route($route, $origin))->assertOk()
+                ->assertSee('<div class="d-label">MH</div><b>1<span class="unit">/2</span>', false)
+                ->assertSeeText('1 line belum ada MH');
+        }
+
+        $assignment->update(['line_id' => $second->id]);
+        $this->get(route('dashboard.live', $origin))->assertOk()
+            ->assertSee('<div class="d-label">MH</div><b>2<span class="unit">/2</span>', false)
+            ->assertDontSeeText('line belum ada MH');
     }
 
     public function test_dashboard_stream_uses_last_event_id_and_rejects_unassigned_origins(): void

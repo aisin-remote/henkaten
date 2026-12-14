@@ -1239,7 +1239,9 @@ a { text-decoration: none; color: inherit; }
 .replay-event[data-stop] { border-inline-start: 3px solid var(--c-ng); }
 .replay-event[aria-current='true'] { box-shadow: inset 0 -2px var(--c-ink); }
 .replay-events li + li { margin-top: 4px; }
-.replay-events ul { max-height: 22rem; overflow: auto; padding: 4px; }
+.replay-events [data-replay-events] { max-height: 22rem; overflow: auto; padding: 4px; }
+.replay-opening li { border-inline-start: 2px solid var(--c-warn); padding-inline-start: 10px; }
+.replay-opening li[data-stop] { border-inline-start-color: var(--c-ng); }
 .line-replay .chip { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
     .replay-content { grid-template-columns: minmax(0, 1fr); }

@@ -36,6 +36,29 @@ class LineStatusHistory
             ->get(['type', 'to_status', 'changed_at']);
     }
 
+    public function openingAlertsForLine(string $lineId, Carbon $start, Carbon $end): array
+    {
+        $alerts = [];
+        foreach (LineStatusService::TYPES as $type) {
+            $history = LineStatusEvent::where('line_id', $lineId)->where('type', $type);
+            $event = $history->clone()->where('changed_at', '<', $start)
+                ->orderByDesc('changed_at')->orderByDesc('id')->first();
+            $carried = $event !== null;
+            $event ??= $history->whereBetween('changed_at', [$start, $end])
+                ->orderBy('changed_at')->orderBy('id')->first();
+
+            if (!$event || (!$carried && $event->from_status !== null)
+                || !in_array($event->to_status, ['henkaten', 'stop'], true)) {
+                continue;
+            }
+
+            $alerts[] = ['type' => $type, 'status' => $event->to_status,
+                'at' => $event->changed_at->toIso8601String(), 'carried' => $carried];
+        }
+
+        return $alerts;
+    }
+
     /**
      * Keadaan tiap line pada waktu $at.
      *

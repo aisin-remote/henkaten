@@ -645,6 +645,8 @@ class HenkatenController extends Controller
 
     public function troubleShootApproval(Request $request)
     {
+        $user = $request->user();
+        abort_unless(in_array($user->role, ['LDR', 'SPV', 'MGR'], true), 403);
         $henkatenInfo = Henkaten::findOrFail($request->henkaten_id);
 
         try {
@@ -653,37 +655,40 @@ class HenkatenController extends Controller
             $lockedLine = Line::whereKey($henkatenInfo->line_id)->lockForUpdate()->firstOrFail();
             $lockedHenkaten = Henkaten::whereKey($request->henkaten_id)->lockForUpdate()->firstOrFail();
 
-            if (!in_array($lockedLine->origin_id, auth()->user()->activeOriginIds(), true)) {
+            if (!in_array($lockedLine->origin_id, $user->activeOriginIds(), true)) {
                 DB::rollBack();
 
                 return response()->noContent(403);
             }
 
-            // make the approval sequential
-            if (auth()->user()->role === 'LDR') {
-                Approval::where('henkaten_id', $request->henkaten_id)->update([
-                    'ldr' => auth()->user()->name,
-                    'status' => 'Leader',
-                ]);
+            [$field, $stage] = match ($user->role) {
+                'LDR' => ['ldr', 'Leader'],
+                'SPV' => ['spv', 'Supervisor'],
+                'MGR' => ['mgr', 'Manager'],
+            };
+            $approval = $lockedHenkaten->approval()->lockForUpdate()->first()
+                ?? new Approval(['henkaten_id' => $lockedHenkaten->id]);
+            $signed = fn ($value) => filled($value) && $value !== '0';
+            if (($user->role !== 'LDR' && !$signed($approval->ldr))
+                || ($user->role === 'MGR' && !$signed($approval->spv))) {
+                DB::rollBack();
 
-                // change approver and is_done status
-                $lockedHenkaten->is_done = '1';
-                $lockedHenkaten->save();
+                return back()->with('error', 'Persetujuan tahap sebelumnya belum tercatat.');
+            }
+            if ($signed($approval->{$field})) {
+                DB::rollBack();
 
-            } elseif (auth()->user()->role === 'SPV') {
-                Approval::where('henkaten_id', $request->henkaten_id)->update([
-                    'spv' => auth()->user()->name,
-                    'status' => 'Supervisor',
-                ]);
-
-            } else {
-                Approval::where('henkaten_id', $request->henkaten_id)->update([
-                    'mgr' => auth()->user()->name,
-                    'status' => 'Manager',
-                ]);
+                return back()->with('error', 'Persetujuan tahap ini sudah tercatat.');
+            }
+            if (!$approval->fill([$field => $user->name, 'status' => $stage])->save()) {
+                throw new \RuntimeException('Persetujuan gagal disimpan.');
             }
 
-            if (auth()->user()->role === 'LDR') {
+            if ($user->role === 'LDR') {
+                $lockedHenkaten->is_done = '1';
+                if (!$lockedHenkaten->save()) {
+                    throw new \RuntimeException('Status kasus gagal disimpan.');
+                }
                 $fallback = $lockedHenkaten->status === 'stop'
                     ? 'henkaten'
                     : $lockedLine->getAttribute('status_' . $lockedHenkaten->{'4M'});
@@ -695,7 +700,7 @@ class HenkatenController extends Controller
                 if ($groupId) {
                     $lockedHenkaten->load(['line.origin', 'shift', 'troubleshoot']);
                     WhatsAppDelivery::enqueue($lockedHenkaten, 'approval',
-                        WhatsAppMessage::progress($lockedHenkaten, auth()->user()->name),
+                        WhatsAppMessage::progress($lockedHenkaten, $user->name),
                         $groupId
                     );
                 }
@@ -713,6 +718,7 @@ class HenkatenController extends Controller
                 ->with('success', 'Berhasil diapprove!');
         } catch (\Throwable $th) {
             DB::rollback();
+            report($th);
             return redirect()
                     ->back()
                     ->with('error', 'Gagal diapprove!');

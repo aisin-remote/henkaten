@@ -61,9 +61,10 @@
 
                 <div class="replay-events" data-replay-events-panel hidden>
                     <div class="replay-summary mb-2">
-                        <h5 class="mb-0">Perubahan 4M</h5>
+                        <h5 class="mb-0">Perubahan status 4M</h5>
                         <label class="form-check mb-0"><input class="form-check-input" type="checkbox" data-replay-stop> Hanya STOP</label>
                     </div>
+                    <ul class="replay-opening list-unstyled mb-2" data-replay-opening hidden></ul>
                     <ul class="list-unstyled mb-0" data-replay-events></ul>
                     <p class="text-muted mt-2 mb-0" data-replay-events-note></p>
                 </div>

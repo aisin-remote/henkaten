@@ -239,4 +239,30 @@ class ReplayZonaWaktuTest extends TestCase
             ->assertJsonPath('end', '2026-10-12T15:10:00+07:00')
             ->assertJsonPath('previous_available', false);
     }
+
+    public function test_replay_separates_existing_alerts_and_first_observations_from_status_changes(): void
+    {
+        Carbon::setTestNow('2026-10-13 13:49:22');
+        Shift::create(['name' => 'Shift 1', 'time_start' => '06:00:00', 'time_end' => '14:15:00']);
+        LineStatusEvent::where('line_id', $this->line->id)->where('type', 'machine')->delete();
+        foreach ([
+            ['material', 'running', 'henkaten', '2026-10-13 04:10:00'],
+            ['machine', null, 'stop', '2026-10-13 08:30:00'],
+            ['method', 'running', 'henkaten', '2026-10-13 15:00:00'],
+        ] as [$type, $from, $to, $at]) {
+            LineStatusEvent::create(['line_id' => $this->line->id, 'type' => $type,
+                'from_status' => $from, 'to_status' => $to, 'changed_at' => $at]);
+        }
+
+        $this->actingAs($this->user)->getJson(route('line.replay.range', $this->line->id))->assertOk()
+            ->assertJsonCount(0, 'events')
+            ->assertJsonCount(2, 'opening_alerts')
+            ->assertJsonFragment(['type' => 'material', 'status' => 'henkaten', 'carried' => true, 'at' => '2026-10-13T04:10:00+07:00'])
+            ->assertJsonFragment(['type' => 'machine', 'status' => 'stop', 'carried' => false, 'at' => '2026-10-13T08:30:00+07:00']);
+
+        $current = $this->keadaan('2026-10-13T12:52:24+07:00');
+        $this->assertSame('henkaten', $current['status']['material']);
+        $this->assertSame('stop', $current['status']['machine']);
+        $this->assertNull($this->keadaan('2026-10-13T08:29:59+07:00')['status']['machine']);
+    }
 }

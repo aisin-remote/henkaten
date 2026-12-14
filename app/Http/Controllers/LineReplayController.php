@@ -121,6 +121,7 @@ class LineReplayController extends Controller
             'end' => $end->toIso8601String(),
             'shift' => $shift,
             'previous_available' => $previous !== null,
+            'opening_alerts' => $this->riwayat->openingAlertsForLine($line->id, $start, $end),
             'events' => $events->take(100)->map(fn ($event) => [
                 'at' => $event->changed_at->toIso8601String(), 'type' => $event->type, 'status' => $event->to_status,
             ])->values(),

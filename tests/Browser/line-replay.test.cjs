@@ -29,7 +29,7 @@ function setup() {
     });
     const slider = Object.assign(node(), { value: 0, disabled: true });
     const names = ['date', 'time', 'message', 'result', 'timeline', 'events-panel', 'events', 'retry', 'stop',
-        'events-note', 'scope', 'start', 'end', 'empty', 'roster', 'now', 'form'];
+        'events-note', 'scope', 'start', 'end', 'empty', 'roster', 'now', 'form', 'opening'];
     const nodes = Object.fromEntries(names.map(name => [name, node()]));
     nodes.events.querySelectorAll = () => nodes.events.children.flatMap(row => row.children);
     const periods = Object.fromEntries(['current', 'previous'].map(name => [name, node()]));
@@ -143,4 +143,27 @@ test('previous shift, exact WIB entry and STOP events open the intended time', a
     assert.equal(button.attrs['aria-current'], 'true');
     assert.equal(slider.value, 6 * 3600 + 30 * 60 + 13);
     assert.equal(nodes.date.value, '2026-12-14T06:30:13');
+});
+
+test('existing alerts explain an empty timeline without pretending they are new transitions', async () => {
+    const { requests, nodes } = setup();
+    requests[0].respond({ ...bounds(), opening_alerts: [
+        { type: 'material', status: 'henkaten', at: local('04:10:00'), carried: true },
+        { type: 'machine', status: 'stop', at: local('08:30:00'), carried: false },
+    ] });
+    await settle();
+    requests[1].respond({ ...state(local('09:00:00')), status: { material: 'henkaten', machine: 'stop' } });
+    await settle();
+    assert.equal(nodes.events.children.length, 0);
+    assert.equal(nodes.opening.hidden, false);
+    assert.equal(nodes.opening.children[0].children[0].textContent, 'MATERIAL: HENKATEN');
+    assert.match(nodes.opening.children[0].children[1].textContent, /Sudah aktif saat rentang dimulai.*04[.:]10[.:]00 WIB/);
+    assert.match(nodes.opening.children[1].children[1].textContent, /Status pertama tercatat.*08[.:]30[.:]00 WIB/);
+    assert.match(nodes['events-note'].textContent, /Tidak ada perpindahan status/);
+
+    nodes.stop.checked = true;
+    nodes.stop.listeners.change();
+    assert.equal(nodes.opening.children.length, 1);
+    assert.equal(nodes.opening.children[0].children[0].textContent, 'MACHINE: STOP');
+    assert.match(nodes['events-note'].textContent, /Tidak ada perubahan ke STOP/);
 });

@@ -73,7 +73,24 @@
 
     function renderEvents() {
         const stopsOnly = get('stop').checked;
-        const rows = range.events.filter(event => !stopsOnly || event.status === 'stop');
+        const matches = event => !stopsOnly || event.status === 'stop';
+        const opening = get('opening');
+        const alerts = (range.opening_alerts ?? []).filter(matches);
+        opening.replaceChildren(...alerts.map(alert => {
+            const row = document.createElement('li');
+            if (alert.status === 'stop') row.setAttribute('data-stop', '');
+            const label = document.createElement('strong');
+            label.textContent = `${alert.type.toUpperCase()}: ${statuses[alert.status][0]}`;
+            const detail = document.createElement('span');
+            detail.className = 'd-block text-muted';
+            detail.textContent = alert.carried
+                ? `Sudah aktif saat rentang dimulai. Catatan terakhir: ${format(alert.at)}.`
+                : `Status pertama tercatat pada ${format(alert.at)}.`;
+            row.append(label, detail);
+            return row;
+        }));
+        opening.hidden = alerts.length === 0;
+        const rows = range.events.filter(matches);
         events.replaceChildren(...rows.map(event => {
             const row = document.createElement('li');
             const button = document.createElement('button');
@@ -91,8 +108,9 @@
             return row;
         }));
         get('events-note').textContent = range.events_truncated
-            ? (rows.length ? 'Menampilkan perubahan dari 100 catatan terbaru.' : 'Tidak ada STOP di 100 catatan terbaru.')
-            : rows.length ? '' : stopsOnly ? 'Tidak ada STOP pada rentang ini.' : 'Tidak ada perubahan 4M pada rentang ini.';
+            ? (rows.length ? 'Menampilkan perubahan dari 100 catatan terbaru.' : 'Tidak ada perubahan ke STOP di 100 catatan terbaru.')
+            : rows.length ? '' : stopsOnly ? 'Tidak ada perubahan ke STOP yang tercatat pada rentang ini.'
+                : 'Tidak ada perpindahan status 4M yang tercatat pada rentang ini.';
         markEvents();
     }
 

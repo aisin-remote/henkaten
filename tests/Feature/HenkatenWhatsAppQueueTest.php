@@ -153,6 +153,65 @@ class HenkatenWhatsAppQueueTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_first_approval_creates_the_missing_record_and_clears_the_leaders_action(): void
+    {
+        $incident = Henkaten::create([
+            'line_id' => $this->line->id, '4M' => 'machine', 'status' => 'stop',
+            'date' => now(), 'is_done' => '0', 'abnormality' => 'Kasus lama',
+        ]);
+        Troubleshoot::create([
+            'henkaten_id' => $incident->id, 'troubleshoot' => 'Penanganan tercatat',
+            'result_check' => 'ok', 'inspection_report' => 'no need',
+            'before_treatment' => 'ng', 'after_treatment' => 'ok',
+        ]);
+        $actions = route('history', ['originId' => $this->line->origin_id, 'status' => 'mine']);
+        $this->actingAs($this->user)->get($actions)->assertOk()->assertViewHas('myActionTotal', 1);
+        $this->assertDatabaseCount('approvals', 0);
+
+        $route = route('dashboard.troubleshootApproval');
+        $payload = ['henkaten_id' => $incident->id];
+        $this->post($route, $payload)->assertSessionHas('success')->assertSessionMissing('error');
+        $this->assertDatabaseHas('approvals', ['henkaten_id' => $incident->id, 'status' => 'Leader', 'ldr' => $this->user->name]);
+        $this->assertSame('1', $incident->fresh()->is_done);
+        $this->get($actions)->assertOk()->assertViewHas('myActionTotal', 0);
+
+        $this->post($route, $payload)->assertSessionHas('error', 'Persetujuan tahap ini sudah tercatat.');
+        $this->assertDatabaseCount('approvals', 1);
+        $this->assertDatabaseCount('whatsapp_deliveries', 1);
+        $this->assertDatabaseCount('jobs', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_approval_cannot_skip_a_missing_leader_signature(): void
+    {
+        $incident = Henkaten::create([
+            'line_id' => $this->line->id, '4M' => 'machine', 'status' => 'stop', 'date' => now(), 'is_done' => '0',
+        ]);
+        $this->user->update(['role' => 'SPV']);
+        $this->actingAs($this->user)->post(route('dashboard.troubleshootApproval'), ['henkaten_id' => $incident->id])
+            ->assertSessionHas('error', 'Persetujuan tahap sebelumnya belum tercatat.')
+            ->assertSessionMissing('success');
+        $this->assertDatabaseCount('approvals', 0);
+        $this->assertSame('0', $incident->fresh()->is_done);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
+    public function test_approval_is_rolled_back_when_saving_case_status_fails(): void
+    {
+        $incident = Henkaten::create([
+            'line_id' => $this->line->id, '4M' => 'machine', 'status' => 'stop', 'date' => now(), 'is_done' => '0',
+        ]);
+        Henkaten::updating(fn (Henkaten $record) => $record->isDirty('is_done') ? false : null);
+
+        $this->actingAs($this->user)->post(route('dashboard.troubleshootApproval'), ['henkaten_id' => $incident->id])
+            ->assertSessionHas('error')->assertSessionMissing('success');
+
+        $this->assertDatabaseCount('approvals', 0);
+        $this->assertSame('0', $incident->fresh()->is_done);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('whatsapp_deliveries', 0);
+    }
+
     public function test_body_approval_uses_its_line_group_even_with_a_stale_form_origin(): void
     {
         $dc = $this->line->origin_id;
