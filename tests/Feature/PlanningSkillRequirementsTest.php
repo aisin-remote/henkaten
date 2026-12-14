@@ -147,8 +147,11 @@ class PlanningSkillRequirementsTest extends TestCase
         $this->giveSkill($this->skill('ASSEMBLY', $level));
         $assignment = EmployeeActive::create(['employee_id' => $this->employee->id, 'line_id' => $this->line->id,
             'shift_id' => $this->shift->id, 'pos_id' => $this->position->id, 'active_from' => '2026-11-30', 'expired_at' => '2026-12-06']);
-        $this->get(route('planning.edit', [$this->line->name, $this->shift->name, '2026-12-06', $this->shift->id, $destination->id]))
-            ->assertStatus($allowed ? 200 : 422);
+        $this->patchJson(route('planning.edit'), [
+            'line' => $this->line->id, 'shift' => $this->shift->id,
+            'active_from' => '2026-11-30', 'expired_at' => '2026-12-06',
+            'new_line' => $destination->id, 'new_shift' => $this->shift->id,
+        ])->assertStatus($allowed ? 200 : 422);
         $this->assertSame($allowed ? $destination->id : $this->line->id, EmployeeActive::sole()->line_id);
         if (! $allowed) {
             $this->assertNotNull($assignment->fresh());

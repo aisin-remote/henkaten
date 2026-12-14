@@ -17,7 +17,7 @@
 
         foreach ($groupedArray as $kunci => $anggota) {
             [$namaShift, $namaLine, $mulai, $selesai, $lineId, $shiftId] = explode('|', $kunci);
-            $papan[$lineId][$shiftId] = [
+            $papan[$lineId][$shiftId][] = [
                 'anggota' => $anggota,
                 'mulai' => $mulai,
                 'selesai' => $selesai,
@@ -28,8 +28,8 @@
         }
 
         $totalOperator = collect($groupedArray)->sum(fn($a) => count($a));
-        $berjalan = collect($papan)->flatten(1)->filter(fn($p) => $p['berjalan'])->count();
-        $kedaluwarsa = collect($papan)->flatten(1)->count() - $berjalan;
+        $berjalan = collect($papan)->flatten(2)->filter(fn($p) => $p['berjalan'])->count();
+        $kedaluwarsa = count($groupedArray) - $berjalan;
 
         $rolePeriod = fn ($line, $shift, $start, $end) => implode('|', [$line, $shift, $start, $end]);
         $groupRoles = fn ($assignments) => $assignments->groupBy(fn ($row) =>
@@ -127,7 +127,7 @@
                     @php
                         // periode yang benar-benar terpakai line ini; tiap shift bisa
                         // punya active_from sendiri, jadi dikirim semuanya
-                        $periodeLine = collect($papan[$line->id] ?? [])->pluck('mulai')->unique()->values();
+                        $periodeLine = collect($papan[$line->id] ?? [])->flatten(1)->pluck('mulai')->unique()->values();
                     @endphp
                     @if ($periodeLine->isNotEmpty())
                         <form action="{{ route('employee.planning.destroyLine') }}" method="post"
@@ -149,10 +149,14 @@
                 </div>
 
                 @foreach ($shifts as $shift)
-                    @php $sel = $papan[$line->id][$shift->id] ?? null; @endphp
+                    @php $periods = collect($papan[$line->id][$shift->id] ?? [])->sortBy(['mulai', 'selesai']); @endphp
                     <div class="board-cell" data-shift="{{ $shift->name }}">
-                        @if ($sel)
-                            <article class="plan" data-detail="#{{ $sel['modalId'] }}Detail">
+                        @forelse ($periods as $sel)
+                            <article class="plan{{ $loop->last ? '' : ' mb-2' }}" data-detail="#{{ $sel['modalId'] }}Detail">
+                                <div class="small text-muted mb-1">
+                                    {{ \Carbon\Carbon::parse($sel['mulai'])->translatedFormat('j M') }} &ndash;
+                                    {{ \Carbon\Carbon::parse($sel['selesai'])->translatedFormat('j M') }}
+                                </div>
                                 <div class="plan-top">
                                     <span class="dot {{ $sel['berjalan'] ? 'dot-run' : 'dot-exp' }}"></span>
                                     <span class="plan-count">{{ count($sel['anggota']) }}</span>
@@ -180,12 +184,12 @@
                                     <span title="{{ $mhName }}">{{ $mhName }}</span>
                                 </div>
                             </article>
-                        @else
+                        @empty
                             <button type="button" class="plan-empty" data-drawer
                                 data-line-id="{{ $line->id }}" data-shift-id="{{ $shift->id }}">
                                 <i class="ti ti-plus"></i> Tambah
                             </button>
-                        @endif
+                        @endforelse
                     </div>
                 @endforeach
             </div>
@@ -347,7 +351,8 @@
                 <div class="d-label mb-2">Pindahkan planning</div>
 
                 <div class="row g-2 align-items-end" data-ubah
-                    data-line="{{ $namaLine }}" data-shift="{{ $namaShift }}" data-expired="{{ $selesai }}">
+                    data-line="{{ $lineId }}" data-shift="{{ $shiftId }}"
+                    data-active-from="{{ $mulai }}" data-expired-at="{{ $selesai }}">
                     <div class="col-12 col-sm-5">
                         <label class="form-label" for="line-{{ $modalId }}">Line baru</label>
                         <select class="form-select form-select-sm" id="line-{{ $modalId }}" data-line-baru>
@@ -373,7 +378,7 @@
                 </div>
 
                 <small class="text-muted d-block mt-2">
-                    Seluruh operator pada planning ini ikut pindah ke line &amp; shift yang dipilih.
+                    Operator, JP, dan MH pada periode ini ikut pindah ke line &amp; shift yang dipilih.
                 </small>
             </div>
 
@@ -714,9 +719,6 @@
             }
         }, true);
 
-        // Pindahkan planning ke line/shift lain.
-        // Endpoint lama menerima NAMA line & shift yang sekarang, bukan id —
-        // nilainya dibawa lewat data-* supaya tidak perlu ditebak dari teks.
         document.addEventListener('click', function(e) {
             var tombol = e.target.closest('[data-simpan-ubah]');
             if (!tombol) return;
@@ -727,16 +729,21 @@
 
             tombol.disabled = true;
 
-            fetch('/employee/planning/changeShift/' +
-                    encodeURIComponent(kotak.dataset.line) + '/' +
-                    encodeURIComponent(kotak.dataset.shift) + '/' +
-                    encodeURIComponent(kotak.dataset.expired) + '/' +
-                    encodeURIComponent(shiftBaru) + '/' +
-                    encodeURIComponent(lineBaru), {
-                        headers: {
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-                        }
+            fetch(@json(route('planning.edit')), {
+                    method: 'PATCH',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                    },
+                    body: new URLSearchParams({
+                        line: kotak.dataset.line,
+                        shift: kotak.dataset.shift,
+                        active_from: kotak.dataset.activeFrom,
+                        expired_at: kotak.dataset.expiredAt,
+                        new_line: lineBaru,
+                        new_shift: shiftBaru
                     })
+                })
                 .then(function(r) {
                     return r.json();
                 })

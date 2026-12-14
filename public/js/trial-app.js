@@ -108,13 +108,8 @@ async function mutate(url,data) {
     else if(path==='/machines' || /^\/machines\/[^/]+$/.test(path)) await save('master.save',{collection:'machines',row:{id:path==='/machines'?undefined:id,originId:state.originId,code:row.code,name:row.name,lineId:row.line_id,position:row.position,active:row.is_active==='1',mapObjectId:read(data,'map_object_id')===''?null:Number(read(data,'map_object_id')),mapKey:row.map_key||null}});
     else if(/^\/origins\/[^/]+\/whatsapp$/.test(path)) await save('origin.whatsapp',{id:path.split('/')[2],groupId:read(data,'whatsapp_group_id')});
     else if(path.startsWith('/origins/')) await save('origin.status',{id:path.split('/')[2],active:read(data,'is_active')==='1'});
-    else if(path.includes('/employee/planning/changeShift/')) {
-        const parts=path.split('/'); const line=state.lines.find(l=>l.name===parts[4]), shift=state.shifts.find(s=>s.name===parts[5]);
-        const plan=state.planning.find(p=>p.lineId===line?.id && p.shiftId===shift?.id && p.to===parts[6]);
-        const target=state.lines.find(l=>l.id===parts[8]);
-        if(!plan || !target) throw new Error('Planning atau line tujuan tidak ditemukan.');
-        if(plan.assignments.length>target.positions.length) throw new Error('Jumlah pos line tujuan tidak cukup.');
-        await save('planning.save',{...plan,lineId:target.id,shiftId:parts[7],assignments:plan.assignments.map((a,i)=>({...a,posId:target.positions[i].id}))});
+    else if(path==='/employee/planning/move') {
+        await save('planning.move',row);
     } else if(path.includes('/employee/planning/store')) {
         const line=state.lines.find(l=>l.id===read(data,'line'));
         const positions=data.getAll('pos_id[]').length?data.getAll('pos_id[]'):data.getAll('pos[]');

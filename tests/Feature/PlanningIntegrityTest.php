@@ -10,6 +10,7 @@ use App\Models\Line;
 use App\Models\MhActive;
 use App\Models\Origin;
 use App\Models\PicActive;
+use App\Models\PicAttendance;
 use App\Models\Position;
 use App\Models\Shift;
 use App\Models\Skill;
@@ -17,6 +18,7 @@ use App\Models\User;
 use App\Services\DashboardNotifier;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class PlanningIntegrityTest extends TestCase
@@ -303,12 +305,13 @@ class PlanningIntegrityTest extends TestCase
         $this->assertDatabaseCount('planning_rotation_rules', 0);
     }
 
-    private function move(Line $destination)
+    private function move(Line $destination, array $period = [])
     {
-        return $this->get(route('planning.edit', [
-            'line' => $this->line->name, 'shift' => 'Shift 2', 'expired' => '2026-11-08',
-            'newShift' => $this->shifts['Shift 1']->id, 'newLine' => $destination->id,
-        ]));
+        return $this->patchJson(route('planning.edit'), $period + [
+            'line' => $this->line->id, 'shift' => $this->shifts['Shift 2']->id,
+            'active_from' => '2026-11-02', 'expired_at' => '2026-11-08',
+            'new_shift' => $this->shifts['Shift 1']->id, 'new_line' => $destination->id,
+        ]);
     }
 
     public function test_moving_line_maps_positions_to_the_destination_before_checking_conflicts(): void
@@ -333,15 +336,93 @@ class PlanningIntegrityTest extends TestCase
         $this->assertSame($this->line->id, $source->fresh()->line_id);
     }
 
+    public function test_moving_one_period_keeps_the_other_period_with_the_same_end_date(): void
+    {
+        $destination = $this->line('DCAA03');
+        $otherOperator = $this->assignment();
+        $otherJp = $this->assignment(3, 0, [], PicActive::class);
+        $otherMh = $this->assignment(2, 0, [], MhActive::class);
+        Attendance::create(['employee_active_id' => $otherOperator->id, 'time_in' => '14:20:00']);
+        $attendance = PicAttendance::create(['pic_active_id' => $otherJp->id, 'time_in' => '14:20:00']);
+
+        $period = ['active_from' => '2026-11-05'];
+        $operator = $this->assignment(1, 1, $period);
+        $jp = $this->assignment(4, 0, $period, PicActive::class);
+        $mh = $this->assignment(5, 0, $period, MhActive::class);
+        $detail = fn ($date) => 'data-detail="#'.Str::slug('Shift 2'.$this->line->name.$date.'2026-11-08'
+            .$this->line->id.$this->shifts['Shift 2']->id).'Detail"';
+        $this->get(route('employeePlanning.index', ['originId' => $this->origin->id, 'active_from' => '2026-11-05']))
+            ->assertOk()
+            ->assertSee('data-active-from="2026-11-02" data-expired-at="2026-11-08"', false)
+            ->assertSee('data-active-from="2026-11-05" data-expired-at="2026-11-08"', false)
+            ->assertSeeInOrder([$detail('2026-11-02'), $detail('2026-11-05')], false);
+
+        $this->move($destination, $period)->assertOk()->assertJsonPath('status', 'success');
+        foreach ([$operator, $jp, $mh] as $moved) {
+            $this->assertSame($destination->id, $moved->fresh()->line_id);
+            $this->assertSame($this->shifts['Shift 1']->id, $moved->fresh()->shift_id);
+            $this->assertSame('2026-11-05', $moved->fresh()->active_from);
+        }
+        foreach ([$otherOperator, $otherJp, $otherMh] as $unchanged) {
+            $this->assertSame($this->line->id, $unchanged->fresh()->line_id);
+            $this->assertSame($this->shifts['Shift 2']->id, $unchanged->fresh()->shift_id);
+        }
+        $this->assertSame($otherJp->id, $attendance->fresh()->pic_active_id);
+
+        $this->move($destination, $period)->assertNotFound();
+        $this->assertSame($this->line->id, $otherOperator->fresh()->line_id);
+    }
+
+    public function test_moving_operator_only_keeps_the_destination_jp_and_attendance(): void
+    {
+        $destination = $this->line('DCAA03');
+        $operator = $this->assignment();
+        $jp = $this->assignment(4, 0, ['line_id' => $destination->id, 'shift_id' => $this->shifts['Shift 1']->id], PicActive::class);
+        $attendance = PicAttendance::create(['pic_active_id' => $jp->id, 'time_in' => '06:20:00']);
+
+        $this->move($destination)->assertOk();
+
+        $this->assertSame($destination->id, $operator->fresh()->line_id);
+        $this->assertSame($destination->id, $jp->fresh()->line_id);
+        $this->assertSame($jp->id, $attendance->fresh()->pic_active_id);
+    }
+
+    public function test_role_conflict_rolls_back_the_entire_move_without_deleting_destination_roles(): void
+    {
+        $destination = $this->line('DCAA03');
+        $operator = $this->assignment();
+        $jp = $this->assignment(3, 0, [], PicActive::class);
+        $mh = $this->assignment(4, 0, [], MhActive::class);
+        $destinationMh = $this->assignment(5, 0, [
+            'line_id' => $destination->id, 'shift_id' => $this->shifts['Shift 1 Long']->id, 'active_from' => '2026-11-05',
+        ], MhActive::class);
+
+        $this->move($destination)->assertUnprocessable()
+            ->assertJsonPath('message', 'MH sudah terisi pada line tujuan dan waktu yang bertumpang tindih.');
+
+        foreach ([$operator, $jp, $mh] as $unchanged) {
+            $this->assertSame($this->line->id, $unchanged->fresh()->line_id);
+        }
+        $this->assertSame($destination->id, $destinationMh->fresh()->line_id);
+    }
+
+    public function test_move_requires_both_dates_and_the_old_get_request_cannot_move_planning(): void
+    {
+        $destination = $this->line('DCAA03');
+        $assignment = $this->assignment();
+
+        $this->move($destination, ['active_from' => null])->assertUnprocessable()->assertJsonValidationErrors('active_from');
+        $this->get('/employee/planning/changeShift/DCAA02/Shift%202/2026-11-08/'.$this->shifts['Shift 1']->id.'/'.$destination->id)
+            ->assertNotFound();
+        $this->assertSame($this->line->id, $assignment->fresh()->line_id);
+    }
+
     public function test_dashboard_receives_an_event_after_successful_planning_move(): void
     {
         config(['dashboard.sse_seconds' => 0]);
         $destination = $this->line('DCAA03');
         $this->assignment(0, 0, ['active_from' => '2026-11-09', 'expired_at' => '2026-11-15']);
-        $move = fn (Line $line) => $this->getJson(route('planning.edit', [
-            'line' => $this->line->name, 'shift' => 'Shift 2', 'expired' => '2026-11-15',
-            'newShift' => $this->shifts['Shift 1']->id, 'newLine' => $line->id,
-        ]));
+        $move = fn (Line $line) => $this->move($line, ['active_from' => '2026-11-09', 'expired_at' => '2026-11-15']);
         $notifier = app(DashboardNotifier::class);
         $before = $notifier->version();
 

@@ -327,6 +327,19 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (collection === 'employees' && (entry.skillIds.length || state.planning.some(row => row.jpId === id || row.mhId === id || row.assignments.some(a => a.employeeId === id)))) fail('Karyawan masih memiliki data terkait.');
         if (collection === 'skills' && (state.employees.some(row => row.skillIds.includes(id)) || state.minimumSkills.some(row => row.skillId === id))) fail('Skill masih digunakan.');
         state[collection] = state[collection].filter(row => row.id !== id);
+    } else if (action === 'planning.move') {
+        const plan = state.planning.find(row => row.lineId === payload.line && row.shiftId === payload.shift
+            && row.from === payload.active_from && row.to === payload.expired_at);
+        if (!plan) fail('Planning tidak ditemukan.');
+        const source = find(state.lines, plan.lineId, 'Line asal');
+        const target = find(state.lines, payload.new_line, 'Line tujuan');
+        const assignments = plan.assignments.map(row => {
+            const position = find(source.positions, row.posId, 'Pos asal');
+            const destination = target.positions.find(pos => pos.label === position.label);
+            if (!destination) fail('Pos planning tidak tersedia pada line tujuan.');
+            return {...row, posId: destination.id};
+        });
+        return reduceTrial(state, 'planning.save', {...plan, lineId: target.id, shiftId: payload.new_shift, assignments}, now);
     } else if (action === 'planning.save') {
         if (!['ADMIN', 'LDR', 'SPV', 'MGR'].includes(state.role)) fail('Pilih peran LDR, SPV, MGR, atau Admin untuk planning.');
         const line = find(state.lines, payload.lineId, 'Line');
@@ -337,8 +350,10 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (payload.from > payload.to) fail('Rentang tanggal planning tidak valid.');
         const assignments = validatedPlanningAssignments(state, line, shift, payload);
         for (const key of ['jpId', 'mhId']) if (payload[key]) find(state.employees.filter(item => item.originId === line.originId && item.active), payload[key], 'JP/MH');
-        if (!payload.id && (payload.jpId || payload.mhId)) {
-            const overlapping = state.planning.filter(row => row.lineId === line.id && overlapsDates(row, payload)
+        const previous = state.planning.find(row => row.id === payload.id);
+        const isMove = previous && (previous.lineId !== line.id || previous.shiftId !== shift.id);
+        if ((!payload.id || isMove) && (payload.jpId || payload.mhId)) {
+            const overlapping = state.planning.filter(row => row.id !== payload.id && row.lineId === line.id && overlapsDates(row, payload)
                 && shiftOverlap(shift, find(state.shifts, row.shiftId, 'Shift')));
             for (const [field, role] of [['jpId', 'JP'], ['mhId', 'MH']]) {
                 if (payload[field] && overlapping.some(row => row[field])) {
@@ -348,7 +363,6 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         }
         if (payload.id) find(state.planning, payload.id, 'Planning');
         const plan = { ...payload, assignments, id: payload.id || uid() };
-        const previous = state.planning.find(row => row.id === plan.id);
         if (previous && state.attendance.some(row => row.planId === plan.id) && JSON.stringify(previous) !== JSON.stringify(plan)) fail('Planning sudah memiliki attendance. Buat planning pada tanggal lain.');
         state.planning = state.planning.filter(row => row.id !== plan.id);
         if (assignments.length || plan.jpId || plan.mhId) state.planning.push(plan);

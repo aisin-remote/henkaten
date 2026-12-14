@@ -1104,7 +1104,7 @@ a { text-decoration: none; color: inherit; }
 .board-cell { padding: 12px; border-right: 1px solid var(--c-line); min-height: 112px; min-width: 0; }
 .board-cell:last-child { border-right-color: transparent; }
 
-.plan { border: 1px solid var(--c-line); border-radius: var(--r-field); padding: 14px; height: 160px; width: 100%; background: var(--c-card); transition: border-color .3s var(--ease), box-shadow .3s var(--ease); cursor: pointer; }
+.plan { border: 1px solid var(--c-line); border-radius: var(--r-field); padding: 14px; min-height: 160px; width: 100%; background: var(--c-card); transition: border-color .3s var(--ease), box-shadow .3s var(--ease); cursor: pointer; }
 .plan:hover { border-color: var(--c-line-strong); box-shadow: var(--sh-lift); }
 .plan-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .plan-top .avatars { flex: none; }

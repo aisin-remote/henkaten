@@ -155,6 +155,23 @@ test('trial blocks adding JP and MH into occupied planning slots independently',
     assert.equal(act(withMh, 'planning.save', {...slot,jpId:'emp-5',from:'2026-12-06',to:'2026-12-07'}).planning.length, withMh.planning.length + 1);
 });
 
+test('trial moves only the selected period and keeps its position number and roles', () => {
+    const initial = act(seedTrial(now), 'context', {role:'SPV'});
+    const week = {lineId:'line-1',shiftId:'shift-1',from:'2026-12-14',to:'2026-12-20'};
+    const first = act(initial, 'planning.save', {...week,assignments:[{posId:'pos-1-1',employeeId:'emp-3'}]});
+    const state = act(first, 'planning.save', {...week,from:'2026-12-17',jpId:'emp-5',mhId:'emp-6',assignments:[{posId:'pos-1-2',employeeId:'emp-4'}]});
+    const request = {line:'line-1',shift:'shift-1',active_from:'2026-12-17',expired_at:'2026-12-20',new_line:'line-2',new_shift:'shift-2'};
+    const occupied = act(state, 'planning.save', {...week,lineId:'line-2',shiftId:'shift-2',jpId:'emp-7',assignments:[]});
+    assert.throws(() => act(occupied, 'planning.move', request), /JP sudah terisi/);
+    assert.throws(() => act(state, 'planning.move', {...request,active_from:''}), /Planning tidak ditemukan/);
+
+    const moved = act(state, 'planning.move', request);
+    assert.deepEqual(moved.planning.find(plan => plan.from === '2026-12-14'), first.planning.at(-1));
+    assert.deepEqual(moved.planning.find(plan => plan.from === '2026-12-17'), {
+        ...state.planning.at(-1), lineId:'line-2', shiftId:'shift-2', assignments:[{posId:'pos-2-2',employeeId:'emp-4'}],
+    });
+});
+
 test('planning compares skill type and minimum level in trial as in normal accounts', () => {
     const original = act(seedTrial(now), 'context', {role:'LDR'});
     const plan = {...original.planning[0],id:undefined,from:'2026-12-01',to:'2026-12-05',assignments:[{posId:'pos-1-1',employeeId:'emp-1'}]};

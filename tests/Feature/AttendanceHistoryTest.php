@@ -178,8 +178,11 @@ class AttendanceHistoryTest extends TestCase
     public function test_moving_an_attended_plan_does_not_rewrite_historical_line_or_shift(): void
     {
         $destination = Shift::create(['name' => 'Shift 2', 'time_start' => '14:15:00', 'time_end' => '22:00:00']);
-        $this->getJson('/employee/planning/changeShift/'.rawurlencode($this->line->name).'/'.rawurlencode($this->day->name)
-            .'/2026-11-22/'.$destination->id.'/'.$this->line->id)->assertStatus(422)->assertJsonPath('message',
+        $this->patchJson(route('planning.edit'), [
+            'line' => $this->line->id, 'shift' => $this->day->id,
+            'active_from' => '2026-11-16', 'expired_at' => '2026-11-22',
+            'new_line' => $this->line->id, 'new_shift' => $destination->id,
+        ])->assertStatus(422)->assertJsonPath('message',
                 'Planning sudah memiliki riwayat absensi. Buat planning baru untuk memindahkan line atau shift.');
         $this->assertSame($this->day->id, $this->operator->fresh()->shift_id);
         $this->assertDatabaseCount('attendance', 3);

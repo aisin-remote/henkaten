@@ -125,7 +125,7 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
         Route::get('/active/{originId?}', [EmployeeController::class, 'active'])->name('employee.active');
         Route::get('/{originId?}', [EmployeeController::class, 'index'])->name('employee.index');
         Route::post('/planning/store', [EmployeeController::class, 'employeePlanningStore'])->name('employeePlanning.store');
-        Route::get('/planning/changeShift/{line}/{shift}/{expired}/{newShift}/{newLine?}', [EmployeeController::class, 'editPlanning'])->name('planning.edit');
+        Route::patch('/planning/move', [EmployeeController::class, 'editPlanning'])->name('planning.edit');
         Route::post('/planning/employees', [EmployeeController::class, 'updatePlanningEmployees'])->name('planning.employees.update');
         Route::patch('/planning/roles', [EmployeeController::class, 'updatePlanningRoles'])->name('planning.roles.update');
 

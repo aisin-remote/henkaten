@@ -949,202 +949,128 @@ class EmployeeController extends Controller
         return back()->with('success', $changed ? 'Tim planning berhasil diperbarui.' : 'Tidak ada perubahan tim planning.');
     }
 
-    public function editPlanning(DashboardNotifier $notifier, $line, $shift, $expired, $newShift, $newLine = null)
+    public function editPlanning(Request $request, DashboardNotifier $notifier)
     {
-        if (empty($shift)) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Shift tidak boleh kosong!',
-            ], 422);
-        }
+        $data = $request->validate([
+            'line' => 'required|string|max:191',
+            'shift' => 'required|string|max:191',
+            'active_from' => 'required|date_format:Y-m-d',
+            'expired_at' => 'required|date_format:Y-m-d|after_or_equal:active_from',
+            'new_line' => 'required|string|max:191',
+            'new_shift' => 'required|string|exists:shifts,id',
+        ]);
 
-        if (empty($newShift)) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Shift baru tidak boleh kosong!',
-            ], 422);
-        }
-
-        $lineId = Line::where('name', $line)->value('id');
-        $shiftId = Shift::where('name', $shift)->value('id');
-
-        if (!$lineId) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Line lama tidak ditemukan!',
-            ], 404);
-        }
-
-        if (!$shiftId) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Shift lama tidak ditemukan!',
-            ], 404);
-        }
-
-        $newShiftModel = Shift::find($newShift);
-
-        if (! $newShiftModel) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Shift baru tidak ditemukan!',
-            ], 404);
-        }
-
-        /*
-        * Jika $newLine dikirim sebagai ID line, gunakan langsung.
-        * Jika null, berarti tetap pakai line lama.
-        */
-        $newLineId = $newLine ?: $lineId;
+        $source = [
+            'line_id' => $data['line'], 'shift_id' => $data['shift'],
+            'active_from' => $data['active_from'], 'expired_at' => $data['expired_at'],
+        ];
+        $target = ['line_id' => $data['new_line'], 'shift_id' => $data['new_shift']];
 
         try {
-            DB::beginTransaction();
+            return DB::transaction(function () use ($request, $source, $target, $notifier) {
+                $lines = Line::whereIn('id', [$source['line_id'], $target['line_id']])
+                    ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $sourceLine = $lines->get($source['line_id']);
+                abort_if(!$sourceLine, 404, 'Line asal tidak ditemukan.');
 
-            $planningLines = Line::whereIn('id', [$lineId, $newLineId])
-                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $destinationLine = $planningLines->get($newLineId);
+                $destinationLine = $lines->get($target['line_id']);
+                $origins = $request->user()->activeOriginIds();
+                abort_unless(in_array($sourceLine->origin_id, $origins, true), 403);
+                if ($destinationLine) {
+                    abort_unless(in_array($destinationLine->origin_id, $origins, true), 403);
+                }
+                if (!$destinationLine || !$destinationLine->is_active) {
+                    throw new \DomainException('Line tujuan tidak tersedia atau nonaktif.');
+                }
+                $destinationShift = Shift::findOrFail($target['shift_id']);
 
-            if (! $destinationLine || ! $destinationLine->is_active) {
-                DB::rollBack();
+                $roles = ['JP' => PicActive::class, 'MH' => MhActive::class];
+                $operators = EmployeeActive::where($source)->lockForUpdate()->get();
+                $sourceRoles = collect($roles)->map(fn ($model) => $model::where($source)->lockForUpdate()->get());
+                abort_if($operators->isEmpty() && $sourceRoles->every(fn ($rows) => $rows->isEmpty()), 404,
+                    'Planning tidak ditemukan. Muat ulang halaman untuk melihat planning terbaru.');
 
-                return response()->json(['status' => 'error', 'message' => 'Line tujuan tidak tersedia atau nonaktif.'], 422);
-            }
+                if ($sourceLine->id === $destinationLine->id && $source['shift_id'] === $target['shift_id']) {
+                    return response()->json(['status' => 'success', 'message' => 'Line dan shift planning tidak berubah.']);
+                }
 
-            if ($newLineId !== $lineId || $newShift !== $shiftId) {
-                $employeeIds = collect([EmployeeActive::class, PicActive::class, MhActive::class])
-                    ->flatMap(fn ($model) => $model::where(['line_id' => $lineId, 'shift_id' => $shiftId, 'expired_at' => $expired])
-                        ->pluck('employee_id'))->all();
+                $operatorIds = $operators->modelKeys();
+                $jpIds = $sourceRoles['JP']->modelKeys();
+                if (($operatorIds && Attendance::whereIn('employee_active_id', $operatorIds)->lockForUpdate()->first(['id']))
+                    || ($jpIds && PicAttendance::whereIn('pic_active_id', $jpIds)->lockForUpdate()->first(['id']))) {
+                    throw new \DomainException('Planning sudah memiliki riwayat absensi. Buat planning baru untuk memindahkan line atau shift.');
+                }
+
+                $employeeIds = $operators->pluck('employee_id')
+                    ->concat($sourceRoles->flatMap(fn ($rows) => $rows->pluck('employee_id')))->all();
                 $this->ensureActivePlanningEmployees($destinationLine, $employeeIds);
-            }
 
-            $sourceAssignments = EmployeeActive::where('line_id', $lineId)
-                ->where('shift_id', $shiftId)
-                ->where('expired_at', $expired)
-                ->lockForUpdate()
-                ->get();
+                $sourcePositions = $sourceLine->position()->get()->keyBy('id');
+                $targetPositions = $destinationLine->position()->get()->keyBy('pos');
+                $positionMap = [];
 
-            $sourcePositions = Position::where('line_id', $lineId)->get()->keyBy('id');
-            $targetPositions = $destinationLine->position()->get()->keyBy('pos');
-            $positionMap = [];
+                foreach ($operators as $assignment) {
+                    $number = $sourcePositions->get($assignment->pos_id)?->pos;
+                    $targetPosition = $number === null ? null : $targetPositions->get($number);
 
-            foreach ($sourceAssignments as $assignment) {
-                $number = $sourcePositions->get($assignment->pos_id)?->pos;
-                $targetPosition = $number === null ? null : $targetPositions->get($number);
+                    if (!$targetPosition || in_array($targetPosition->id, $positionMap, true)) {
+                        throw new \DomainException('Pos planning tidak sesuai atau terisi lebih dari satu operator. Periksa planning asal dan pos line tujuan!');
+                    }
 
-                if (! $targetPosition || in_array($targetPosition->id, $positionMap, true)) {
-                    DB::rollBack();
-
-                    return response()->json([
-                        'status' => 'error',
-                        'message' => 'Pos planning tidak sesuai atau terisi lebih dari satu operator. Periksa planning asal dan pos line tujuan!',
-                    ], 422);
+                    $positionMap[$assignment->id] = $targetPosition->id;
                 }
 
-                $positionMap[$assignment->id] = $targetPosition->id;
-            }
-
-            if ($newLineId !== $lineId) {
-                $employeeIds = $sourceAssignments->pluck('employee_id', 'id')->all();
-                $numbers = $sourceAssignments->mapWithKeys(fn ($row) => [$row->id => $sourcePositions->get($row->pos_id)->pos])->all();
-                if ($error = $this->planningSkillError($destinationLine, $employeeIds, $numbers)) {
-                    DB::rollBack();
-
-                    return response()->json(['status' => 'error', 'message' => $error], 422);
+                if ($sourceLine->id !== $destinationLine->id && $operators->isNotEmpty()) {
+                    $numbers = $operators->mapWithKeys(fn ($row) => [$row->id => $sourcePositions->get($row->pos_id)->pos])->all();
+                    if ($error = $this->planningSkillError($destinationLine, $operators->pluck('employee_id', 'id')->all(), $numbers)) {
+                        throw new \DomainException($error);
+                    }
                 }
-            }
 
-            if ($sourceAssignments->isNotEmpty()) {
-                $conflict = EmployeeActive::findPositionConflict(
-                    $newLineId,
-                    $newShiftModel,
-                    $sourceAssignments->min('active_from'),
-                    $expired,
-                    array_values($positionMap),
-                    $sourceAssignments->pluck('id')->all()
-                );
+                if ($operators->isNotEmpty()) {
+                    $conflict = EmployeeActive::findPositionConflict(
+                        $destinationLine->id, $destinationShift, $source['active_from'], $source['expired_at'],
+                        array_values($positionMap), $operatorIds
+                    );
 
-                if ($conflict) {
-                    DB::rollBack();
-
-                    return response()->json([
-                        'status' => 'error',
-                        'message' => $this->planningConflictMessage($conflict, $newShiftModel),
-                    ], 422);
+                    if ($conflict) {
+                        throw new \DomainException($this->planningConflictMessage($conflict, $destinationShift));
+                    }
                 }
-            }
 
-            // Satu planning hanya memiliki satu PIC dan satu MH pada tujuan.
-            // Operator tujuan tidak dihapus; benturan pos sudah ditolak di atas.
-            $isSamePlanning = $lineId == $newLineId && $shiftId == $newShift;
+                foreach ($roles as $role => $model) {
+                    $ids = $sourceRoles[$role]->modelKeys();
+                    if ($ids === []) {
+                        continue;
+                    }
 
-            if (! $isSamePlanning && $this->planningHasAttendance(fn ($query) => $query
-                ->where('line_id', $lineId)->where('shift_id', $shiftId)->where('expired_at', $expired))) {
-                DB::rollBack();
+                    $occupied = $model::with('shift')->where('line_id', $destinationLine->id)
+                        ->whereDate('active_from', '<=', $source['expired_at'])
+                        ->whereDate('expired_at', '>=', $source['active_from'])
+                        ->whereNotIn('id', $ids)->lockForUpdate()->get()
+                        ->contains(fn ($assignment) => $assignment->shift?->overlaps($destinationShift));
 
-                return response()->json(['status' => 'error',
-                    'message' => 'Planning sudah memiliki riwayat absensi. Buat planning baru untuk memindahkan line atau shift.'], 422);
-            }
+                    if ($occupied) {
+                        throw new \DomainException($role.' sudah terisi pada line tujuan dan waktu yang bertumpang tindih.');
+                    }
+                }
 
-            if (!$isSamePlanning) {
-                PicActive::where('line_id', $newLineId)
-                    ->where('shift_id', $newShift)
-                    ->where('expired_at', $expired)
-                    ->delete();
+                foreach ($roles as $role => $model) {
+                    if ($sourceRoles[$role]->isNotEmpty()) {
+                        $model::whereKey($sourceRoles[$role]->modelKeys())->update($target);
+                    }
+                }
 
-                MhActive::where('line_id', $newLineId)
-                    ->where('shift_id', $newShift)
-                    ->where('expired_at', $expired)
-                    ->delete();
-            }
+                foreach ($operators as $assignment) {
+                    $assignment->update($target + ['pos_id' => $positionMap[$assignment->id]]);
+                }
 
-            /*
-            * Update data dari planning lama ke planning baru.
-            * Setelah ini, line_id dan shift_id lama otomatis tidak dipakai lagi
-            * oleh data yang dipindahkan.
-            */
-            foreach ($sourceAssignments as $assignment) {
-                $assignment->update([
-                    'shift_id' => $newShift,
-                    'line_id' => $newLineId,
-                    'pos_id' => $positionMap[$assignment->id],
-                ]);
-            }
-
-            PicActive::where('line_id', $lineId)
-                ->where('shift_id', $shiftId)
-                ->where('expired_at', $expired)
-                ->update([
-                    'shift_id' => $newShift,
-                    'line_id' => $newLineId,
-                ]);
-
-            MhActive::where('line_id', $lineId)
-                ->where('shift_id', $shiftId)
-                ->where('expired_at', $expired)
-                ->update([
-                    'shift_id' => $newShift,
-                    'line_id' => $newLineId,
-                ]);
-
-            if (!$isSamePlanning) {
                 $notifier->afterCommit();
-            }
-            DB::commit();
 
-            return response()->json([
-                'status' => 'success',
-                'data' => Shift::where('id', $newShift)->value('name'),
-                'line' => Line::where('id', $newLineId)->value('name'),
-                'message' => 'Data berhasil diupdate!',
-            ], 200);
-
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return response()->json([
-                'status' => 'error',
-                'message' => $th->getMessage(),
-            ], $th instanceof \DomainException ? 422 : 500);
+                return response()->json(['status' => 'success', 'message' => 'Planning berhasil dipindahkan.']);
+            }, 3);
+        } catch (\DomainException $error) {
+            return response()->json(['status' => 'error', 'message' => $error->getMessage()], 422);
         }
     }
 
