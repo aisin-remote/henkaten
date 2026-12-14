@@ -14,6 +14,7 @@ use App\Models\Position;
 use App\Models\Shift;
 use App\Models\Skill;
 use App\Models\User;
+use App\Services\DashboardNotifier;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -332,6 +333,38 @@ class PlanningIntegrityTest extends TestCase
         $this->assertSame($this->line->id, $source->fresh()->line_id);
     }
 
+    public function test_dashboard_receives_an_event_after_successful_planning_move(): void
+    {
+        config(['dashboard.sse_seconds' => 0]);
+        $destination = $this->line('DCAA03');
+        $this->assignment(0, 0, ['active_from' => '2026-11-09', 'expired_at' => '2026-11-15']);
+        $move = fn (Line $line) => $this->getJson(route('planning.edit', [
+            'line' => $this->line->name, 'shift' => 'Shift 2', 'expired' => '2026-11-15',
+            'newShift' => $this->shifts['Shift 1']->id, 'newLine' => $line->id,
+        ]));
+        $notifier = app(DashboardNotifier::class);
+        $before = $notifier->version();
+
+        $destination->update(['is_active' => false]);
+        $move($destination)->assertUnprocessable();
+        $this->assertSame($before, $notifier->version());
+        $destination->update(['is_active' => true]);
+
+        $this->get(route('dashboard.index', $this->origin))->assertOk()
+            ->assertSee('id="dashboardReadiness"', false)
+            ->assertSee('<div class="d-label">Pos terisi</div><b>0<span', false);
+        $move($destination)->assertOk()->assertJsonPath('status', 'success');
+        $after = $notifier->version();
+        $this->assertNotSame($before, $after);
+
+        $stream = $this->get(route('dashboard.stream', ['originId' => $this->origin->id, 'last' => $before]))->assertOk();
+        $this->assertStringContainsString("id: {$after}\nevent: DashboardUpdated\n", $stream->streamedContent());
+        $this->get(route('dashboard.live', $this->origin))->assertOk()
+            ->assertViewHas('activeEmployees', fn ($rows) => $rows->sole()->line_id === $destination->id)
+            ->assertSee('<template data-dashboard-readiness>', false)
+            ->assertSee('<div class="d-label">Pos terisi</div><b>1<span', false);
+    }
+
     public function test_duplicate_positions_are_rejected_when_creating_planning(): void
     {
         $this->post('/employee/planning/store', [
@@ -382,6 +415,31 @@ class PlanningIntegrityTest extends TestCase
         $payload['employee_id'] = [$this->employees[0]->id];
         $this->post('/employee/planning/employees', $payload)->assertSessionHas('error');
         $this->assertNotNull($source->fresh());
+    }
+
+    public function test_create_and_edit_reject_operators_with_an_overlapping_planning_period(): void
+    {
+        $destination = $this->line('DCAA03');
+        $pos = $destination->position()->firstOrFail();
+        $shift = $this->shifts['Shift 2'];
+        $occupied = $this->assignment(0, 0, ['active_from' => '2026-11-04']);
+        $this->post(route('employeePlanning.store'), [
+            'origin' => $this->origin->id, 'line' => $destination->id, 'shift' => $shift->id,
+            'active_from' => '2026-11-02', 'pos' => [$pos->pos], 'employee_id' => [$occupied->employee_id],
+        ])->assertSessionHas('error', 'Operator 0 sudah dijadwalkan di DCAA02 (Shift 2) pada periode yang bertumpang tindih.');
+        $this->assertSame(1, EmployeeActive::count());
+
+        $replacement = $this->assignment(1, 0, ['line_id' => $destination->id, 'pos_id' => $pos->id]);
+        $payload = ['line' => $destination->id, 'shift' => $shift->id, 'active_from' => '2026-11-02',
+            'pos_id' => [$pos->id], 'employee_id' => [$occupied->employee_id]];
+        $this->post(route('planning.employees.update'), $payload)
+            ->assertSessionHas('error', 'Operator 0 sudah dijadwalkan di DCAA02 (Shift 2) pada periode yang bertumpang tindih.');
+        $this->assertSame($this->employees[1]->id, $replacement->fresh()->employee_id);
+        $this->assertSame(1, EmployeeActive::where('employee_id', $occupied->employee_id)->count());
+
+        $occupied->update(['active_from' => '2026-11-09', 'expired_at' => '2026-11-15']);
+        $this->post(route('planning.employees.update'), $payload)->assertSessionHas('success');
+        $this->assertSame($occupied->employee_id, EmployeeActive::where('line_id', $destination->id)->sole()->employee_id);
     }
 
     public function test_correcting_identical_duplicates_preserves_both_attendance_records(): void

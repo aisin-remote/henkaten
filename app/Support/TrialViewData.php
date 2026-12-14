@@ -331,10 +331,13 @@ class TrialViewData
     private function history(Collection $records): array
     {
         $needsAction = fn ($h) => $this->needsAction($h);
+        $month = request('month');
+        $historyMonth = is_string($month) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $month) ? $month : null;
         $filtered = $records->filter(fn ($h) => (! request('line') || $h->line_id === request('line'))
             && (! request('incident') || $h->id === request('incident'))
             && (! request('type') || $h->{'4M'} === request('type'))
             && (! request('category') || in_array(request('category'), $h->categoryNames(), true))
+            && (!$historyMonth || Carbon::parse($h->date)->format('Y-m') === $historyMonth)
             && (! request('date') || Carbon::parse($h->date)->toDateString() === request('date'))
             && (! request('q') || str_contains(mb_strtolower($h->abnormality.' '.$h->line->name.' '.$h->category.' '.$h->case_number.' '.$h->machine_label), mb_strtolower(request('q')))));
         if (request('status') === 'belum') {
@@ -359,12 +362,14 @@ class TrialViewData
         $perPage = request('per_page') === 'all' ? 'all' : max(1, min(100, (int) request('per_page', 10)));
         $size = $perPage === 'all' ? max(1, $filtered->count()) : $perPage;
         $history = new LengthAwarePaginator($filtered->values()->forPage((int) request('page', 1), $size), $filtered->count(), $size, (int) request('page', 1), ['path' => url('/history')]);
+        $history->withQueryString();
 
         return ['henkatenHistory' => $history, 'linkedIncident' => $records->firstWhere('id', request('incident')),
             'historyTotal' => $records->count(), 'historyMonthTotal' => $records->filter(fn ($h) => Carbon::parse($h->date)->isCurrentMonth())->count(),
             'historyUnfinishedTotal' => $records->where('sudah_ditangani', false)->count(), 'myActionTotal' => $records->filter($needsAction)->count(),
             'historyDistribution' => $records->countBy('4M'), 'recentHistory' => $records, 'historyPerPage' => $perPage,
-            'historySort' => $sort, 'historyDirection' => $direction, 'showAllHistory' => $perPage === 'all'];
+            'historySort' => $sort, 'historyDirection' => $direction, 'historyMonth' => $historyMonth,
+            'historyCategory' => request('category'), 'showAllHistory' => $perPage === 'all'];
     }
 
     private function report(Collection $records): array

@@ -4,14 +4,17 @@ namespace Tests\Feature;
 
 use App\Models\Approval;
 use App\Models\Employee;
+use App\Models\EmployeeActive;
 use App\Models\Henkaten;
 use App\Models\Line;
+use App\Models\MhActive;
 use App\Models\Origin;
 use App\Models\PicActive;
 use App\Models\Pivot;
 use App\Models\Shift;
 use App\Models\Troubleshoot;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -114,6 +117,52 @@ class OperationalNotchTest extends TestCase
         $this->travelTo(now()->setTime(14, 0));
         $this->getJson(route('operational.context', $origin->id))->assertOk()->assertJsonPath('shift.name', 'Shift 2')
             ->assertJsonPath('jp_names', ['JP siang']);
+    }
+
+    public function test_operational_views_switch_planning_at_shift_boundaries_not_at_midnight(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-13 23:59:59'));
+        $origin = Origin::create(['name' => 'DC']);
+        $line = $this->line($origin);
+        $position = $line->position()->create(['pos' => '1']);
+        $morning = Shift::create(['name' => 'Shift 1', 'time_start' => '06:00:00', 'time_end' => '14:00:00']);
+        $night = Shift::create(['name' => 'Shift 3', 'time_start' => '22:00:00', 'time_end' => '06:00:00']);
+        foreach ([
+            ['Minggu malam', $night, '2026-12-07', '2026-12-13'],
+            ['Senin pagi', $morning, '2026-12-14', '2026-12-20'],
+            ['Senin malam', $night, '2026-12-14', '2026-12-20'],
+        ] as [$label, $shift, $from, $until]) {
+            $period = ['line_id' => $line->id, 'shift_id' => $shift->id, 'active_from' => $from, 'expired_at' => $until];
+            PicActive::create($period + ['employee_id' => $this->employee($origin, 'JP '.$label)->id]);
+            MhActive::create($period + ['employee_id' => $this->employee($origin, 'MH '.$label)->id]);
+            EmployeeActive::create($period + ['pos_id' => $position->id, 'employee_id' => $this->employee($origin, 'Operator '.$label)->id]);
+        }
+        $inactiveJp = $this->employee($origin, 'JP nonaktif');
+        $inactiveJp->update(['status' => 'inactive']);
+        PicActive::create(['line_id' => $line->id, 'shift_id' => $night->id, 'employee_id' => $inactiveJp->id,
+            'active_from' => '2026-12-07', 'expired_at' => '2026-12-13']);
+
+        $this->actingAs($this->user([$origin->id], 'LDR'));
+        foreach ([
+            ['2026-12-13 23:59:59', 'Minggu malam', 'Shift 3'],
+            ['2026-12-14 00:00:00', 'Minggu malam', 'Shift 3'],
+            ['2026-12-14 06:00:00', 'Senin pagi', 'Shift 1'],
+            ['2026-12-14 22:00:00', 'Senin malam', 'Shift 3'],
+        ] as [$time, $label, $shift]) {
+            $this->travelTo(Carbon::parse($time));
+            $this->getJson(route('operational.context', $origin))->assertOk()
+                ->assertJsonPath('shift.name', $shift)->assertJsonPath('jp_names', ['JP '.$label]);
+            foreach (['dashboard.index', 'dashboard.live'] as $route) {
+                $this->get(route($route, $origin))->assertOk()
+                    ->assertViewHas('activeEmployees', fn ($rows) => $rows->pluck('employee.name')->all() === ['Operator '.$label])
+                    ->assertViewHas('activePics', fn ($rows) => $rows->pluck('employee.name')->all() === ['JP '.$label])
+                    ->assertViewHas('activeMhs', fn ($rows) => $rows->pluck('employee.name')->all() === ['MH '.$label]);
+            }
+            $this->get(route('dashboard.indexLine', $origin))->assertOk()
+                ->assertViewHas('lines', fn ($lines) => $lines->sole()->employeeActive->pluck('employee.name')->all() === ['Operator '.$label]);
+            $this->get(route('employee.active', $origin))->assertOk()
+                ->assertViewHas('employees', fn ($rows) => $rows->pluck('employee.name')->all() === ['Operator '.$label]);
+        }
     }
 
     private function user(array $origins, string $role): User

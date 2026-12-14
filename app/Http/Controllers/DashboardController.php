@@ -32,7 +32,8 @@ class DashboardController extends Controller
 {
     public function __construct(
         private DashboardNotifier $dashboardNotifier,
-        private LineStatusService $lineStatuses
+        private LineStatusService $lineStatuses,
+        private CurrentAttendance $currentAttendance,
     ) {
     }
 
@@ -165,7 +166,8 @@ class DashboardController extends Controller
 
         abort_if($origin === null, 404);
 
-        return view('pages.website.partials.dashboard-live', $this->dashboardStatusData($empOrigin, $origin));
+        return view('pages.website.partials.dashboard-live', $this->dashboardStatusData($empOrigin, $origin))
+            ->with('includeReadiness', true);
     }
 
     public function stream(Request $request, $originId = null)
@@ -239,11 +241,10 @@ class DashboardController extends Controller
     private function dashboardStatusData($empOrigin, Origin $origin): array
     {
         $now = Carbon::now();
-        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+        $currentShifts = Shift::activeAt($now);
         $employeeAtCurrentShift = function ($query) use ($now, $currentShifts, $empOrigin) {
-            return $query->plannedAt($now)
+            return $this->currentAttendance->planning($query, $now, $currentShifts)
                 ->whereHas('line', fn ($line) => $line->active())
-                ->whereHas('shift', fn ($shift) => $shift->whereIn('name', $currentShifts))
                 ->whereHas('employee', fn ($employee) => $employee->active()->where('origin_id', $empOrigin));
         };
 
@@ -311,7 +312,7 @@ class DashboardController extends Controller
         }
 
         $now = Carbon::now();
-        $activeShiftIds = Shift::activeAt($now)->pluck('id');
+        $activeShifts = Shift::activeAt($now);
 
         $lines = Line::select([
             'id',
@@ -327,10 +328,9 @@ class DashboardController extends Controller
             ->where('origin_id', $empOrigin)
             ->active()
             ->withCount('position')
-            ->with(['employeeActive' => function ($query) use ($now, $activeShiftIds) {
-                $query->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
-                    ->plannedAt($now)
-                    ->whereIn('shift_id', $activeShiftIds)
+            ->with(['employeeActive' => function ($query) use ($now, $activeShifts) {
+                $this->currentAttendance->planning($query->getQuery(), $now, $activeShifts)
+                    ->select('id', 'line_id', 'employee_id', 'pos_id', 'shift_id', 'created_at')
                     ->latest('created_at')
                     ->whereHas('employee', fn ($employee) => $employee->active())
                     ->with(['employee:id,name', 'shift:id,name']);

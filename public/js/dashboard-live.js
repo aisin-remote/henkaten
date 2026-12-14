@@ -1,6 +1,7 @@
 (() => {
     const live = document.getElementById('dashboardLive');
     if (!live || !window.EventSource) return;
+    const readiness = document.getElementById('dashboardReadiness');
 
     let stream, retryTimer;
     let pageActive = true, refreshing = false, pending = false;
@@ -29,6 +30,11 @@
 
             live.querySelectorAll('.carousel').forEach(carousel => clearInterval(carousel._carouselTimer));
             live.innerHTML = html;
+            const readinessUpdate = live.querySelector('template[data-dashboard-readiness]');
+            if (readiness && readinessUpdate) {
+                readiness.replaceChildren(readinessUpdate.content);
+                readinessUpdate.remove();
+            }
             window.pasangCarousel?.(live);
             window.dispatchEvent(new Event('resize'));
             document.dispatchEvent(new CustomEvent('henkaten:dashboard-updated'));

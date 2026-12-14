@@ -52,7 +52,7 @@
         $max4M = max(1, (int) $pareto4M->max('total'));
         $maxLine = max(1, (int) $paretoLines->max('total'));
         $maxCategory = max(1, (int) $paretoCategories->max('total'));
-        $historyUrl = fn ($filters = []) => route('history', array_merge(['originId' => $origin->id], $filters));
+        $historyUrl = fn ($filters = []) => route('history', ['originId' => $origin->id, 'month' => $start->format('Y-m')] + $filters);
         $durationLabel = fn ($seconds) => $seconds !== null ? number_format($seconds / 3600, 1, ',', '.') . ' jam' : '—';
     @endphp
 
@@ -143,8 +143,8 @@
                         <div class="report-bars">
                             @foreach ($paretoCategories as $item)
                                 <div class="report-bar-row">
-                                    <a class="report-bar-label" href="{{ $historyUrl(['q' => $item->label]) }}" title="{{ $item->label }}">{{ $item->label }}</a>
-                                    <a class="report-bar-track" href="{{ $historyUrl(['q' => $item->label]) }}" aria-label="Lihat {{ $item->total }} kasus kategori {{ $item->label }}"><span class="report-bar-fill is-warn" style="width:{{ max(2, round($item->total / $maxCategory * 100)) }}%"></span></a>
+                                    <a class="report-bar-label" href="{{ $historyUrl(['category' => $item->label]) }}" title="{{ $item->label }}">{{ $item->label }}</a>
+                                    <a class="report-bar-track" href="{{ $historyUrl(['category' => $item->label]) }}" aria-label="Lihat {{ $item->total }} kasus kategori {{ $item->label }}"><span class="report-bar-fill is-warn" style="width:{{ max(2, round($item->total / $maxCategory * 100)) }}%"></span></a>
                                     <span class="report-bar-total">{{ $item->total }}</span>
                                 </div>
                             @endforeach

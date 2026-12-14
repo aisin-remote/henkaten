@@ -5,12 +5,18 @@ const { runInNewContext } = require('node:vm');
 const source = readFileSync(require('node:path').resolve(__dirname, '../../public/js/dashboard-live.js'), 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function setup(hidden = false) {
+function setup(hidden = false, includeReadiness = false) {
     const streams = [], windowEvents = {}, documentEvents = {}, updates = [];
-    const live = { dataset: { streamUrl: '/dashboard/stream', liveUrl: '/dashboard/live', version: 'original' }, querySelectorAll: () => [] };
+    const readiness = { nodes: 'original counts', replaceChildren(nodes) { this.nodes = nodes; } };
+    const template = { content: 'updated counts', remove() { this.removed = true; } };
+    const live = {
+        dataset: { streamUrl: '/dashboard/stream', liveUrl: '/dashboard/live', version: 'original' },
+        querySelectorAll: () => [],
+        querySelector: () => includeReadiness ? template : null,
+    };
     let modalOpen = false, fetches = 0;
     const document = {
-        hidden, getElementById: () => live, querySelector: () => modalOpen,
+        hidden, getElementById: id => id === 'dashboardLive' ? live : readiness, querySelector: () => modalOpen,
         addEventListener: (name, callback) => { documentEvents[name] = callback; },
         dispatchEvent: event => updates.push(event.type),
     };
@@ -25,7 +31,7 @@ function setup(hidden = false) {
         $: () => ({ on(name, callback) { documentEvents[name] = callback; } }),
         fetch: async () => { fetches++; return { ok: true, text: async () => 'updated' }; },
     });
-    return { document, live, streams, updates, windowEvents, documentEvents, get fetches() { return fetches; }, setModal(value) { modalOpen = value; } };
+    return { document, live, readiness, template, streams, updates, windowEvents, documentEvents, get fetches() { return fetches; }, setModal(value) { modalOpen = value; } };
 }
 
 test('dashboard only fetches on a new event and resumes with its last version', async () => {
@@ -65,4 +71,15 @@ test('dashboard waits for the modal to close before applying an event', async ()
     page.documentEvents['hidden.bs.modal']();
     await settle();
     assert.equal(page.fetches, 1);
+});
+
+test('an SSE update refreshes the staffing counts from the same response', async () => {
+    const page = setup(false, true);
+    assert.equal(page.readiness.nodes, 'original counts');
+    page.streams[0].onUpdate({ lastEventId: 'planning-moved' });
+    await settle();
+    assert.equal(page.fetches, 1);
+    assert.equal(page.live.innerHTML, 'updated');
+    assert.equal(page.readiness.nodes, 'updated counts');
+    assert.equal(page.template.removed, true);
 });

@@ -2,7 +2,6 @@
 
 @section('main')
     @php
-        $totalPositions = $lines->sum(fn($line) => $line->position->count());
         $yellItems = collect([$yell->item_no_1 ?? null, $yell->item_no_2 ?? null, $yell->item_no_3 ?? null])->filter();
     @endphp
 
@@ -14,13 +13,8 @@
 
     <div class="topcard topcard-dashboard">
         <div class="topcard-readiness">
-            <div class="topcard-row">
-                <div><div class="d-label">Pos terisi</div><b>{{ $activeEmployees->count() }}<span class="unit">/{{ $totalPositions }}</span></b></div>
-                <div><div class="d-label">JP</div><b>{{ $activePics->count() }}<span class="unit">/{{ $lines->count() }}</span></b></div>
-                <div><div class="d-label">MH</div><b>{{ $activeMhs->count() }}<span class="unit">/{{ $lines->count() }}</span></b></div>
-                @if ($activeMhs->count() < $lines->count())
-                    <div class="topcard-warning"><div class="text-muted">{{ $lines->count() - $activeMhs->count() }} line belum ada MH</div><a href="{{ route('employeePlanning.index', request()->route('originId')) }}" class="fw-bold text-decoration-underline">Atur sekarang</a></div>
-                @endif
+            <div class="topcard-row" id="dashboardReadiness">
+                @include('pages.website.partials.dashboard-readiness')
             </div>
             <div class="topcard-sep"></div>
             <div class="topcard-brief align-items-start">

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Employee;
 use App\Models\Henkaten;
 use App\Models\Origin;
 use App\Models\PicActive;
@@ -12,6 +13,10 @@ use Carbon\Carbon;
 
 class OperationalContext
 {
+    public function __construct(private CurrentAttendance $currentAttendance)
+    {
+    }
+
     public function forUser(User $user, string $originId): array
     {
         abort_if($user->isTrial(), 403);
@@ -35,12 +40,11 @@ class OperationalContext
         $troubleshoot = (clone $actions)->whereDoesntHave('troubleshoot')->count();
         $approval = (clone $actions)->whereHas('troubleshoot')->count();
 
-        $jpNames = PicActive::plannedAt($now)
-            ->join('employees', 'employees.id', '=', 'pic_active.employee_id')
-            ->join('lines', 'lines.id', '=', 'pic_active.line_id')
-            ->where('employees.origin_id', $originId)->where('lines.origin_id', $originId)
-            ->whereIn('pic_active.shift_id', $shifts->filter(fn ($item) => $item->isActiveAt($now))->pluck('id'))
-            ->distinct()->orderBy('employees.name')->pluck('employees.name')->all();
+        $activeShifts = $shifts->filter(fn (Shift $item) => $item->isActiveAt($now));
+        $plannedJps = $this->currentAttendance->planning(PicActive::query(), $now, $activeShifts)
+            ->select('employee_id')->whereHas('line', fn ($line) => $line->active()->where('origin_id', $originId));
+        $jpNames = Employee::active()->where('origin_id', $originId)->whereIn('id', $plannedJps)
+            ->distinct()->orderBy('name')->pluck('name')->all();
         $supervisor = Pivot::briefingPerson($originId, 'supervisor', $now->toDateString());
         $historyUrl = fn ($action = null) => route('history', array_filter([
             'originId' => $originId, 'status' => 'mine', 'action' => $action,

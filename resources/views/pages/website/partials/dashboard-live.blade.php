@@ -35,6 +35,12 @@
     });
 @endphp
 
+@if ($includeReadiness ?? false)
+    <template data-dashboard-readiness>
+        @include('pages.website.partials.dashboard-readiness')
+    </template>
+@endif
+
 <div class="panel">
     <div class="hero">
         <div class="hero-main">

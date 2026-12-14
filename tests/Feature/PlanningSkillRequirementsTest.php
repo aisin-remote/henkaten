@@ -177,6 +177,33 @@ class PlanningSkillRequirementsTest extends TestCase
         $this->assertSame($higher->id, $minimum->fresh()->skill_id);
     }
 
+    public function test_edit_employee_only_offers_skills_from_the_employees_origin(): void
+    {
+        $other = Origin::create(['name' => 'MA']);
+        foreach (['ASSEMBLY', 'STAMPING MA'] as $name) {
+            Skill::create(['name' => $name, 'level' => '2', 'origin_id' => $other->id]);
+        }
+        $assigned = $this->skill('ASSEMBLY', 3);
+        $this->skill('ASSEMBLY', 4);
+        $this->skill('INSPECTION', 1);
+        $this->giveSkill($assigned);
+
+        $this->get(route('editEmployee', $this->employee))->assertOk()
+            ->assertViewHas('nameSkills', fn ($skills) => $skills->pluck('name')->all() === ['ASSEMBLY', 'INSPECTION'])
+            ->assertSee('value="ASSEMBLY" selected', false)
+            ->assertSee('name="level[]" value="3"', false)
+            ->assertDontSee('value="STAMPING MA"', false);
+
+        $profile = ['name' => $this->employee->name, 'npk' => $this->employee->npk, 'role' => $this->employee->role];
+        $this->post(route('employee.update', $this->employee), $profile + ['skill_name' => ['STAMPING MA'], 'level' => ['2']])
+            ->assertSessionHas('error');
+        $this->assertSame($assigned->id, EmployeeSkill::sole()->skill_id);
+
+        $this->post(route('employee.update', $this->employee), $profile + ['skill_name' => ['ASSEMBLY'], 'level' => ['3']])
+            ->assertSessionHas('success');
+        $this->assertSame($assigned->id, EmployeeSkill::sole()->skill_id);
+    }
+
     private function payload(): array
     {
         return ['origin' => $this->origin->id, 'line' => $this->line->id, 'shift' => $this->shift->id,

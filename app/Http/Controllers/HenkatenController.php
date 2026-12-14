@@ -786,6 +786,22 @@ class HenkatenController extends Controller
             $historyQuery->where('4M', $type);
         }
 
+        $category = request('category');
+        if (in_array($category, Henkaten::CATEGORIES, true)) {
+            $historyQuery->where(fn ($query) => $query
+                ->where('categories', 'like', '%'.json_encode($category).'%')
+                ->orWhere(fn ($legacy) => $legacy->where('category', $category)
+                    ->where(fn ($empty) => $empty->whereNull('categories')->orWhereJsonLength('categories', 0))));
+        }
+
+        $historyMonth = request('month');
+        if (is_string($historyMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $historyMonth)) {
+            $start = Carbon::parse($historyMonth.'-01')->startOfDay();
+            $historyQuery->where('date', '>=', $start)->where('date', '<', $start->copy()->addMonth());
+        } else {
+            $historyMonth = null;
+        }
+
         $date = (string) request('date');
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             $historyQuery->whereDate('date', $date);
@@ -855,6 +871,8 @@ class HenkatenController extends Controller
             'originId' => $empOrigin,
             'historySort' => $historySort,
             'historyDirection' => $historyDirection,
+            'historyMonth' => $historyMonth,
+            'historyCategory' => in_array($category, Henkaten::CATEGORIES, true) ? $category : null,
             'historyPerPage' => $historyPerPage,
             'showAllHistory' => $showAllHistory,
             'lines' => Line::where('origin_id', $empOrigin)->orderBy('name')->get(),

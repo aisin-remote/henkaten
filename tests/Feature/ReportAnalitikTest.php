@@ -59,7 +59,7 @@ class ReportAnalitikTest extends TestCase
             ->assertSeeText('2,0 jam')
             ->assertSeeText('24,0 jam')
             ->assertSeeText('Leak berulang')
-            ->assertSee(route('history', ['originId' => $origin->id, 'type' => 'machine']));
+            ->assertSee(route('history', ['originId' => $origin->id, 'month' => '2026-10', 'type' => 'machine']));
     }
 
     public function test_report_tidak_membuka_data_origin_di_luar_hak_user(): void
@@ -89,6 +89,35 @@ class ReportAnalitikTest extends TestCase
             'originId' => $origin->id, 'month' => '2026-11',
         ]))->assertOk()->assertViewHas('totalRecords', 2)
             ->assertViewHas('paretoCategories', fn ($rows) => $rows->pluck('total', 'label')->all() === ['Cost Issue' => 2, 'Quality Issue' => 1]);
+    }
+
+    public function test_report_links_open_history_for_the_selected_month_and_chart_filter(): void
+    {
+        $origin = Origin::create(['name' => 'DC']);
+        $line = $this->buatLine($origin, 'DCAA01');
+        $other = $this->buatLine($origin, 'DCAA02');
+        $first = $this->lapor($line, 'machine', 'Cost Issue', 'Mulai bulan', '2026-11-01 00:00:00');
+        $last = $this->lapor($line, 'machine', 'Cost Issue', 'Akhir bulan', '2026-11-30 23:59:59');
+        $last->update(['categories' => ['Cost Issue', 'Quality Issue']]);
+        $this->lapor($other, 'man', 'Other', 'Cost Issue hanya di deskripsi', '2026-11-04 09:00:00');
+        $this->lapor($line, 'machine', 'Cost Issue', 'Sebelum periode', '2026-10-31 23:59:59');
+        $this->lapor($line, 'machine', 'Cost Issue', 'Setelah periode', '2026-12-01 00:00:00');
+
+        $period = ['originId' => $origin->id, 'month' => '2026-11'];
+        $report = $this->actingAs($this->buatUser($origin))->get(route('dashboard.report', $period))->assertOk();
+        foreach ([['type' => 'machine'], ['line' => $line->id], ['category' => 'Cost Issue']] as $filter) {
+            $url = route('history', $period + $filter);
+            $report->assertSee($url);
+            $history = $this->get($url)->assertOk()->assertViewHas('historyMonth', '2026-11')
+                ->assertSee('name="month" value="2026-11"', false);
+            $this->assertSame(2, $history->viewData('henkatenHistory')->total());
+            $this->assertSame([$last->id, $first->id], $history->viewData('henkatenHistory')->pluck('id')->all());
+            $this->assertStringContainsString('month=2026-11', $history->viewData('henkatenHistory')->url(2));
+        }
+
+        $url = route('history', $period + ['date' => '2026-11-30']);
+        $report->assertSee($url);
+        $this->get($url)->assertOk()->assertViewHas('henkatenHistory', fn ($rows) => $rows->sole()->id === $last->id);
     }
 
     public function test_durasi_dipisah_per_tahap_dan_mapping_man_tidak_menggandakan_rata_rata(): void

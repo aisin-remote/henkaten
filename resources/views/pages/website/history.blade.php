@@ -163,7 +163,9 @@
         <div class="card-header">
             <div>
                 <h4 class="card-title">Rincian history</h4>
-                <small class="text-muted">{{ number_format($historyTotal) }} kejadian · 10 data per halaman</small>
+                <small class="text-muted">{{ number_format($henkatenHistory->total()) }} kejadian
+                    @if ($historyMonth ?? null) · {{ \Carbon\Carbon::parse($historyMonth.'-01')->translatedFormat('F Y') }}@endif
+                </small>
             </div>
             <form action="{{ route('henkaten.export') }}" method="GET" class="history-export">
                 <input type="date" name="start_date" class="form-control form-control-sm" aria-label="Tanggal mulai" required>
@@ -198,6 +200,13 @@
                     <option value="{{ $type }}" @selected(request('type') === $type)>{{ strtoupper($type) }}</option>
                 @endforeach
             </select>
+            <select class="form-select form-select-sm" id="historyCategory" name="category" aria-label="Filter kategori">
+                <option value="">Semua kategori</option>
+                @foreach (\App\Models\Henkaten::CATEGORIES as $category)
+                    <option value="{{ $category }}" @selected(($historyCategory ?? null) === $category)>{{ $category }}</option>
+                @endforeach
+            </select>
+            <input type="month" class="form-control form-control-sm" id="historyMonth" name="month" value="{{ $historyMonth ?? '' }}" aria-label="Filter bulan">
             <input type="date" class="form-control form-control-sm" id="historyDate" name="date" value="{{ request('date') }}" aria-label="Filter tanggal">
             <select class="form-select form-select-sm" id="historyPerPage" name="per_page" aria-label="Jumlah data per halaman">
                 @foreach (['10', '25', '50', '100'] as $jumlah)
@@ -410,11 +419,20 @@
         $(function() {
             const filterForm = document.getElementById('historyFilterForm');
 
-            $('#historyLine, #historyType, #historyDate, #historyPerPage, #historyAction').on('change', function() {
+            const month = document.getElementById('historyMonth');
+            const date = document.getElementById('historyDate');
+            const conflictingDates = () => month.value && date.value && !date.value.startsWith(month.value + '-');
+
+            $('#historyLine, #historyType, #historyCategory, #historyMonth, #historyDate, #historyPerPage, #historyAction').on('change', function() {
+                if (conflictingDates()) {
+                    if (this === month) date.value = '';
+                    if (this === date) month.value = '';
+                }
                 filterForm.submit();
             });
             $('[data-history-date]').on('click', function() {
-                $('#historyDate').val(this.dataset.historyDate);
+                date.value = this.dataset.historyDate;
+                if (conflictingDates()) month.value = '';
                 filterForm.submit();
             });
             $('[data-saring]').on('click', function() {

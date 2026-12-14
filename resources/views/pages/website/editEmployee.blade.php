@@ -12,10 +12,7 @@
         };
         $skillRows = old('name') !== null
             ? collect(old('skill_name', []))->map(fn($name, $index) => ['name' => $name, 'level' => old("level.$index")])
-            : $skills->map(function ($row) use ($allSkills) {
-                $skill = $allSkills->firstWhere('id', $row->skill_id);
-                return ['name' => $skill?->name, 'level' => $skill?->level];
-            });
+            : $skills->map(fn($row) => ['name' => $row->skill?->name, 'level' => $row->skill?->level]);
     @endphp
 
     <form action="{{ route('employee.update', $employee->id) }}" method="POST" enctype="multipart/form-data" class="employee-detail-grid" id="employeeEditForm">

@@ -158,17 +158,15 @@ class EmployeeController extends Controller
         ]);
     }
 
-    public function active($originId = null)
+    public function active(CurrentAttendance $currentAttendance, $originId = null)
     {
         $originIds = json_decode(auth()->user()->origin_id, true);
         $empOrigin = $originId ?: (is_array($originIds) ? ($originIds[0] ?? null) : auth()->user()->origin_id);
         $now = Carbon::now();
-        $currentShifts = Shift::activeAt($now)->pluck('name')->all();
+        $currentShifts = Shift::activeAt($now);
 
-        $employees = EmployeeActive::with(['shift', 'employee', 'pos', 'line.position'])
-            ->plannedAt($now)
+        $employees = $currentAttendance->planning(EmployeeActive::with(['shift', 'employee', 'pos', 'line.position']), $now, $currentShifts)
             ->whereHas('line', fn ($line) => $line->active())
-            ->whereHas('shift', fn($query) => $query->whereIn('name', $currentShifts))
             ->whereHas('employee', fn($query) => $query->active()->where('origin_id', $empOrigin))
             ->get();
 
@@ -632,22 +630,6 @@ class EmployeeController extends Controller
             }
         }
 
-        // get all active from date
-        foreach ($employees as $employeeId) {
-            $startDate = EmployeeActive::select('active_from', 'expired_at')
-                ->where('employee_id',$employeeId)
-                ->whereDate('active_from', '<=', $endDate)
-                ->whereDate('expired_at', '>=', $activeFrom)
-                ->first();
-
-            // if the "active_from" date isnt outside the range or the data is empty, you cant create new records
-            if ($startDate) {
-                if (Carbon::parse($activeFrom)->between(Carbon::parse($startDate->active_from)->startOfWeek(), $startDate->expired_at)) {
-                    return redirect()->back()->with('error', 'Planning gagal dibuat, karyawan (' . $employeeId . ') sudah pernah didaftarkan dirange waktu ini!');
-                }
-            }
-        }
-
         try {
             DB::beginTransaction();
 
@@ -656,6 +638,7 @@ class EmployeeController extends Controller
                 throw new \DomainException('Line nonaktif tidak bisa dipakai untuk planning baru.');
             }
             $this->ensureActivePlanningEmployees($line, array_filter([...$employees, $picId, $mhId]));
+            $this->ensureOperatorsAreUnassigned($employees, $activeFrom, $endDate);
 
             $conflict = EmployeeActive::findPositionConflict(
                 $request->line,
@@ -740,6 +723,26 @@ class EmployeeController extends Controller
         }
     }
 
+    private function ensureOperatorsAreUnassigned(array $ids, string $from, string $until, array $ignore = []): void
+    {
+        if ($ids === []) {
+            return;
+        }
+
+        $conflict = EmployeeActive::with(['employee:id,name', 'line:id,name', 'shift:id,name'])
+            ->whereIn('employee_id', $ids)
+            ->whereDate('active_from', '<=', $until)->whereDate('expired_at', '>=', $from)
+            ->when($ignore, fn ($query) => $query->whereNotIn('id', $ignore))
+            ->orderBy('id')->lockForUpdate()->first();
+        if ($conflict) {
+            throw new \DomainException(sprintf(
+                '%s sudah dijadwalkan di %s (%s) pada periode yang bertumpang tindih.',
+                $conflict->employee?->name ?? 'Operator', $conflict->line?->name ?? 'line lain',
+                $conflict->shift?->displayLabel() ?? '-'
+            ));
+        }
+    }
+
     private function planningSkillError(Line $line, array $employees, array $positionNumbers): ?string
     {
         if ($employees === []) {
@@ -792,7 +795,7 @@ class EmployeeController extends Controller
                 }
 
                 $this->applyPlanningOperators($line, $scope + ['expired_at' => $expiredAt], $current, $data['pos_id'], $data['employee_id']);
-            });
+            }, 3);
 
             return back()->with('success', 'Operator planning berhasil diperbarui!');
         } catch (\DomainException $error) {
@@ -845,6 +848,7 @@ class EmployeeController extends Controller
             throw new \DomainException('Line nonaktif tidak bisa menerima penempatan baru.');
         }
         $this->ensureActivePlanningEmployees($line, $newEmployees);
+        $this->ensureOperatorsAreUnassigned($newEmployees, $period['active_from'], $period['expired_at'], $current->modelKeys());
 
         $removed = $current->whereNotIn('id', $retained->pluck('id'));
         foreach ($removed as $assignment) {
@@ -945,7 +949,7 @@ class EmployeeController extends Controller
         return back()->with('success', $changed ? 'Tim planning berhasil diperbarui.' : 'Tidak ada perubahan tim planning.');
     }
 
-    public function editPlanning($line, $shift, $expired, $newShift, $newLine = null)
+    public function editPlanning(DashboardNotifier $notifier, $line, $shift, $expired, $newShift, $newLine = null)
     {
         if (empty($shift)) {
             return response()->json([
@@ -1122,6 +1126,9 @@ class EmployeeController extends Controller
                     'line_id' => $newLineId,
                 ]);
 
+            if (!$isSamePlanning) {
+                $notifier->afterCommit();
+            }
             DB::commit();
 
             return response()->json([
@@ -1272,14 +1279,12 @@ class EmployeeController extends Controller
 
     public function employeeEdit($id)
     {
-        // Mengambil data karyawan berdasarkan ID
-        $employee = Employee::find($id);
-        $skills = EmployeeSkill::where('employee_id', $id)->get();
-        $allSkills = Skill::select('id', 'name', 'level')->get();
-        $nameSkills = Skill::select('name')->groupBy('name')->get();
+        $employee = Employee::findOrFail($id);
+        $skills = $employee->employeeSkill()->with('skill:id,name,level')->get();
+        $nameSkills = Skill::where('origin_id', $employee->origin_id)
+            ->select('name')->distinct()->orderBy('name')->get();
 
-        // Mengirim data karyawan ke view edit
-        return view('pages.website.editEmployee', compact('employee', 'skills', 'allSkills', 'nameSkills'));
+        return view('pages.website.editEmployee', compact('employee', 'skills', 'nameSkills'));
     }
 
     public function getSkill(Request $request)
