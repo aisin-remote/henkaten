@@ -21,7 +21,7 @@ use App\Http\Controllers\themeController;
 use App\Http\Controllers\YellController;
 use App\Http\Controllers\WhatsAppDeliveryController;
 use App\Http\Controllers\TrialController;
-use App\Http\Middleware\EnsureOriginActive;
+use App\Http\Middleware\EnsureOriginAccess;
 use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\Yell;
@@ -55,14 +55,14 @@ Route::middleware(['guest'])->group(function () {
     Route::post('/register', [RegisterController::class, 'store'])->name('register.store');
 });
 
-Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
+Route::middleware(['auth', EnsureOriginAccess::class])->group(function () {
     Route::get('/trial', function () {
         abort_unless(auth()->user()->isTrial(), 403);
 
         return response()->view('pages.trial.index')->header('Cache-Control', 'no-store, private');
-    })->withoutMiddleware(EnsureOriginActive::class)->name('trial.index');
+    })->withoutMiddleware(EnsureOriginAccess::class)->name('trial.index');
     Route::post('/trial/render', [TrialController::class, 'render'])
-        ->withoutMiddleware(EnsureOriginActive::class)->name('trial.render');
+        ->withoutMiddleware(EnsureOriginAccess::class)->name('trial.render');
     Route::get('/operational-context/{originId}', [OperationalContextController::class, 'show'])->name('operational.context');
 
     // default routes
@@ -73,9 +73,9 @@ Route::middleware(['auth', EnsureOriginActive::class])->group(function () {
     Route::patch('/origins/{origin}/status', [OriginController::class, 'updateStatus'])->name('origins.status');
     Route::put('/origins/{origin}/whatsapp', [OriginController::class, 'updateWhatsApp'])->name('origins.whatsapp');
     Route::get('/planning-rotation', [PlanningRotationController::class, 'index'])
-        ->withoutMiddleware(EnsureOriginActive::class)->name('planning-rotation.index');
+        ->withoutMiddleware(EnsureOriginAccess::class)->name('planning-rotation.index');
     Route::put('/planning-rotation', [PlanningRotationController::class, 'update'])
-        ->withoutMiddleware(EnsureOriginActive::class)->name('planning-rotation.update');
+        ->withoutMiddleware(EnsureOriginAccess::class)->name('planning-rotation.update');
 
     Route::get('line/employees', [EmployeeController::class, 'getEmployees'])->name('line.employees');
 

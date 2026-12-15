@@ -28,21 +28,24 @@ use Illuminate\Validation\ValidationException;
 class EmployeeController extends Controller
 {
 
+    /**
+     * Origin yang sedang dibuka. originId dari URL cuma dipakai kalau memang
+     * milik akun ini; sebelumnya dipakai apa adanya, sehingga
+     * /employee/<origin orang lain> menampilkan karyawan plant tersebut.
+     *
+     * @return array{0: ?string, 1: ?Origin}
+     */
+    private function originDibuka($originId): array
+    {
+        $empOrigin = auth()->user()->originTerpilih($originId);
+
+        return [$empOrigin, $empOrigin ? Origin::find($empOrigin) : null];
+    }
+
     public function index(Request $request, $originId = null)
     {
         // Get the origin id from the authenticated user
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
-                $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
-                $origins = Origin::where('id', $empOrigin)->first();
-            }else{
-                $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-                $origins = Origin::where('id', $empOrigin)->first();
-            }
-        }else{
-            $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-            $origins = Origin::where('id', $empOrigin)->first();
-        }
+        [$empOrigin, $origins] = $this->originDibuka($originId);
 
         $employees = Employee::where('origin_id', $empOrigin);
         $totalEmployees = (clone $employees)->count();
@@ -110,18 +113,7 @@ class EmployeeController extends Controller
     public function attendance(CurrentAttendance $currentAttendance, $originId = null)
     {
         // Get the origin id from the authenticated user
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
-                $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
-                $origins = Origin::where('id', $empOrigin)->first();
-            }else{
-                $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-                $origins = Origin::where('id', $empOrigin)->first();
-            }
-        }else{
-            $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-            $origins = Origin::where('id', $empOrigin)->first();
-        }
+        [$empOrigin, $origins] = $this->originDibuka($originId);
 
         $now = Carbon::now();
         $currentShifts = Shift::activeAt($now);
@@ -160,8 +152,10 @@ class EmployeeController extends Controller
 
     public function active(CurrentAttendance $currentAttendance, $originId = null)
     {
-        $originIds = json_decode(auth()->user()->origin_id, true);
-        $empOrigin = $originId ?: (is_array($originIds) ? ($originIds[0] ?? null) : auth()->user()->origin_id);
+        // Halaman ini dulu jatuh ke origin pertama kalau tidak ada pilihan;
+        // dipertahankan supaya yang berubah cuma penolakan origin asing.
+        [$empOrigin] = $this->originDibuka($originId);
+        $empOrigin ??= auth()->user()->daftarOrigin()[0] ?? null;
         $now = Carbon::now();
         $currentShifts = Shift::activeAt($now);
 
@@ -435,18 +429,7 @@ class EmployeeController extends Controller
     public function employeePlanning(Request $request, $originId = null)
     {
         // get origin id
-        if(json_decode(auth()->user()->origin_id)){
-            if(count(json_decode(auth()->user()->origin_id)) == 1){
-                $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
-                $origins = Origin::where('id', $empOrigin)->first();
-            }else{
-                $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-                $origins = Origin::where('id', $empOrigin)->first();
-            }
-        }else{
-            $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-            $origins = Origin::where('id', $empOrigin)->first();
-        }
+        [$empOrigin, $origins] = $this->originDibuka($originId);
         
         // get selected planning week
         $selectedDate = Carbon::parse($request->query('active_from', Carbon::now()->toDateString()));

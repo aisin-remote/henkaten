@@ -222,18 +222,10 @@ class DashboardController extends Controller
 
     private function dashboardOrigin($originId): array
     {
-        $user = auth()->user();
-        $originIds = array_map('strval', $user->activeOriginIds());
-        $requestedOrigin = $originId === null ? null : (string) $originId;
-
-        if (count($originIds) === 1) {
-            $empOrigin = $originIds[0];
-        } elseif ($requestedOrigin && in_array($requestedOrigin, $originIds, true)) {
-            $empOrigin = $requestedOrigin;
-        } else {
-            $cookieOrigin = (string) request()->cookie('origin', '');
-            $empOrigin = in_array($cookieOrigin, $originIds, true) ? $cookieOrigin : null;
-        }
+        // Satu aturan, satu tempat: EmployeeController memakai yang sama lewat
+        // User::originTerpilih(). Disalin dua kali, salah satunya pasti
+        // ketinggalan saat aturannya berubah -- dan ini aturan hak akses.
+        $empOrigin = auth()->user()->originTerpilih($originId, hanyaAktif: true);
 
         return [$empOrigin, $empOrigin ? Origin::where('id', $empOrigin)->first() : null];
     }
@@ -297,18 +289,13 @@ class DashboardController extends Controller
 
     public function indexLine($originId = null)
     {
-        // get origin id
-        if (json_decode(auth()->user()->origin_id)) {
-            if (count(json_decode(auth()->user()->origin_id)) == 1) {
-                $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
-                $origins = Origin::where('id', $empOrigin)->first();
-            } else {
-                $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-                $origins = Origin::where('id', $empOrigin)->first();
-            }
-        } else {
-            $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-            $origins = Origin::where('id', $empOrigin)->first();
+        // Lewat dashboardOrigin(), seperti index(): blok lama memakai $originId
+        // dari URL apa adanya, sehingga /lineDashboard/<origin orang lain>
+        // menampilkan daftar line milik origin itu.
+        [$empOrigin, $origins] = $this->dashboardOrigin($originId);
+
+        if ($origins == null) {
+            return $this->portal();
         }
 
         $now = Carbon::now();

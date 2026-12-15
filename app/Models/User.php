@@ -81,6 +81,36 @@ class User extends Authenticatable
         return is_array($daftar) ? $daftar : array_filter([$mentah]);
     }
 
+    /**
+     * Origin yang sedang dibuka akun ini. $diminta (dari URL) HANYA dipakai
+     * kalau memang salah satu origin milik akun ini; kalau bukan, diabaikan
+     * dan jatuh ke pilihan terakhir di cookie. Tanpa penyaringan itu originId
+     * di URL jadi cara membuka data plant lain -- halaman employee, planning,
+     * dan attendance pernah begitu.
+     *
+     * $hanyaAktif menutup origin yang sedang dinonaktifkan. Dashboard memakai
+     * itu (origin nonaktif harus jatuh ke portal), halaman employee tidak --
+     * di sana origin nonaktif sudah ditolak EnsureOriginAccess lebih dulu.
+     */
+    public function originTerpilih($diminta = null, bool $hanyaAktif = false): ?string
+    {
+        $milik = array_map('strval', $hanyaAktif ? $this->activeOriginIds() : $this->daftarOrigin());
+        if ($milik === []) {
+            return null;
+        }
+        if (count($milik) === 1) {
+            return $milik[0];
+        }
+        $diminta = $diminta === null ? null : (string) $diminta;
+        if ($diminta !== null && in_array($diminta, $milik, true)) {
+            return $diminta;
+        }
+
+        $cookie = (string) request()->cookie('origin', '');
+
+        return in_array($cookie, $milik, true) ? $cookie : null;
+    }
+
     public function activeOriginIds(): array
     {
         $assigned = $this->daftarOrigin();
