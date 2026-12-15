@@ -415,6 +415,7 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ asset('js/henkaten-photo-upload.js') }}?v={{ filemtime(public_path('js/henkaten-photo-upload.js')) }}"></script>
     <script>
         $(function() {
             const filterForm = document.getElementById('historyFilterForm');

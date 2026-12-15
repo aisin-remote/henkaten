@@ -145,7 +145,7 @@
                                 <label class="hk-label" for="history-photo-{{ $henkaten->id }}">Dokumen pendukung
                                     <span class="hk-opsional">opsional</span>
                                 </label>
-                                <input class="form-control" id="history-photo-{{ $henkaten->id }}" type="file" name="photo">
+                                <input class="form-control" id="history-photo-{{ $henkaten->id }}" type="file" name="photo" data-henkaten-photo>
                             </div>
                         </section>
                     </div>

@@ -286,7 +286,7 @@
                                         Dokumen pendukung <span class="hk-opsional">opsional</span>
                                     </label>
                                     <input class="form-control" type="file" id="{{ $modal['modalId'] }}Photo"
-                                        name="photo">
+                                        name="photo" data-henkaten-photo>
                                 </div>
                             </div>
                         </div>
@@ -1192,7 +1192,7 @@
                                             <label for="{{ $photoId }}" class="form-label">Dokumen pendukung
                                                 <span class="hk-opsional">opsional</span></label>
                                             <input class="form-control" id="{{ $photoId }}" type="file"
-                                                name="photo">
+                                                name="photo" data-henkaten-photo>
                                         </div>
                                     </div>
 
@@ -1369,6 +1369,7 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ asset('js/henkaten-photo-upload.js') }}?v={{ filemtime(public_path('js/henkaten-photo-upload.js')) }}"></script>
     <script src="{{ asset('js/machine-map-live.js') }}?v={{ filemtime(public_path('js/machine-map-live.js')) }}"></script>
     <script>
         /*

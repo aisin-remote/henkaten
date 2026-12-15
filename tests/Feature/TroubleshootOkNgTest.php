@@ -114,6 +114,8 @@ class TroubleshootOkNgTest extends TestCase
 
         $html = $this->actingAs($this->user)->get($historyUrl)->assertOk()->getContent();
 
+        $this->assertStringContainsString('/js/henkaten-photo-upload.js?', $html);
+        $this->assertMatchesRegularExpression('/<input[^>]*id="history-photo-'.preg_quote($this->henkaten->id, '/').'"[^>]*name="photo"[^>]*data-henkaten-photo/', $html);
         $this->assertStringContainsString('data-bs-target="#historyTroubleshoot-' . $this->henkaten->id . '"', $html);
         $this->assertStringContainsString('name="history_henkaten_id" value="' . $this->henkaten->id . '"', $html);
         $this->assertStringNotContainsString('>Menunggu Troubleshoot</span>', $html);
@@ -215,6 +217,19 @@ class TroubleshootOkNgTest extends TestCase
         // id yang sama muncul dua kali itu HTML tidak sah
         $this->assertSame(1, substr_count($html, 'id="part_list"'));
         $this->assertSame(1, substr_count($html, 'id="pic_quality_list"'));
+    }
+
+    public function test_foto_baru_dan_troubleshoot_di_line_memakai_kompresi(): void
+    {
+        $html = $this->actingAs($this->user)
+            ->get(route('dashboard.line', ['lineId' => $this->henkaten->line_id, 'originId' => $this->user->origin_id]))
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString('/js/henkaten-photo-upload.js?', $html);
+        foreach (['storeHenkaten', 'troubleshootHenkaten'] as $action) {
+            $url = preg_quote(route('dashboard.'.$action), '~');
+            $this->assertMatchesRegularExpression('~<form[^>]*action="'.$url.'"[^>]*>(?:(?!</form>).)*name="photo" data-henkaten-photo~s', $html);
+        }
     }
 
     public function test_halaman_line_tidak_lagi_memakai_select_untuk_ok_ng(): void
