@@ -162,7 +162,7 @@
 @push('scripts')
     <script>
         $(function() {
-            const origin = localStorage.getItem('origin_id') || @json($origin->id ?? null);
+            const origin = @json($origin->id);
             // Detail abnormality di kartu bahan meeting pagi. Modalnya menunggu
             // di <template> sampai diklik — lihat pastikanModal() di layout.
             $(document).on('click', '.meeting-baris .detail', function() {
@@ -171,6 +171,9 @@
                 window.openBsModal(`${id}Detail`);
             });
             function notify(status, message, modal) {
+                if (typeof message !== 'string' || !message.trim()) {
+                    message = status === 'success' ? 'Data berhasil disimpan.' : 'Data tidak dapat disimpan. Silakan coba lagi atau hubungi admin.';
+                }
                 iziToast[status === 'success' ? 'success' : 'error']({ title: status === 'success' ? 'Berhasil' : 'Gagal', message, position: 'bottomRight' });
                 if (!modal) return;
                 const feedback = document.querySelector(modal + ' [data-modal-feedback]');

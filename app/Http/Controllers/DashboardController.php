@@ -775,321 +775,91 @@ class DashboardController extends Controller
 
     public function selectSupervisor(Request $request, $id)
     {
-        // get origin id
-        if (json_decode(auth()->user()->origin_id)) {
-            if (count(json_decode(auth()->user()->origin_id)) == 1) {
-                $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            } else {
-                $empOrigin = $request->origin;
-            }
-        } else {
-            $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
-        }
-
-        $pic = $id;
-        if ($pic == 0) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Pilih karyawan yang tersedia!',
-            ]);
-        }
-
-        // get current pivot
-        $current_date = Carbon::now()->toDateString();
-        $pivot = Pivot::where('active_date', $current_date)
-                        ->where('origin_id', $empOrigin)
-                        ->first();
-
-        $employee = Employee::active()->where('id', $pic)->where('origin_id', $empOrigin)->first();
-        if (! $employee) {
-            return response()->json(
-                [
-                    'status' => 'error',
-                    'message' => 'karyawan tidak terdaftar!',
-                ],
-                404
-            );
-        }
-
-        if (! $pivot) {
-            try {
-                DB::beginTransaction();
-
-                // insert new data if pivot table is empty
-                Pivot::create([
-                    'origin_id' => $empOrigin,
-                    'supervisor_id' => $pic,
-                    'active_date' => $current_date,
-                ]);
-
-                DB::commit();
-
-                // insert the value into session
-                session(['selected_supervisor' => $pic]);
-            } catch (\Throwable $th) {
-                DB::rollBack();
-
-                return response()->json(
-                    [
-                        'status' => 'error',
-                        'message' => $th,
-                    ], 500);
-            }
-        } else {
-            try {
-                DB::beginTransaction();
-
-                $pivot->update([
-                    'supervisor_id' => $pic,
-                ]);
-
-                DB::commit();
-            } catch (\Throwable $th) {
-                DB::rollBack();
-
-                return response()->json(
-                    [
-                        'status' => 'error',
-                        'message' => $th,
-                    ], 500);
-            }
-        }
-
-        // push to websocket
-        $this->pushData(true);
-        // $this->mqttConnect('update' , '1');
-
-        return response()->json(
-            [
-                'status' => 'success',
-                'message' => 'Supervisor berhasil ditambahkan!',
-                'name' => $employee->name,
-                'photo' => $employee->photo,
-                'role' => $employee->role,
-                'npk' => $employee->npk,
-            ],
-            200
-        );
+        return $this->selectBriefingPerson($request, $id, 'supervisor');
     }
 
     public function selectFirstPic(Request $request, $id)
     {
-        // get origin id
-        if (json_decode(auth()->user()->origin_id)) {
-            if (count(json_decode(auth()->user()->origin_id)) == 1) {
-                $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            } else {
-                $empOrigin = $request->origin;
-            }
-        } else {
-            $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
-        }
-
-        $pic = $id;
-        if ($pic == 0) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Pilih karyawan yang tersedia!',
-            ]);
-        }
-
-        if (Pivot::briefingPerson($empOrigin, 'secondPic', now()->toDateString())?->id === $pic) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Karyawan ini sudah menjadi Leader 1 atau Leader 2.',
-            ]);
-        }
-
-        // get current pivot
-        $current_date = Carbon::now()->toDateString();
-        $pivot = Pivot::where('active_date', $current_date)
-                        ->where('origin_id', $empOrigin)
-                        ->first();
-
-        $employee = Employee::active()->where('id', $pic)->where('origin_id', $empOrigin)->first();
-        if (! $employee) {
-            return response()->json(
-                [
-                    'status' => 'error',
-                    'message' => 'karyawan tidak terdaftar!',
-                ],
-                404
-            );
-        }
-
-        if (! $pivot) {
-            try {
-                DB::beginTransaction();
-
-                // insert new data if pivot table is empty
-                Pivot::create([
-                    'origin_id' => $empOrigin,
-                    'first_pic_id' => $pic,
-                    'active_date' => $current_date,
-                ]);
-
-                DB::commit();
-
-                // insert the value into session
-                session(['selected_pic1' => $pic]);
-            } catch (\Throwable $th) {
-                DB::rollBack();
-
-                return response()->json(
-                    [
-                        'status' => 'error',
-                        'message' => $th,
-                    ],
-                    500
-                );
-            }
-        } else {
-            try {
-                DB::beginTransaction();
-
-                $pivot->update([
-                    'first_pic_id' => $pic,
-                ]);
-
-                DB::commit();
-            } catch (\Throwable $th) {
-                DB::rollBack();
-
-                return response()->json(
-                    [
-                        'status' => 'error',
-                        'message' => $th,
-                    ],
-                    500
-                );
-            }
-        }
-
-        // push to websocket
-        $this->pushData(true);
-        // $this->mqttConnect('update' , '1');
-
-        return response()->json(
-            [
-                'status' => 'success',
-                'message' => 'Leader 1 berhasil ditambahkan!',
-                'name' => $employee->name,
-                'photo' => $employee->photo,
-                'role' => $employee->role,
-                'npk' => $employee->npk,
-            ],
-            200
-        );
+        return $this->selectBriefingPerson($request, $id, 'firstPic');
     }
 
     public function selectSecondPic(Request $request, $id)
     {
-        // get origin id
-        if (json_decode(auth()->user()->origin_id)) {
-            if (count(json_decode(auth()->user()->origin_id)) == 1) {
-                $empOrigin = json_decode(auth()->user()->origin_id)[0];
-            } else {
-                $empOrigin = $request->origin;
-            }
-        } else {
-            $empOrigin = $request->origin ? $request->origin : auth()->user()->origin_id;
+        return $this->selectBriefingPerson($request, $id, 'secondPic');
+    }
+
+    private function selectBriefingPerson(Request $request, string $id, string $relation)
+    {
+        [$column, $label, $roles, $sessionKey, $otherLeader] = match ($relation) {
+            'supervisor' => ['supervisor_id', 'Supervisor', ['SPV'], 'selected_supervisor', null],
+            'firstPic' => ['first_pic_id', 'Leader 1', ['Leader', 'JP'], 'selected_pic1', 'secondPic'],
+            'secondPic' => ['second_pic_id', 'Leader 2', ['Leader', 'JP'], 'selected_pic2', 'firstPic'],
+        };
+
+        $requestedOrigin = $request->input('origin');
+        if ($requestedOrigin !== null && !is_string($requestedOrigin)) {
+            return response()->json(['status' => 'error', 'message' => 'Origin briefing tidak valid.'], 422);
+        }
+        $origin = $request->user()->originTerpilih($requestedOrigin, hanyaAktif: true);
+
+        if (!$origin || ($requestedOrigin !== null && $requestedOrigin !== $origin)) {
+            return response()->json(['status' => 'error', 'message' => 'Origin briefing tidak tersedia. Muat ulang dashboard.'], 403);
         }
 
-        $pic = $id;
-        if ($pic == 0) {
+        if ($id === '0') {
+            return response()->json(['status' => 'error', 'message' => 'Pilih karyawan terlebih dahulu.'], 422);
+        }
+
+        try {
+            $employee = DB::transaction(function () use ($origin, $id, $column, $roles, $otherLeader) {
+                // Serialize changes to the briefing for this origin.
+                if (!Origin::active()->whereKey($origin)->lockForUpdate()->first()) {
+                    throw new \DomainException('Origin briefing tidak tersedia.');
+                }
+
+                $employee = Employee::active()->whereKey($id)->where('origin_id', $origin)
+                    ->whereIn('role', $roles)->lockForUpdate()->first();
+                if (!$employee) {
+                    throw new \DomainException('Karyawan tidak terdaftar, tidak aktif, atau jabatannya tidak sesuai.');
+                }
+
+                $date = Carbon::now()->toDateString();
+                if ($otherLeader && Pivot::briefingPerson($origin, $otherLeader, $date)?->id === $id) {
+                    throw new \DomainException('Karyawan ini sudah menjadi Leader 1 atau Leader 2.');
+                }
+
+                $pivot = Pivot::where('origin_id', $origin)->where('active_date', $date)
+                    ->latest('updated_at')->lockForUpdate()->first()
+                    ?? new Pivot(['origin_id' => $origin, 'active_date' => $date]);
+
+                if (!$pivot->fill([$column => $id])->save()) {
+                    throw new \RuntimeException('Briefing assignment was not saved.');
+                }
+
+                return $employee;
+            }, 3);
+        } catch (\DomainException $exception) {
+            return response()->json(['status' => 'error', 'message' => $exception->getMessage()], 422);
+        } catch (\Throwable $exception) {
+            report($exception);
+
             return response()->json([
                 'status' => 'error',
-                'message' => 'Pilih karyawan yang tersedia!',
-            ]);
+                'message' => 'Gagal menyimpan '.$label.'. Silakan coba lagi. Jika masih gagal, hubungi admin untuk memeriksa log server.',
+            ], 500);
         }
 
-        if (Pivot::briefingPerson($empOrigin, 'firstPic', now()->toDateString())?->id === $pic) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Karyawan ini sudah menjadi Leader 1 atau Leader 2.',
-            ]);
-        }
-
-        // get current pivot
-        $current_date = Carbon::now()->toDateString();
-        $pivot = Pivot::where('active_date', $current_date)
-                        ->where('origin_id', $empOrigin)
-                        ->first();
-
-        $employee = Employee::active()->where('id', $pic)->where('origin_id', $empOrigin)->first();
-        if (! $employee) {
-            return response()->json(
-                [
-                    'status' => 'error',
-                    'message' => 'karyawan tidak terdaftar!',
-                ],
-                404
-            );
-        }
-
-        if (! $pivot) {
-            try {
-                DB::beginTransaction();
-
-                // insert new data if pivot table is empty
-                Pivot::create([
-                    'origin_id' => $empOrigin,
-                    'second_pic_id' => $pic,
-                    'active_date' => $current_date,
-                ]);
-
-                DB::commit();
-
-                // insert the value into session
-                session(['selected_pic2' => $pic]);
-            } catch (\Throwable $th) {
-                DB::rollBack();
-
-                return response()->json(
-                    [
-                        'status' => 'error',
-                        'message' => $th,
-                    ],
-                    500
-                );
-            }
-        } else {
-            try {
-                DB::beginTransaction();
-
-                $pivot->update([
-                    'second_pic_id' => $pic,
-                ]);
-
-                DB::commit();
-            } catch (\Throwable $th) {
-                DB::rollBack();
-
-                return response()->json(
-                    [
-                        'status' => 'error',
-                        'message' => $th,
-                    ],
-                    500
-                );
-            }
-        }
-
-        // push to websocket
+        session([$sessionKey => $id]);
         $this->pushData(true);
-        // $this->mqttConnect('update' , '1');
 
-        return response()->json(
-            [
-                'status' => 'success',
-                'message' => 'Leader 2 berhasil ditambahkan!',
-                'name' => $employee->name,
-                'photo' => $employee->photo,
-                'role' => $employee->role,
-                'npk' => $employee->npk,
-            ],
-            200
-        );
+        return response()->json([
+            'status' => 'success',
+            'message' => $label.' berhasil ditambahkan!',
+            'name' => $employee->name,
+            'photo' => $employee->photo,
+            'role' => $employee->role,
+            'npk' => $employee->npk,
+        ]);
     }
 
     public function safetyThemeHistory($originId = null)
