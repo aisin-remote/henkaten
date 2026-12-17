@@ -117,8 +117,7 @@
                     const validationMessage = result.errors ? Object.values(result.errors).flat()[0] : null;
                     throw new Error(validationMessage || result.message || 'Gagal mengubah yel-yel.');
                 }
-                window.appToast('success', result.message || 'Yel-yel berhasil diubah.');
-                setTimeout(() => window.location.reload(), 500);
+                window.appReloadWithToast(result.message || 'Yel-yel berhasil diubah.');
             } catch (error) {
                 yellEditFeedback.textContent = error.message;
                 yellEditFeedback.classList.remove('d-none');

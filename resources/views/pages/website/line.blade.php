@@ -1409,11 +1409,15 @@
                 data: {
                     onOffSwitch: formDataVal
                 },
-                success: function() {
-                    window.location.reload();
+                success: function(data) {
+                    if (data.status === 'success') {
+                        window.appReloadWithToast(data.message || 'Status line berhasil diperbarui.');
+                    } else {
+                        window.appToast('error', data.message || 'Status line gagal diperbarui.');
+                    }
                 },
                 error: function(error) {
-                    console.error('Gagal:', error);
+                    window.appToast('error', error.responseJSON?.message || 'Status line gagal diperbarui.');
                 }
             });
         } else {

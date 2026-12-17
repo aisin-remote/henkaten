@@ -88,8 +88,7 @@
                 const response = await fetch(`{{ url('/skill/edit') }}/${encodeURIComponent(oldName)}/${encodeURIComponent(newName)}?origin={{ urlencode($originId) }}`);
                 const result = await response.json();
                 if (!response.ok || result.status !== 'success') throw new Error(result.message || 'Gagal mengubah skill.');
-                window.appToast('success', result.message || 'Skill berhasil diubah.');
-                setTimeout(() => window.location.reload(), 500);
+                window.appReloadWithToast(result.message || 'Skill berhasil diubah.');
             } catch (error) {
                 skillEditFeedback.textContent = error.message;
                 skillEditFeedback.classList.remove('d-none');

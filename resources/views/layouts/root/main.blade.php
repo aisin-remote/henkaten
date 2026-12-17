@@ -170,6 +170,8 @@
         })();
     </script>
 
+    <script src="{{ asset('js/reload-toast.js') }}?v={{ filemtime(public_path('js/reload-toast.js')) }}"></script>
+
     {{--
         Tidak lagi dimuat (milik template Modernize, sudah tidak ada markup-nya):
         app.min.js, app.horizontal.init.js, sidebarmenu.js, custom.js, dashboard.js,

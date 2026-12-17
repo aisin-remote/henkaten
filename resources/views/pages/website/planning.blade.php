@@ -756,15 +756,7 @@
                             position: 'bottomRight'
                         });
                     }
-                    iziToast.success({
-                        title: 'Berhasil',
-                        message: d.message,
-                        position: 'bottomRight'
-                    });
-                    // papan disusun di server, jadi dimuat ulang agar selnya pindah
-                    setTimeout(function() {
-                        location.reload();
-                    }, 700);
+                    window.appReloadWithToast(d.message || 'Planning berhasil diperbarui.');
                 })
                 .catch(function(err) {
                     tombol.disabled = false;

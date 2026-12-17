@@ -86,9 +86,7 @@
 
             function finish(data) {
                 if (data.status === 'success') {
-                    localStorage.setItem('notifStatus', data.status);
-                    localStorage.setItem('notifMessage', data.message);
-                    location.reload();
+                    window.appReloadWithToast(data.message || 'Absensi berhasil diperbarui.');
                 } else notif(data.status || 'error', data.message || 'Permintaan gagal.');
             }
 
@@ -150,20 +148,6 @@
                 requestAttendance(npk);
             });
 
-            // Pesan sisa dari muat ulang sebelumnya — SENGAJA paling akhir, dan
-            // dibungkus try/catch: kalau ini gagal, handler di atas sudah
-            // terpasang dan tombolnya tetap hidup.
-            try {
-                const savedStatus = localStorage.getItem('notifStatus');
-                const savedMessage = localStorage.getItem('notifMessage');
-                if (savedStatus && savedMessage) {
-                    notif(savedStatus, savedMessage);
-                    localStorage.removeItem('notifStatus');
-                    localStorage.removeItem('notifMessage');
-                }
-            } catch (e) {
-                console.warn('Gagal menampilkan notifikasi tersimpan:', e);
-            }
         });
     </script>
 @endpush
