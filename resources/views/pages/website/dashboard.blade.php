@@ -190,8 +190,15 @@
                 $.get(url + '/' + encodeURIComponent(id), { origin }).done(function(data) {
                     if (data.status === 'success') {
                         bootstrap.Modal.getOrCreateInstance(document.querySelector(modal)).hide();
+                        if (document.body.hasAttribute('data-trial-account')) return;
+
+                        const card = document.querySelector(`.topcard-shift-person[data-bs-target="${modal}"]`);
+                        if (card) {
+                            card.querySelector('strong').textContent = data.name;
+                            card.querySelector('small').textContent = data.npk;
+                        }
                         notify('success', data.message);
-                        setTimeout(() => location.reload(), 500);
+                        document.dispatchEvent(new CustomEvent('henkaten:dashboard-updated'));
                     } else {
                         notify('error', data.message || 'Data tidak dapat disimpan.', modal);
                     }

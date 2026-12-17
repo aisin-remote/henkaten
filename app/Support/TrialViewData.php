@@ -213,6 +213,10 @@ class TrialViewData
             'withoutSkill' => $masterEmployee->filter(fn ($e) => $e->employeeSkill->isEmpty())->count(), 'newThisMonth' => $masterEmployee->count(),
             'totalLines' => $lines->count(), 'totalPositions' => $lines->sum(fn ($l) => $l->position->count()), 'withCoordinates' => $lines->count(),
         ];
+        if ($page === 'dashboard') {
+            $data['employees'] = $masterEmployee->where('status', 'active')->whereIn('role', ['Leader', 'LDR', 'JP', 'SPV']);
+            $data['supervisors'] = $masterEmployee->where('status', 'active')->where('role', 'SPV');
+        }
         if ($page === 'skillMatrix') {
             $data['skills'] = $docs('skillMatrix');
             $data['showDocuments'] = request()->query('tab') === 'dokumen';

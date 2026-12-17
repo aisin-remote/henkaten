@@ -147,7 +147,7 @@ class DashboardController extends Controller
             'employees' => Employee::select('id', 'name')
                 ->active()
                 ->where('origin_id', $empOrigin)
-                ->whereIn('role', ['Leader', 'JP'])
+                ->whereIn('role', ['Leader', 'JP', 'SPV'])
                 ->get(),
             'supervisors' => Employee::select('id', 'name')
                 ->active()
@@ -792,8 +792,8 @@ class DashboardController extends Controller
     {
         [$column, $label, $roles, $sessionKey, $otherLeader] = match ($relation) {
             'supervisor' => ['supervisor_id', 'Supervisor', ['SPV'], 'selected_supervisor', null],
-            'firstPic' => ['first_pic_id', 'Leader 1', ['Leader', 'JP'], 'selected_pic1', 'secondPic'],
-            'secondPic' => ['second_pic_id', 'Leader 2', ['Leader', 'JP'], 'selected_pic2', 'firstPic'],
+            'firstPic' => ['first_pic_id', 'Leader 1', ['Leader', 'JP', 'SPV'], 'selected_pic1', 'secondPic'],
+            'secondPic' => ['second_pic_id', 'Leader 2', ['Leader', 'JP', 'SPV'], 'selected_pic2', 'firstPic'],
         };
 
         $requestedOrigin = $request->input('origin');
@@ -854,7 +854,7 @@ class DashboardController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => $label.' berhasil ditambahkan!',
+            'message' => $label.' berhasil diperbarui!',
             'name' => $employee->name,
             'photo' => $employee->photo,
             'role' => $employee->role,

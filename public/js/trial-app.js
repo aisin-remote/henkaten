@@ -104,6 +104,8 @@ async function mutate(url,data) {
     else if(/\/dashboard\/select(FirstPic|SecondPic|Supervisor)/i.test(path)) {
         const selected=path.match(/select(FirstPic|SecondPic|Supervisor)/i)[1].toLowerCase();
         await save('briefing',{...state.briefing[state.originId],[{firstpic:'leader1',secondpic:'leader2',supervisor:'supervisor'}[selected]]:id});
+        const label={firstpic:'Leader 1',secondpic:'Leader 2',supervisor:'Supervisor'}[selected];
+        return {status:'success',success:true,message:label+' berhasil diperbarui!'};
     } else if(path==='/origins') await save('master.save',{collection:'origins',row:{name:row.name}});
     else if(path==='/machines' || /^\/machines\/[^/]+$/.test(path)) await save('master.save',{collection:'machines',row:{id:path==='/machines'?undefined:id,originId:state.originId,code:row.code,name:row.name,lineId:row.line_id,position:row.position,active:row.is_active==='1',mapObjectId:read(data,'map_object_id')===''?null:Number(read(data,'map_object_id')),mapKey:row.map_key||null}});
     else if(/^\/origins\/[^/]+\/whatsapp$/.test(path)) await save('origin.whatsapp',{id:path.split('/')[2],groupId:read(data,'whatsapp_group_id')});

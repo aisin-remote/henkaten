@@ -71,6 +71,28 @@ class BriefingSelectionTest extends TestCase
         $this->assertSame($new->id, Pivot::briefingPerson($this->origin->id, 'supervisor', '2026-12-17')->id);
     }
 
+    public function test_spv_is_available_in_both_leader_options_and_can_be_saved(): void
+    {
+        $first = $this->employee('SPV');
+        $second = $this->employee('SPV');
+        $operator = $this->employee('Operator');
+        $inactive = $this->employee('SPV');
+        $inactive->update(['status' => 'inactive']);
+
+        $this->get(route('dashboard.index', $this->origin->id))->assertOk()
+            ->assertViewHas('employees', fn ($employees) => $employees->contains('id', $first->id)
+                && $employees->contains('id', $second->id)
+                && !$employees->contains('id', $operator->id) && !$employees->contains('id', $inactive->id));
+
+        $this->choose('firstPic', $first)->assertOk();
+        $this->choose('SecondPic', $first)->assertUnprocessable();
+        $this->choose('SecondPic', $second)->assertOk();
+        $this->choose('firstPic', $operator)->assertUnprocessable();
+        $this->choose('firstPic', $inactive)->assertUnprocessable();
+        $this->assertSame($first->id, Pivot::sole()->first_pic_id);
+        $this->assertSame($second->id, Pivot::sole()->second_pic_id);
+    }
+
     public function test_invalid_or_duplicate_assignments_return_readable_messages_without_changes(): void
     {
         $inactive = $this->employee('SPV');
