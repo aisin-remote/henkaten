@@ -73,8 +73,13 @@ class MachineMap
                 ? (($focus->sudah_ditangani ?? $focus->troubleshoot) ? 'Menunggu approval' : 'Menunggu troubleshoot')
                 : ($machine->is_active ? 'Normal' : 'Nonaktif');
 
+            // Sejak kapan mesin ini abnormal: kasus terbuka PALING LAMA, bukan yang
+            // terbaru. Kasus kedua di mesin yang sama tidak menyetel ulang jamnya.
+            $sejak = $issues->last();
+
             return ['id' => $machine->id, 'object_id' => $position->object_id, 'code' => $machine->code, 'name' => $machine->name,
                 'bounds' => $object['sourceBounds'], 'status' => $status, 'open_count' => $issues->count(), 'stage' => $stage,
+                'since' => $sejak ? \Illuminate\Support\Carbon::parse($sejak->date)->toIso8601String() : null,
                 'label' => $machine->code.' · '.$machine->name.' · '.$stage.($issues->isEmpty() ? '' : ' · '.$issues->count().' kasus'),
                 'url' => $focus ? route('henkaten.show', $focus) : route('machines.history', $machine),
             ];

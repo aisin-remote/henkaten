@@ -48,3 +48,10 @@
 @keyframes iso-material-alir{from{transform:translate(0,0)}to{transform:translate(6.93px,4px)}}
 [data-machine-paused="true"] :is(.iso-method-tag,.iso-material-wash){animation:none}
 @media(prefers-reduced-motion:reduce){.iso-method-tag,.iso-material-wash{animation:none}}
+/* Label mesin abnormal: kode mesin + sudah berapa lama, menempel di atas
+   mesinnya supaya tidak perlu hover satu per satu. Tidak ikut berkedip --
+   mesinnya sudah berkedip, teks berkedip malah susah dibaca. */
+.iso-callout-layer{pointer-events:none}
+.iso-callout-kotak{fill:var(--c-card,#fff);stroke:var(--machine-alert);stroke-width:1.5}
+.iso-callout-ekor{fill:none;stroke:var(--machine-alert);stroke-width:1.5}
+.iso-callout-teks{fill:var(--c-ink);font:700 13px/1 system-ui,sans-serif}

@@ -159,6 +159,28 @@ class MachineMapTest extends TestCase
         }
     }
 
+    public function test_marker_reports_when_the_machine_first_went_abnormal_not_the_latest_case(): void
+    {
+        $machine = $this->machine();
+        $lama = $this->incident($machine);
+        $lama->update(['date' => now()->subHours(5)]);
+        $baru = $this->incident($machine, 'stop');
+        $jam = fn ($kasus) => \Illuminate\Support\Carbon::parse($kasus->fresh()->date)->toIso8601String();
+
+        // Label di peta memberi tahu "sudah berapa lama abnormal". Kasus kedua
+        // pada mesin yang sama tidak boleh menyetel ulang hitungan itu, jadi
+        // yang dipakai kasus terbuka tertua -- bukan $focus yang terbaru.
+        $this->getJson(route('machines.map-state', $this->line))->assertOk()
+            ->assertJsonPath('machines.0.open_count', 2)
+            ->assertJsonPath('machines.0.since', $jam($lama));
+
+        // kalau yang tertua ditutup, hitungannya pindah ke yang tersisa
+        $lama->delete();
+        $this->getJson(route('machines.map-state', $this->line))->assertOk()
+            ->assertJsonPath('machines.0.open_count', 1)
+            ->assertJsonPath('machines.0.since', $jam($baru));
+    }
+
     public function test_machine_marker_stage_matches_the_case_opened_by_its_link(): void
     {
         $machine = $this->machine();

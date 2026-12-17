@@ -31,7 +31,64 @@
             anchor.append(label);
             return anchor;
         }));
+        labelMesin();
     }
+    const NS = 'http://www.w3.org/2000/svg';
+    function lamanya(sejak) {
+        const menit = Math.max(0, Math.round((Date.now() - Date.parse(sejak)) / 60000));
+        if (menit < 60) return `${menit}m`;
+        const jam = Math.floor(menit / 60);
+        return jam < 24 ? `${jam}j ${menit % 60}m` : `${Math.floor(jam / 24)}h ${jam % 24}j`;
+    }
+    /*
+     * Label mesin abnormal. Dulu namanya cuma ada di <title>, jadi harus hover
+     * satu-satu untuk tahu mesin mana dan sejak kapan. Sekarang melayang di atas
+     * mesinnya, dan lapisannya selalu dipasang paling akhir di dalam SVG: pada
+     * peta isometrik yang digambar belakangan menimpa yang di depannya, jadi
+     * penanda setinggi objek pasti terkubur mesin lain.
+     *
+     * ponytail: dua mesin abnormal berdampingan bisa bertumpuk labelnya; tata
+     * letak anti-tabrakan dibuat kalau itu benar-benar terjadi di lapangan.
+     */
+    function labelMesin() {
+        const svg = map.querySelector('.iso-svg');
+        if (!svg) return;
+        const lapisan = svg.querySelector('.iso-callout-layer') || document.createElementNS(NS, 'g');
+        lapisan.setAttribute('class', 'iso-callout-layer');
+        svg.append(lapisan);
+        lapisan.replaceChildren();
+        machines.forEach(machine => {
+            if (!machine.open_count || !machine.since) return;
+            const group = svg.querySelector(`.iso-equipment[data-footprint="${machine.object_id}"]`);
+            const box = group?.getBBox();
+            if (!box?.width) return; // peta sedang disembunyikan: tidak ada geometri untuk diukur
+            const tag = document.createElementNS(NS, 'g');
+            tag.setAttribute('class', 'iso-callout');
+            tag.dataset.machineStatus = machine.status;
+            // Mesin di tepi atas peta: pilnya akan jatuh di luar viewBox dan terpotong
+            // habis. Lebih baik turun menindih atap mesinnya daripada hilang.
+            const atas = Math.max(box.y, svg.viewBox.baseVal.y + 33);
+            tag.setAttribute('transform', `translate(${box.x + box.width / 2} ${atas})`);
+            const kotak = document.createElementNS(NS, 'rect');
+            kotak.setAttribute('class', 'iso-callout-kotak');
+            const ekor = document.createElementNS(NS, 'path');
+            ekor.setAttribute('class', 'iso-callout-ekor');
+            ekor.setAttribute('d', 'M0,-10V0');
+            const teks = document.createElementNS(NS, 'text');
+            teks.setAttribute('class', 'iso-callout-teks');
+            teks.setAttribute('text-anchor', 'middle');
+            teks.setAttribute('y', -16);
+            teks.textContent = `${machine.code} \u00b7 ${lamanya(machine.since)}`;
+            tag.append(kotak, ekor, teks);
+            lapisan.append(tag);
+            // lebar pil baru bisa diukur sesudah teksnya ada di DOM
+            const lebar = teks.getBBox().width + 14;
+            Object.entries({ x: -lebar / 2, y: -31, width: lebar, height: 21, rx: 5 })
+                .forEach(([nama, nilai]) => kotak.setAttribute(nama, nilai));
+        });
+    }
+    setInterval(labelMesin, 30000);
+
     motion.addEventListener('click', () => {
         const paused = map.dataset.machinePaused !== 'true';
         map.dataset.machinePaused = String(paused);
