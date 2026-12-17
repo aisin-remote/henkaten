@@ -85,6 +85,10 @@
             $incidentDone = $history->sudah_ditangani && $history->approval_lengkap;
             $incidentStage = $incidentDone ? 'Selesai' : ($history->sudah_ditangani ? 'Menunggu approval' : 'Menunggu troubleshoot');
             $incidentBadge = $incidentDone ? 'bg-light-success' : ($history->sudah_ditangani ? 'bg-light-warning' : 'bg-light-danger');
+            if ($incidentDone && $history->manPeriod?->isOpenAt(now())) {
+                $incidentStage = $history->manPeriod->starts_at->isFuture() ? 'Terjadwal' : 'Periode berlangsung';
+                $incidentBadge = 'bg-light-warning';
+            }
             $duration = \Carbon\Carbon::parse($history->date ?? $history->created_at)->diffForHumans(short: true);
         @endphp
         <div class="d-issue">

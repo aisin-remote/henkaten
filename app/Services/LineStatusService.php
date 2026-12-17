@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Henkaten;
 use App\Models\Line;
+use App\Models\HenkatenManPeriod;
 use App\Models\Shift;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -17,26 +18,26 @@ class LineStatusService
     {
     }
 
-    public function sync(Line $line, string $type, string $fallback = 'running'): string
+    public function sync(Line $line, string $type, string $fallback = 'running', ?Carbon $at = null): string
     {
         if (! in_array($type, self::TYPES, true)) {
             throw new InvalidArgumentException("Unknown 4M type [$type].");
         }
 
-        $status = self::resolve(
-            Henkaten::where('line_id', $line->id)
-                ->where('4M', $type)
-                ->where('is_done', '0')
-                ->pluck('status'),
-            $fallback
-        );
+        $incidents = Henkaten::where('line_id', $line->id)->where('4M', $type);
+        if ($type === 'man') {
+            $incidents->operationallyOpen($at);
+        } else {
+            $incidents->where('is_done', '0');
+        }
+        $status = self::resolve($incidents->pluck('status'), $fallback);
 
         $line->setAttribute('status_'.$type, $status);
 
         return $status;
     }
 
-    public function syncAll(Line $line, string $fallback = 'running'): array
+    public function syncAll(Line $line, string $fallback = 'running', ?Carbon $at = null): array
     {
         if (! in_array($fallback, ['running', 'off'], true)) {
             throw new InvalidArgumentException("Unknown line fallback [$fallback].");
@@ -45,7 +46,7 @@ class LineStatusService
         $statuses = [];
 
         foreach (self::TYPES as $type) {
-            $statuses[$type] = $this->sync($line, $type, $fallback);
+            $statuses[$type] = $this->sync($line, $type, $fallback, $at);
         }
 
         return $statuses;
@@ -66,24 +67,83 @@ class LineStatusService
         return $fallback;
     }
 
+    public function endManPeriod(Henkaten $incident, Carbon $at, bool $scheduled = false): int
+    {
+        return DB::transaction(function () use ($incident, $at, $scheduled) {
+            $lines = Line::where('origin_id', $incident->line->origin_id)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $periods = HenkatenManPeriod::forCase($incident->id)->with('incident')->lockForUpdate()->get();
+            $main = $periods->firstWhere('henkaten_id', $incident->id);
+            if (!$main || $main->ended_at || ($scheduled && $main->expected_end_at->gt($at))) {
+                return 0;
+            }
+            abort_if($main->starts_at->gt($at), 422, 'Periode belum dimulai.');
+            $endedAt = $main->expected_end_at->lt($at) ? $main->expected_end_at : $at;
+            foreach ($periods as $period) {
+                if (!$period->ended_at) {
+                    $period->update(['ended_at' => $endedAt]);
+                    $period->incident?->touch();
+                }
+            }
+            $changed = 0;
+            foreach ($periods->pluck('incident.line_id')->filter()->unique() as $lineId) {
+                if ($line = $lines->get($lineId)) {
+                    $this->sync($line, 'man', 'running', $at);
+                    if ($line->isDirty('status_man')) {
+                        $line->save();
+                        $changed++;
+                    }
+                }
+            }
+            if (!$scheduled) {
+                $this->notifier->afterCommit();
+            }
+            return $changed;
+        });
+    }
+
     public function syncShift(?Carbon $at = null): int
     {
         $at ??= Carbon::now();
+        $updatedStatuses = 0;
+        $expired = HenkatenManPeriod::whereNull('parent_id')->whereNull('ended_at')
+            ->where('expected_end_at', '<=', $at)->with('incident.line')->get();
+        foreach ($expired as $period) {
+            if ($period->incident?->line) {
+                $updatedStatuses += $this->endManPeriod($period->incident, $at, true);
+            }
+        }
+        $activeManLines = Henkaten::whereIn('id', HenkatenManPeriod::activeAt($at)->select('henkaten_id'))
+            ->distinct()->pluck('line_id');
+        foreach ($activeManLines as $lineId) {
+            $updatedStatuses += DB::transaction(function () use ($lineId, $at) {
+                $line = Line::whereKey($lineId)->lockForUpdate()->first();
+                if (!$line) {
+                    return 0;
+                }
+                $this->sync($line, 'man', $line->status_man, $at);
+                if (!$line->isDirty('status_man')) {
+                    return 0;
+                }
+                $line->save();
+                return 1;
+            });
+        }
         $shift = Shift::currentProductionAt($at);
 
         if (! $shift) {
-            return 0;
+            if ($updatedStatuses > 0 || $expired->isNotEmpty()) {
+                $this->notifier->afterCommit();
+            }
+            return $updatedStatuses;
         }
 
         $shiftKey = $shift->occurrenceKey($at);
-        $updatedStatuses = 0;
-
         $lineIds = Line::whereNull('status_shift_key')
             ->orWhere('status_shift_key', '!=', $shiftKey)
             ->pluck('id');
 
         foreach ($lineIds as $lineId) {
-            $updatedStatuses += DB::transaction(function () use ($lineId, $shiftKey) {
+            $updatedStatuses += DB::transaction(function () use ($lineId, $shiftKey, $at) {
                 $line = Line::whereKey($lineId)->lockForUpdate()->first();
 
                 if (! $line || $line->status_shift_key === $shiftKey) {
@@ -99,7 +159,7 @@ class LineStatusService
                     return 0;
                 }
 
-                $this->syncAll($line);
+                $this->syncAll($line, 'running', $at);
 
                 $statusChanged = $line->isDirty([
                     'status_man',
@@ -115,7 +175,7 @@ class LineStatusService
             });
         }
 
-        if ($updatedStatuses > 0) {
+        if ($updatedStatuses > 0 || $expired->isNotEmpty()) {
             $this->notifier->afterCommit();
         }
 

@@ -76,11 +76,24 @@ class Henkaten extends Model
         return $this->hasMany(Troubleshoot::class);
     }
 
+    public function manPeriod()
+    {
+        return $this->hasOne(HenkatenManPeriod::class);
+    }
+
+    public function scopeOperationallyOpen($query, $at = null)
+    {
+        return $query->where(fn ($open) => $open
+            ->where(fn ($legacy) => $legacy->where('is_done', '0')->whereDoesntHave('manPeriod'))
+            ->orWhereHas('manPeriod', fn ($period) => $period->activeAt($at ?? now())));
+    }
+
     public function operatorReplacements()
     {
         return $this->troubleshoots()
-            ->where(fn ($query) => $query->whereNotNull('employee_before_id')->orWhereNotNull('employee_after_id'))
-            ->with(['manBefore:id,name,npk', 'manAfter:id,name,npk']);
+            ->where(fn ($query) => $query->whereNotNull('employee_before_id')->orWhereNotNull('employee_after_id')
+                ->orWhereNotNull('pic_after_id'))
+            ->with(['manBefore:id,name,npk', 'manAfter:id,name,npk', 'picBefore:id,name,npk', 'picAfter:id,name,npk']);
     }
 
     public function isHandledMan(): bool
@@ -137,6 +150,7 @@ class Henkaten extends Model
         return $query->where('date', '<=', $at)
             ->where(function ($query) use ($start, $at) {
                 $query->where('is_done', '0')
+                    ->orWhereHas('manPeriod', fn ($period) => $period->activeAt($at))
                     ->orWhere(function ($done) use ($start, $at) {
                         // Kasus lama yang baru selesai tetap menjadi konteks status shift ini.
                         $done->where('is_done', '1')
@@ -185,7 +199,7 @@ class Henkaten extends Model
 
         // troubleshoot & henkatenManagement ikut dimuat: kartunya merender modal
         // detail untuk tiap baris, dan tanpa ini jadi N+1
-        $incidents = static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference'])
+        $incidents = static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference', 'manPeriod'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($q) => $q->lengkap(),

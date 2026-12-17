@@ -25,7 +25,7 @@ class TrialViewData
 
     private function model(string $class, array $attributes = [], array $relations = [])
     {
-        foreach (['date', 'created_at', 'updated_at', 'time_start', 'time_end', 'time_in', 'time_out'] as $key) {
+        foreach (['date', 'created_at', 'updated_at', 'time_start', 'time_end', 'time_in', 'time_out', 'starts_at', 'expected_end_at', 'ended_at'] as $key) {
             if (is_string($attributes[$key] ?? null) && preg_match('/T\d{2}:\d{2}/', $attributes[$key])) {
                 $attributes[$key] = Carbon::parse($attributes[$key])->setTimezone(config('app.timezone'))->toDateTimeString();
             }
@@ -93,7 +93,23 @@ class TrialViewData
                 'inspection_report' => $ts['inspectionReport'] ?? 'no need', 'part' => $ts['part'] ?? '',
                 'before_treatment' => $ts['before'] ?? '', 'after_treatment' => $ts['after'] ?? '', 'pic_quality' => $ts['qualityPic'] ?? '',
                 'photo' => ! empty($ts['attachments']) ? $row['id'].'-ts-attachment' : null,
-            ], ['employee' => $masterEmployee->first(), 'manAfter' => null, 'manBefore' => null]) : null;
+            ], ['employee' => $masterEmployee->firstWhere('id', $ts['doneBy']), 'manAfter' => null, 'manBefore' => null]) : null;
+            $replacements = collect($row['replacements'] ?? [])->map(function ($pair) use ($row, $masterEmployee) {
+                $operator = ($pair['kind'] ?? '') !== 'jp';
+                $before = $masterEmployee->firstWhere('id', $pair['beforeId']);
+                $after = $masterEmployee->firstWhere('id', $pair['afterId']);
+                return $this->model(Models\Troubleshoot::class, [
+                    'henkaten_id' => $row['id'], 'employee_before_id' => $operator ? $pair['beforeId'] : null,
+                    'employee_after_id' => $operator ? $pair['afterId'] : null,
+                    'pic_before_id' => $operator ? null : $pair['beforeId'], 'pic_after_id' => $operator ? null : $pair['afterId'],
+                ], ['manBefore' => $operator ? $before : null, 'manAfter' => $operator ? $after : null,
+                    'picBefore' => $operator ? null : $before, 'picAfter' => $operator ? null : $after]);
+            });
+            $period = isset($row['manPeriod']) ? $this->model(Models\HenkatenManPeriod::class, [
+                'henkaten_id' => $row['id'], 'parent_id' => $row['manPeriod']['parentId'] ?? null,
+                'starts_at' => $row['manPeriod']['startsAt'], 'expected_end_at' => $row['manPeriod']['expectedEndAt'],
+                'ended_at' => $row['manPeriod']['endedAt'] ?? null,
+            ]) : null;
             $approval = $this->model(Models\Approval::class, [
                 'id' => $row['id'].'-approval', 'status' => $row['approvalLevel'],
                 'ldr' => $approvals['Leader']['name'] ?? null, 'spv' => $approvals['Supervisor']['name'] ?? null,
@@ -108,6 +124,8 @@ class TrialViewData
                 'is_done' => $done ? '1' : '0',
                 'sudah_ditangani' => (bool) $ts, 'approval_lengkap' => $done,
                 'time_start' => $row['date'], 'time_end' => $row['date'], 'planned' => $row['period'] === 'Planned' ? '1' : '0',
+                'start_date' => isset($row['manPeriod']) ? substr($row['manPeriod']['startsAt'], 0, 10) : null,
+                'end_date' => isset($row['manPeriod']) ? substr($row['manPeriod']['expectedEndAt'], 0, 10) : null,
                 'photo' => ! empty($row['attachments']) ? $row['id'].'-attachment' : null,
             ], ['line' => $lines->firstWhere('id', $row['lineId']), 'shift' => $shift,
                 'reference' => $this->model(Models\HenkatenReference::class, [
@@ -116,7 +134,8 @@ class TrialViewData
                     'machine_name' => $row['machineName'] ?? null, 'line_name' => $row['lineName'] ?? null,
                 ]),
                 'employee' => $masterEmployee->first(), 'henkatenManagement' => $management->firstWhere('id', $row['managementId'] ?? null),
-                'troubleshoot' => $troubleshoot, 'approval' => $approval, 'operatorReplacements' => collect()]);
+                'troubleshoot' => $troubleshoot, 'approval' => $approval, 'operatorReplacements' => $replacements, 'manPeriod' => $period]);
+            $replacements->each(fn ($replacement) => $replacement->setRelation('henkaten', $henkaten));
             $approval->setRelation('henkaten', $henkaten);
 
             return $henkaten;
@@ -189,7 +208,8 @@ class TrialViewData
         $briefing = $state['briefing'][$origin->id] ?? [];
         $pivot = (object) ['supervisor' => $masterEmployee->firstWhere('id', $briefing['supervisor'] ?? ''),
             'firstPic' => $masterEmployee->firstWhere('id', $briefing['leader1'] ?? ''), 'secondPic' => $masterEmployee->firstWhere('id', $briefing['leader2'] ?? '')];
-        $visible = $records->filter(fn ($h) => ! $h->approval_lengkap || Carbon::parse($h->updated_at)->isToday());
+        $visible = $records->filter(fn ($h) => ! $h->approval_lengkap || Carbon::parse($h->updated_at)->isToday()
+            || $h->manPeriod?->isOpenAt(now()));
         $data = compact('origin', 'origins', 'shift', 'shifts', 'lines', 'masterEmployee', 'skills', 'activeEmployees', 'activePics', 'activeMhs', 'groupedArray', 'pivot', 'records', 'yells');
         $data += [
             'machines' => $machines, 'machineMapLayouts' => $page === 'machines' ? \App\Services\MachineMap::layouts($lines) : [],
@@ -288,11 +308,17 @@ class TrialViewData
             $line = $lines->firstWhere('id', $id);
             abort_unless($line, 404);
             [$before, $after] = Models\Line::tetangga($lines, $id);
+            $manActive = $records->filter(fn ($h) => $h->manPeriod?->isOpenAt(now()) && !$h->manPeriod->starts_at->isFuture());
+            $manMappings = $manActive->where('line_id', $id)->flatMap->operatorReplacements;
+            $borrowed = $manActive->flatMap->operatorReplacements
+                ->flatMap(fn ($replacement) => collect([$replacement->employee_after_id, $replacement->pic_after_id])
+                    ->filter()->mapWithKeys(fn ($id) => [$id => $replacement]));
             $data = array_replace($data, [
                 'line' => $line, 'lineMap' => $line, 'lineSebelum' => $before, 'lineSesudah' => $after, 'daftarLine' => $lines,
                 'activeEmployees' => $activeEmployees->where('line_id', $id),
+                'originAssignments' => $activeEmployees, 'manBorrowed' => $borrowed,
                 'activePic' => $activePics->firstWhere('line_id', $id), 'activeMh' => $activeMhs->firstWhere('line_id', $id),
-                'attendance' => $activeEmployees->flatMap->attendance, 'manHenkaten' => collect(),
+                'attendance' => $activeEmployees->flatMap->attendance, 'manHenkaten' => $manMappings,
                 'saranIsian' => array_fill_keys(['part', 'pic_safety', 'pic_quality', 'done_by', 'troubleshoot'], []),
                 'abnormalityBerulang' => collect(),
                 'machines' => $machines->where('line_id', $id)->where('is_active', true)->values(),

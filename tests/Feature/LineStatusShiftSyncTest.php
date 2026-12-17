@@ -79,6 +79,7 @@ class LineStatusShiftSyncTest extends TestCase
             $table->string('is_done');
             $table->timestamps();
         });
+        (require database_path('migrations/2026_12_17_000002_create_henkaten_man_periods.php'))->up();
     }
 
     public function test_all_origins_keep_unsolved_status_and_reset_after_it_is_solved(): void

@@ -1,5 +1,5 @@
 const version=new URL(import.meta.url).searchParams.get('v') || '1';
-const [{lineJudgement,incidentStage,today},{openTrialStore},{readTrialSpreadsheet}]=await Promise.all([
+const [{normalizeTrial,lineJudgement,incidentStage,today},{openTrialStore},{readTrialSpreadsheet}]=await Promise.all([
     import('./trial-model.js?v='+version),import('./trial-storage.js?v='+version),import('./trial-import.js?v='+version),
 ]);
 
@@ -40,7 +40,7 @@ function navigate(url) {
     if(location.hash==='#'+hash) render(); else location.hash=hash;
 }
 function snapshot() {
-    const clean=JSON.parse(JSON.stringify(state, (key,value)=>key==='blob'?undefined:value));
+    const clean=JSON.parse(JSON.stringify(normalizeTrial(state), (key,value)=>key==='blob'?undefined:value));
     clean.judgements=Object.fromEntries(state.lines.map(line=>[line.id,lineJudgement(state,line.id)]));
     return clean;
 }
@@ -86,10 +86,24 @@ async function mutate(url,data) {
     const u=new URL(url,location.origin), path=decodeURIComponent(u.pathname); data=fields(data);
     const row=Object.fromEntries(data), id=path.split('/').filter(Boolean).at(-1);
     if(path.includes('storeHenkaten')) {
-        if(!read(data,'planned','unplanned')) throw new Error('Pilih periode Planned atau Unplanned dan rentang tanggal.');
+        const type=read(data,'type');
+        if(type!=='man' && !read(data,'planned','unplanned')) throw new Error('Pilih periode Planned atau Unplanned dan rentang tanggal.');
         const categories=data.getAll('category[]').length?data.getAll('category[]'):data.getAll('category');
         const managementIds=data.getAll('henkatenManagement[]').length?data.getAll('henkatenManagement[]'):data.getAll('henkatenManagement');
-        await save('incident.create',{lineId:read(data,'line'),type:read(data,'type'),machineId:read(data,'machine_id'),status:read(data,'status'),categories,abnormality:read(data,'abnormality'),period:read(data,'planned')?'Planned':'Unplanned',approvalLevel:'Manager',managementIds,attachments:uploads(data)});
+        const payload={lineId:read(data,'line'),type,machineId:read(data,'machine_id'),status:read(data,'status'),categories,abnormality:read(data,'abnormality'),period:read(data,'period_type','planned')==='planned'||read(data,'planned')?'Planned':'Unplanned',approvalLevel:'Manager',managementIds,attachments:uploads([...data].filter(([key])=>key==='photo'))};
+        if(type==='man') {
+            payload.manPeriod={startsAt:read(data,'starts_at'),expectedEndAt:read(data,'expected_end_at'),endedAt:null};
+            const before=data.getAll('before[]');
+            payload.replacements=data.getAll('after[]').map((afterId,i)=>({beforeId:before[i],afterId,kind:'operator'})).filter(pair=>pair.afterId);
+            if(read(data,'picAfter')) payload.replacements.push({beforeId:read(data,'picBefore'),afterId:read(data,'picAfter'),kind:'jp'});
+            payload.sourceContent=Object.fromEntries([...data].filter(([key])=>key.startsWith('source_content[')).map(([key,value])=>[key.slice(15,-1),value]));
+            payload.troubleshoot={description:read(data,'troubleshoot'),resultCheck:read(data,'resultCheck'),inspectionReport:read(data,'inspection'),part:read(data,'part'),before:read(data,'beforeTreatment'),after:read(data,'afterTreatment'),safetyPic:read(data,'picSafety'),qualityPic:read(data,'picQuality'),doneBy:read(data,'doneBy'),attachments:uploads([...data].filter(([key])=>key==='treatment_photo'))};
+        }
+        await save('incident.create',payload);
+    } else if(/^\/dashboard\/man\/[^/]+\/end$/.test(path)) {
+        await save('incident.man.end',{id:path.split('/')[3]});
+    } else if(/^\/dashboard\/man\/[^/]+\/extend$/.test(path)) {
+        await save('incident.man.extend',{id:path.split('/')[3],expectedEndAt:read(data,'expected_end_at')});
     } else if(path.includes('troubleshootHenkaten')) {
         await save('incident.troubleshoot',{id:read(data,'henkaten_id','id'),description:read(data,'troubleshoot'),resultCheck:read(data,'result_check','resultCheck'),inspectionReport:read(data,'inspection_report','inspection'),part:read(data,'part'),before:read(data,'before_treatment','beforeTreatment'),after:read(data,'after_treatment','afterTreatment'),safetyPic:read(data,'pic_safety','picSafety'),qualityPic:read(data,'pic_quality','picQuality'),doneBy:read(data,'done_by','doneBy'),attachments:uploads(data)});
     } else if(path.includes('troubleshootApproval')) await save('incident.approve',{id:read(data,'henkaten_id')});

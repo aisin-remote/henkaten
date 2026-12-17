@@ -130,11 +130,11 @@
     @foreach ($modals as $modal)
         <div class="modal fade" id="{{ $modal['modalId'] }}" tabindex="-1" aria-labelledby="bs-example-modal-lg"
             style="display: none;" aria-hidden="true">
-            <div class="modal-dialog modal-lg">
+            <div class="modal-dialog modal-lg {{ strtolower($modal['title']) === 'man' ? 'modal-dialog-scrollable' : '' }}">
                 <div class="modal-content">
                     <div class="modal-header d-flex align-items-center">
                         <h4 class="modal-title" id="myLargeModalLabel">
-                            {{ $modal['modalTitle'] }}
+                            {{ strtolower($modal['title']) === 'man' ? 'Buat Henkaten MAN' : $modal['modalTitle'] }}
                         </h4>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
@@ -144,19 +144,22 @@
                         @method('POST')
                         <div class="modal-body">
                             <input type="hidden" name="origin" class="origin-hidden">
+                            @if (strtolower($modal['title']) === 'man')<div class="hk-grid hk-man-grid">@endif
                             {{-- Status: dua pilihan yang saling meniadakan, jadi segmented —
                                  bukan dua tombol lepas yang tidak kelihatan mana yang terpilih. --}}
-                            <div class="hk-seksi">
+                            <div class="hk-seksi {{ strtolower($modal['title']) === 'man' ? 'mt-0' : '' }}">
                                 <span class="hk-label">Status</span>
                                 <div class="hk-segment hk-segment-status statusRadio">
                                     <label class="hk-pilih is-henkaten">
                                         <input type="radio" id="{{ $modal['modalId'] }}HenkatenRadio"
-                                            class="other-radio" name="status" value="henkaten">
+                                            class="other-radio" name="status" value="henkaten"
+                                            @if (strtolower($modal['title']) === 'man') @checked(old('status', 'henkaten') === 'henkaten') required @endif>
                                         <span><i class="ti ti-alert-triangle"></i>HENKATEN</span>
                                     </label>
                                     <label class="hk-pilih is-stop">
                                         <input type="radio" id="{{ $modal['modalId'] }}StopRadio"
-                                            class="other-radio" name="status" value="stop">
+                                            class="other-radio" name="status" value="stop"
+                                            @if (strtolower($modal['title']) === 'man') @checked(old('status') === 'stop') @endif>
                                         <span><i class="ti ti-player-stop"></i>STOP</span>
                                     </label>
                                 </div>
@@ -168,6 +171,24 @@
                             {{-- Tab bawaan Bootstrap dibiarkan mengatur buka-tutup panelnya;
                                  yang diganti hanya tampilannya, supaya tidak ada mekanisme
                                  tab kedua yang harus dirawat. --}}
+                            @if (strtolower($modal['title']) === 'man')
+                            <div class="hk-seksi mt-0">
+                                <span class="hk-label">Periode</span>
+                                <div class="hk-segment hk-segment-netral">
+                                    @foreach (['planned' => 'Planned', 'unplanned' => 'Unplanned'] as $value => $label)
+                                        <label class="hk-pilih"><input type="radio" name="period_type" value="{{ $value }}" @checked(old('period_type', 'unplanned') === $value) required><span>{{ $label }}</span></label>
+                                    @endforeach
+                                </div>
+                            </div>
+                            </div>
+                            <div class="hk-seksi">
+                                <div class="hk-grid hk-man-grid">
+                                    <div><label class="hk-label" for="man-start">Mulai (WIB)</label><input id="man-start" type="datetime-local" name="starts_at" class="form-control" value="{{ old('starts_at', now()->format('Y-m-d\TH:i')) }}" required></div>
+                                    <div><label class="hk-label" for="man-end">Selesai otomatis (WIB)</label><input id="man-end" type="datetime-local" name="expected_end_at" class="form-control" value="{{ old('expected_end_at') }}" required></div>
+                                </div>
+                                <small class="text-muted d-block mt-2" data-man-duration aria-live="polite"></small>
+                            </div>
+                            @else
                             <div class="hk-seksi">
                                 <span class="hk-label">Periode</span>
                                 <ul class="nav hk-segment" role="tablist">
@@ -200,6 +221,7 @@
                                     </div>
                                 </div>
                             </div>
+                            @endif
 
                             <div class="hk-seksi">
                                 <span class="hk-label">Rincian</span>
@@ -244,7 +266,7 @@
 
                                 <div class="form-group mt-3 description">
                                     <label class="form-label mb-2 fw-semibold"
-                                        for="{{ $modal['modalId'] }}Abnormality">Henkaten / Abnormality Content</label>
+                                        for="{{ $modal['modalId'] }}Abnormality">{{ strtolower($modal['title']) === 'man' ? 'Konten Henkaten' : 'Henkaten / Abnormality Content' }}</label>
                                     <textarea class="form-control" rows="3" name="abnormality"
                                         id="{{ $modal['modalId'] }}Abnormality"
                                         placeholder="Jelaskan abnormality yang terjadi" required></textarea>
@@ -289,6 +311,9 @@
                                         name="photo" data-henkaten-photo>
                                 </div>
                             </div>
+                            @if (strtolower($modal['title']) === 'man')
+                                @include('pages.website.partials.man-create-fields')
+                            @endif
                         </div>
 
                         {{-- Batal di kiri dan netral: tombol merah membaca sebagai
@@ -299,7 +324,7 @@
                                 id="{{ $modal['modalId'] }}Submit">
                                 <span class="spinner-border spinner-border-sm d-none" id="{{ $modal['modalId'] }}Spinner"
                                     role="status" aria-hidden="true"></span>
-                                <span class="button-text">Simpan</span>
+                                <span class="button-text">{{ strtolower($modal['title']) === 'man' ? 'Simpan Henkaten' : 'Simpan' }}</span>
                             </button>
                         </div>
                     </form>
@@ -307,30 +332,6 @@
             </div>
         </div>
     @endforeach
-    {{-- end of modal --}}
-
-    {{-- modal error --}}
-    <div class="modal fade" id="manModal-flag" tabindex="-1" aria-labelledby="bs-example-modal-lg"
-        style="display: none;" aria-hidden="true">
-        <div class="modal-dialog modal-sm">
-            <div class="modal-content modal-filled bg-light-danger">
-                <div class="modal-body p-4">
-                    <div class="text-center text-danger">
-                        <i class="ti ti-hexagon-letter-x fs-7"></i>
-                        <h4 class="mt-2">Oh snap!</h4>
-                        <p class="mt-3">
-                            Create Employee Planning First!
-                        </p>
-                        <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Close</button>
-                        <a href="{{ route('employeePlanning.index') }}" type="button"
-                            class="btn btn-secondary font-medium waves-effect text-start">
-                            Create Planning
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
     {{-- end of modal --}}
 
     @php $lineShifts = $activeEmployees->pluck('shift')->filter()->unique('id'); @endphp
@@ -400,6 +401,7 @@
             );
         };
         $manAfterMap = $manHenkaten->filter(fn($man) => $man->manAfter)->pluck('manAfter', 'employee_before_id')->all();
+        $replacementPic = $manHenkaten->last(fn ($man) => $man->pic_after_id && $man->pic_before_id === $activePic?->employee_id)?->picAfter;
         $isBody = $origin->id === env('ORIGIN_BODY');
 
         /*
@@ -412,7 +414,8 @@
          */
         $petaIso = [];
         foreach ($activeEmployees as $emp) {
-            if (!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id)) {
+            if ((($manBorrowed ?? collect())->has($emp->employee_id) && !isset($manAfterMap[$emp->employee_id])) ||
+                (!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id) && !isset($manAfterMap[$emp->employee_id]))) {
                 continue;
             }
             $pos = $emp->pos;
@@ -434,7 +437,7 @@
                 'npk' => optional($isoOrang)->npk ?? '',
                 'foto' => $isoFoto && is_file(public_path('uploads/doc/'.$isoFoto)) ? asset('uploads/doc/'.$isoFoto) : '',
                 // sama dengan daftar man power: origin BODY tidak memakai scan
-                'hadir' => $isBody || $attendance->contains('employee_active_id', $emp->id),
+                'hadir' => $isBody || isset($manAfterMap[$emp->employee_id]) || $attendance->contains('employee_active_id', $emp->id),
                 'status' => $line->status_man,
                 'fx' => round(($pos->left * $vhPx + $sisiPx / 2) / $mapW, 5),
                 'fy' => round(($pos->top * $vhPx + $sisiPx / 2) / $mapH, 5),
@@ -481,7 +484,7 @@
                     @endforeach
                 </div>
                 @foreach ($activeEmployees as $emp)
-                    @continue(!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id))
+                    @continue((($manBorrowed ?? collect())->has($emp->employee_id) && !isset($manAfterMap[$emp->employee_id])) || (!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id) && !isset($manAfterMap[$emp->employee_id])))
                     @php
                         $pinEmployee = $manAfterMap[$emp->employee_id] ?? $emp->employee;
                         $pinPhoto = optional($pinEmployee)->photo;
@@ -516,8 +519,7 @@
                     <table class="table"><tbody>
                         @foreach ($modals as $modal)
                             @php
-                                $flag = $activeEmployees->isEmpty() && $modal['modalId'] === 'manModal' ? '-flag' : '';
-                                $target = '#'.$modal['modalId'].$flag;
+                                $target = '#'.$modal['modalId'];
                                 $shapeClass = ['circle' => 'sh-circle', 'triangle' => 'sh-triangle', 'x' => 'sh-x', 'zzz' => 'sh-zzz'][$modal['shape']] ?? 'sh-zzz';
                                 $nada = ['success' => 'ok', 'warning' => 'warn', 'danger' => 'ng'][$modal['color']] ?? 'off';
                                 $issues = $histories->filter(fn($history) => strtolower(optional($history->henkaten)->{'4M'} ?? '') === strtolower($modal['title']));
@@ -539,7 +541,7 @@
                                 </td>
                                 <td class="text-muted">
                                     {{ optional($issue?->henkaten)->abnormality ?? '—' }}
-                                    @if ($issue?->henkaten->is_done === '1')
+                                    @if ($issue?->henkaten->is_done === '1' && !$issue->henkaten->manPeriod)
                                         <small class="d-block">Selesai · tetap ditampilkan sampai akhir shift</small>
                                     @endif
                                 </td>
@@ -548,10 +550,52 @@
                     </tbody></table>
                 </div>
             </div>
+            @foreach ($histories->map->henkaten->filter(fn ($incident) => $incident->manPeriod?->isOpenAt(now())) as $incident)
+                @php $period = $incident->manPeriod; @endphp
+                <div class="card mb-0" data-man-refresh-in="{{ max(0, ($period->starts_at->isFuture() ? $period->starts_at : $period->expected_end_at)->timestamp - now()->timestamp) }}">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+                            <div><h4 class="card-title">Periode Henkaten MAN</h4><small class="text-muted">{{ $incident->case_number }}</small></div>
+                            <span class="badge bg-light-{{ $period->starts_at->isFuture() ? 'info' : 'warning' }}">{{ $period->starts_at->isFuture() ? 'Terjadwal' : 'Berlangsung' }}</span>
+                        </div>
+                        <div class="hk-grid">
+                            <div><span class="hk-label">Mulai</span>{{ $period->starts_at->format('d/m/Y H:i') }} WIB</div>
+                            <div><span class="hk-label">Selesai otomatis</span>{{ $period->expected_end_at->format('d/m/Y H:i') }} WIB</div>
+                        </div>
+                        <div class="d-flex justify-content-end align-items-center flex-wrap gap-2 mt-3">
+                            @if ($period->parent_id)
+                                <a href="{{ route('henkaten.show', $period->parent_id) }}" class="btn btn-light btn-sm">Lihat kasus utama</a>
+                            @elseif (auth()->user()->can('JP') || auth()->user()->can('LDR'))
+                                <button class="btn btn-light" type="button" data-bs-toggle="collapse" data-bs-target="#extendMan-{{ $incident->id }}" aria-expanded="false" aria-controls="extendMan-{{ $incident->id }}">Perpanjang</button>
+                                @unless ($period->starts_at->isFuture())
+                                    <form method="POST" action="{{ route('dashboard.man.end', $incident->id) }}">
+                                        @csrf
+                                        <button class="btn btn-primary" type="submit">{{ $incident->operatorReplacements->isNotEmpty() ? 'Akhiri backup' : 'Akhiri Henkaten' }}</button>
+                                    </form>
+                                @endunless
+                            @endif
+                        </div>
+                        @if (!$period->parent_id && (auth()->user()->can('JP') || auth()->user()->can('LDR')))
+                            <div class="collapse" id="extendMan-{{ $incident->id }}" data-man-extend>
+                                <form class="mt-3 pt-3 border-top" method="POST" action="{{ route('dashboard.man.extend', $incident->id) }}">
+                                    @csrf
+                                    <label class="hk-label" for="newManEnd-{{ $incident->id }}">Waktu selesai baru (WIB)</label>
+                                    <div class="d-flex gap-2 flex-wrap">
+                                        <input id="newManEnd-{{ $incident->id }}" class="form-control flex-grow-1 w-auto" type="datetime-local" name="expected_end_at"
+                                            min="{{ $period->expected_end_at->copy()->addMinute()->format('Y-m-d\TH:i') }}" required>
+                                        <button type="submit" class="btn btn-primary">Simpan</button>
+                                    </div>
+                                </form>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
             <div class="card mb-0">
                 <div class="card-header">
-                    <div><h4 class="card-title">Man power</h4><p class="card-subtitle">{{ $activeEmployees->count() }} dari {{ $line->total_emp }} pos terisi</p></div>
-                    <span class="badge {{ $activeEmployees->count() >= $line->total_emp ? 'bg-light-success' : 'bg-light-warning' }}">{{ max(0, $line->total_emp - $activeEmployees->count()) }} pos kosong</span>
+                    @php $filledPositions = $activeEmployees->reject(fn ($emp) => ($manBorrowed ?? collect())->has($emp->employee_id) && !isset($manAfterMap[$emp->employee_id]))->count(); @endphp
+                    <div><h4 class="card-title">Man power</h4><p class="card-subtitle">{{ $filledPositions }} dari {{ $line->total_emp }} pos terisi</p></div>
+                    <span class="badge {{ $filledPositions >= $line->total_emp ? 'bg-light-success' : 'bg-light-warning' }}">{{ max(0, $line->total_emp - $filledPositions) }} pos kosong</span>
                 </div>
                 <div class="card-body pt-0" style="max-height:360px;overflow-y:auto">
                     @forelse ($activeEmployees as $emp)
@@ -562,7 +606,8 @@
                             $positionLabel = 'Pos ' . optional($emp->pos)->pos;
                             if ($line->name === 'DSAA01-02' && optional($emp->pos)->pos == '1') $positionLabel = 'HAITO';
                             if ($origin->name === 'ELECTRIC' && substr($line->name, 0, 2) === 'AS' && substr($line->name, 2, 1) !== '0' && optional($emp->pos)->pos == $line->total_emp && $line->total_emp !== 1) $positionLabel = 'LAST MAN';
-                            $present = $isBody || $attendance->contains('employee_active_id', $emp->id);
+                            $borrowed = isset($manAfterMap[$emp->employee_id]) ? null : ($manBorrowed ?? collect())->get($emp->employee_id);
+                            $present = $isBody || isset($manAfterMap[$emp->employee_id]) || $attendance->contains('employee_active_id', $emp->id);
                         @endphp
                         <div class="person">
                             @if (optional($shownEmployee)->photo && is_file(public_path('uploads/doc/' . $shownEmployee->photo)))
@@ -571,14 +616,18 @@
                                 <span class="av">{{ strtoupper($initials) }}</span>
                             @endif
                             <div class="me-auto"><b>{{ $shownName }}</b><small>{{ $positionLabel }} · {{ optional($shownEmployee)->npk }}</small></div>
-                            <span class="badge {{ $present ? 'bg-light-success' : 'bg-light-warning' }}">{{ $present ? 'Hadir' : 'Belum scan' }}</span>
+                            @if ($borrowed)
+                                <span class="badge bg-light-warning">Backup · {{ $borrowed->henkaten->line->name }}</span>
+                            @else
+                                <span class="badge {{ $present ? 'bg-light-success' : 'bg-light-warning' }}">{{ $present ? 'Hadir' : 'Belum scan' }}</span>
+                            @endif
                         </div>
                     @empty
                         <div class="empty py-4"><i class="ti ti-users-off"></i><p>Belum ada planning operator.</p><a class="btn btn-primary planning-link" href="{{ route('employeePlanning.index', $origin->id ?? null) }}">Buat planning</a></div>
                     @endforelse
 
                     <div class="d-flex gap-2 flex-wrap mt-3 pt-3" style="border-top:1px solid var(--c-line)">
-                        <span class="badge {{ $activePic ? 'bg-light-success' : 'bg-light-warning' }}">JP: {{ optional(optional($activePic)->employee)->name ?? 'belum diisi' }}</span>
+                        <span class="badge {{ $activePic ? 'bg-light-success' : 'bg-light-warning' }}">JP: {{ $replacementPic?->name ?? $activePic?->employee?->name ?? 'belum diisi' }}</span>
                         <span class="badge {{ $activeMh ? 'bg-light-success' : 'bg-light-warning' }}">MH: {{ optional(optional($activeMh)->employee)->name ?? 'belum diisi' }}</span>
                     </div>
                 </div>
@@ -737,7 +786,9 @@
                                     <td class="text-center">{{ $history->henkaten->troubleshoot->troubleshoot }}</td>
                                     <td>
                                         @if ($history->henkaten->is_done === '0')
-                                            @if ($currentStatus === 'Leader')
+                                            @if ($history->henkaten->manPeriod && !$ldrApproved)
+                                                <span class="mb-1 badge bg-light-warning text-warning">Waiting Approval LDR</span>
+                                            @elseif ($currentStatus === 'Leader')
                                                 <span class="mb-1 badge bg-light-warning text-warning">
                                                     Waiting Approval SPV
                                                 </span>
@@ -750,6 +801,8 @@
                                                     Waiting Approval MGR
                                                 </span>
                                             @endif
+                                        @elseif ($history->henkaten->manPeriod?->isOpenAt(now()))
+                                            <span class="mb-1 badge bg-light-warning">{{ $history->henkaten->manPeriod->starts_at->isFuture() ? 'Terjadwal' : 'Periode berlangsung' }}</span>
                                         @else
                                             <span class="mb-1 badge bg-light-success text-success">
                                                 Selesai
@@ -1071,7 +1124,7 @@
                                     {{-- Man replacement (optional) --}}
                                     <div class="col-12">
                                         <div class="accordion-item">
-                                            @if ($history->henkaten->{"4M"} === 'man')
+                                            @if ($history->henkaten->{"4M"} === 'man' && !$history->henkaten->manPeriod)
                                                 <h2 class="accordion-header" id="flush-headingTwo-{{ $hid }}">
                                                     <button
                                                         class="accordion-button collapsed"
@@ -1200,9 +1253,18 @@
                                     <div class="col-12 mb-3">
                                         <div class="form-group mt-3 mb-3 description">
                                             <label class="form-label">Done By</label>
+                                            @if ($history->henkaten->manPeriod)
+                                                <select id="{{ $doneById }}" class="form-select" name="doneBy" required>
+                                                    <option value="">Pilih petugas</option>
+                                                    @foreach ($employees as $employee)
+                                                        <option value="{{ $employee->id }}" @selected(($history->henkaten->troubleshoot?->done_by ?? $employees->firstWhere('npk', auth()->user()->npk)?->id) === $employee->id)>{{ $employee->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                            @else
                                             <input class="form-control" list="doneBy_list" name="doneBy"
                                                 placeholder="Input Name..." id="{{ $doneById }}" required
                                                 value="{{ optional($history->henkaten->troubleshoot)->done_by }}">
+                                            @endif
                                         </div>
                                     </div>
 
@@ -1822,6 +1884,121 @@
         function fillOriginInForm($form) {
             const origin = localStorage.getItem('origin_id');
             $form.find('input[name="origin"]').val(origin);
+        }
+
+        const manTransitions = [...document.querySelectorAll('[data-man-refresh-in]')]
+            .map(card => Number(card.dataset.manRefreshIn) * 1000);
+        if (manTransitions.length) {
+            const refreshAt = Date.now() + Math.min(...manTransitions) + 5000;
+            const refreshMan = () => {
+                const remaining = refreshAt - Date.now();
+                if (remaining > 0) {
+                    setTimeout(refreshMan, Math.min(remaining, 2147483647));
+                } else if (document.querySelector('.modal.show, [data-man-extend].show') || document.hidden) {
+                    setTimeout(refreshMan, 5000);
+                } else if (document.body.hasAttribute('data-trial-account') && window.parent.trialHost) {
+                    window.parent.trialHost.render();
+                } else {
+                    location.reload();
+                }
+            };
+            refreshMan();
+        }
+
+        const manForm = document.querySelector('#manModal form');
+        if (manForm) {
+            const start = manForm.querySelector('#man-start');
+            const end = manForm.querySelector('#man-end');
+            const assignments = manForm.querySelector('[data-man-assignments]');
+            const notice = manForm.querySelector('[data-man-loading]');
+            const submit = manForm.querySelector('[type="submit"]');
+            let requestedStart = assignments.dataset.initialStart || start.value;
+            let requestNumber = 0;
+            const syncSources = () => {
+                const sources = new Set(Array.from(assignments.querySelectorAll('[data-man-replacement]'))
+                    .flatMap(select => (select.selectedOptions[0]?.dataset.sourceLines || '').split(',').filter(Boolean)));
+                manForm.querySelectorAll('[data-man-source]').forEach(group => {
+                    group.hidden = !sources.has(group.dataset.manSource);
+                    group.querySelector('textarea').disabled = group.hidden;
+                });
+            };
+            const syncPeriod = () => {
+                const minutes = (Date.parse(end.value) - Date.parse(start.value)) / 60000;
+                end.setCustomValidity(start.value && end.value && !(minutes > 0) ? 'Waktu selesai harus setelah waktu mulai.' : '');
+                manForm.querySelector('[data-man-duration]').textContent = minutes > 0
+                    ? [Math.floor(minutes / 60) ? Math.floor(minutes / 60) + ' jam' : '', minutes % 60 ? minutes % 60 + ' menit' : ''].filter(Boolean).join(' ')
+                    : '';
+            };
+            const refreshAssignments = async () => {
+                syncPeriod();
+                if (!start.value || !assignments.dataset.url || start.value === requestedStart) return;
+                requestedStart = start.value;
+                const sequence = ++requestNumber;
+                const selected = manForm._manDraftReplacements || new Map(Array.from(assignments.querySelectorAll('[data-man-replacement]'))
+                    .map(select => [select.dataset.manOriginal, select.value]));
+                submit.disabled = true;
+                notice.hidden = false;
+                notice.textContent = 'Memuat planning sesuai waktu mulai…';
+                try {
+                    const url = new URL(assignments.dataset.url, location.origin);
+                    url.searchParams.set('starts_at', start.value);
+                    const response = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+                    if (!response.ok) throw new Error('Planning tidak tersedia');
+                    const html = await response.text();
+                    if (sequence !== requestNumber) return;
+                    $(assignments).find('.select2-hidden-accessible').select2('destroy');
+                    assignments.innerHTML = html;
+                    assignments.querySelectorAll('[data-man-replacement]').forEach(select => {
+                        const value = selected.get(select.dataset.manOriginal);
+                        if (Array.from(select.options).some(option => option.value === value)) select.value = value;
+                    });
+                    window.pasangSelect2(assignments);
+                    manForm._manDraftReplacements = null;
+                    syncSources();
+                    notice.hidden = true;
+                    submit.disabled = false;
+                } catch (error) {
+                    if (sequence !== requestNumber) return;
+                    requestedStart = '';
+                    notice.textContent = 'Planning gagal dimuat. Ubah waktu mulai untuk mencoba lagi.';
+                }
+            };
+            $(manForm).on('change', '[data-man-replacement]', syncSources);
+            $(start).on('change', refreshAssignments);
+            $(end).on('input change', syncPeriod);
+            manForm.closest('.modal').addEventListener('shown.bs.modal', refreshAssignments);
+            manForm.addEventListener('hk:man-draft', () => {
+                if (!assignments.dataset.url || (requestedStart === start.value && notice.hidden)) manForm._manDraftReplacements = null;
+                refreshAssignments();
+            });
+            manForm.addEventListener('invalid', event => {
+                const quality = event.target.closest('[data-man-quality]');
+                if (quality) quality.open = true;
+                if (event.target.classList.contains('select2-hidden-accessible')) {
+                    event.preventDefault();
+                    const container = event.target.nextElementSibling;
+                    const selection = container?.querySelector('.select2-selection');
+                    if (!selection) return;
+                    selection.setAttribute('aria-invalid', 'true');
+                    if (!container.nextElementSibling?.matches('[data-man-field-error]')) {
+                        const error = document.createElement('small');
+                        error.className = 'text-danger d-block mt-1';
+                        error.dataset.manFieldError = '';
+                        error.textContent = 'Pilihan ini wajib diisi.';
+                        container.after(error);
+                    }
+                    const firstInvalid = Array.from(manForm.elements).find(field => field.willValidate && !field.validity.valid);
+                    if (firstInvalid === event.target) selection.focus();
+                }
+            }, true);
+            $(manForm).on('change', 'select', function () {
+                const container = this.nextElementSibling;
+                if (!this.validity.valid || !container?.matches('.select2-container')) return;
+                container.querySelector('.select2-selection')?.removeAttribute('aria-invalid');
+                if (container.nextElementSibling?.matches('[data-man-field-error]')) container.nextElementSibling.remove();
+            });
+            syncPeriod();
+            syncSources();
         }
 
         $('.henkatenForm').on('submit', function() {

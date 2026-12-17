@@ -308,6 +308,43 @@ test('local import validates the entire batch before saving any rows', () => {
     assert.equal(act(state,'incident.delete',{id:'issue-1'}).incidents.length,2);
 });
 
+test('a MAN form saves its treatment and linked source line before approval, and ends both together', () => {
+    const original = seedTrial(now);
+    original.planning.push({...original.planning[0],id:'borrow-plan',lineId:'line-3',jpId:null,mhId:null,
+        assignments:[{posId:'pos-3-1',employeeId:'emp-3'}]});
+    const payload={lineId:'line-1',type:'man',status:'henkaten',categories:['Other'],managementIds:['management-1'],
+        abnormality:'Izin sebentar',period:'Unplanned',approvalLevel:'Manager',
+        manPeriod:{startsAt:'2026-11-19T08:00',expectedEndAt:'2026-11-19T08:10',endedAt:null},
+        replacements:[{beforeId:'emp-1',afterId:'emp-3',kind:'operator'}],
+        sourceContent:{'line-3':'Operator membantu LINE A01'},
+        troubleshoot:{description:'Briefing',doneBy:'emp-5',part:'Part',safetyPic:'Safety',qualityPic:'QA',
+            before:'ng',after:'ok',resultCheck:'ok',inspectionReport:'no need'}};
+    assert.throws(()=>act(original,'incident.create',{...payload,sourceContent:{}}),/Konten Henkaten/);
+    let state=act(original,'incident.create',payload);
+    const [main,source]=state.incidents.slice(-2);
+    assert.match(incidentStage(main).label,/Menunggu approval/);
+    assert.equal(source.manPeriod.parentId,main.id);
+    assert.match(incidentStage(source).label,/Menunggu approval/);
+    assert.equal(source.troubleshoot.description,`MP Operator Contoh C dialihkan untuk backup LINE A01 (${main.caseNumber}).`);
+    assert.equal(source.troubleshoot.doneBy,main.troubleshoot.doneBy);
+    assert.equal(source.troubleshoot.resultCheck,main.troubleshoot.resultCheck);
+    assert.equal(lineJudgement(state,'line-1',now).types.man,'henkaten');
+    assert.equal(lineJudgement(state,'line-3',now).types.man,'henkaten');
+    const afterDeadline = new Date('2026-11-19T08:11:00+07:00');
+    const expired = normalizeTrial(state, afterDeadline);
+    assert.equal(expired.incidents.at(-2).manPeriod.endedAt,'2026-11-19T01:10:00.000Z');
+    assert.equal(expired.incidents.at(-1).manPeriod.endedAt,'2026-11-19T01:10:00.000Z');
+    assert.equal(lineJudgement(state,'line-1',afterDeadline).types.man,'running');
+    assert.throws(()=>reduceTrial(state,'incident.man.extend',{id:main.id,expectedEndAt:'2026-11-19T09:00'},afterDeadline),/Periode/);
+    state=act(state,'incident.man.extend',{id:main.id,expectedEndAt:'2026-11-19T09:00'});
+    assert.equal(state.incidents.at(-1).manPeriod.expectedEndAt,'2026-11-19T09:00');
+    assert.equal(lineJudgement(state,'line-1',afterDeadline).types.man,'henkaten');
+    state=act(state,'incident.man.end',{id:main.id});
+    assert.equal(lineJudgement(state,'line-1',now).types.man,'running');
+    assert.equal(lineJudgement(state,'line-3',now).types.man,'running');
+    assert.match(incidentStage(state.incidents.at(-2)).label,/Menunggu approval/);
+});
+
 test('CSV import preserves quoted commas, escaped quotes, and multiline items', async () => {
     const parserSource=await readFile(new URL('../../public/js/trial-import.js',import.meta.url),'utf8');
     const {readTrialCsv}=await import(`data:text/javascript;base64,${Buffer.from(parserSource).toString('base64')}`);

@@ -85,6 +85,7 @@ Route::middleware(['auth', EnsureOriginAccess::class])->group(function () {
     // sebagai originId dan tidak pernah sampai ke sini.
     Route::get('/line/{lineId}/riwayat/state', [LineReplayController::class, 'state'])->name('line.replay.state');
     Route::get('/line/{lineId}/riwayat/range', [LineReplayController::class, 'range'])->name('line.replay.range');
+    Route::get('/line/{lineId}/man/assignments', [DashboardController::class, 'manAssignments'])->name('line.man.assignments');
 
     Route::get('/line/{lineId}/{originId?}', [DashboardController::class, 'dashboardLine'])->name('dashboard.line');
     Route::get('/lineDashboard/{originId?}', [DashboardController::class, 'indexLine'])->name('dashboard.indexLine');
@@ -99,6 +100,8 @@ Route::middleware(['auth', EnsureOriginAccess::class])->group(function () {
         Route::get('selectSupervisor/{id}', [DashboardController::class, 'selectSupervisor'])->name('dashboard.Supervisor');
 
         Route::post('storeHenkaten', [HenkatenController::class, 'storeHenkaten'])->name('dashboard.storeHenkaten');
+        Route::post('man/{henkaten}/end', [HenkatenController::class, 'endManPeriod'])->name('dashboard.man.end');
+        Route::post('man/{henkaten}/extend', [HenkatenController::class, 'extendManPeriod'])->name('dashboard.man.extend');
         Route::post('troubleshootHenkaten', [HenkatenController::class, 'troubleshootHenkaten'])->name('dashboard.troubleshootHenkaten');
         Route::post('troubleshootApproval', [HenkatenController::class, 'troubleshootApproval'])->name('dashboard.troubleshootApproval');
 

@@ -2566,6 +2566,11 @@ body.kiosk .app { background: var(--c-surface); min-height: 100vh; }
 .hk-grid { display: grid; gap: 14px; }
 @media (min-width: 576px) { .hk-grid { grid-template-columns: 1fr 1fr; } }
 .hk-grid .form-group { min-width: 0; margin: 0; }
+.hk-man-grid > * { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 576px) { .hk-man-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hk-man-assignment { align-items: center; background: var(--c-surface); }
+[data-man-quality] > summary { cursor: pointer; }
+#manModal .henkatenForm { display: flex; flex-direction: column; min-height: 0; margin-top: 0 !important; }
 
 .hk-opsional { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--c-surface); color: var(--c-ink-muted); font-size: 11px; font-weight: 700; text-transform: lowercase; }
 

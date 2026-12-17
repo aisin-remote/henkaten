@@ -137,8 +137,17 @@
 
                             <div class="hk-seksi">
                                 <label class="hk-label" for="history-done-by-{{ $henkaten->id }}">Dikerjakan oleh</label>
-                                <input type="text" class="form-control" id="history-done-by-{{ $henkaten->id }}"
-                                    name="doneBy" value="{{ $oldValue('doneBy') }}" required>
+                                @if ($henkaten->manPeriod)
+                                    <select class="form-select" id="history-done-by-{{ $henkaten->id }}" name="doneBy" required>
+                                        <option value="">Pilih petugas</option>
+                                        @foreach ($employees as $employee)
+                                            <option value="{{ $employee->id }}" @selected($oldValue('doneBy', $employees->firstWhere('npk', auth()->user()->npk)?->id) === $employee->id)>{{ $employee->name }}</option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                    <input type="text" class="form-control" id="history-done-by-{{ $henkaten->id }}"
+                                        name="doneBy" value="{{ $oldValue('doneBy') }}" required>
+                                @endif
                             </div>
 
                             <div class="hk-seksi">

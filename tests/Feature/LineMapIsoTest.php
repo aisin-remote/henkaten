@@ -97,6 +97,26 @@ class LineMapIsoTest extends TestCase
         }
     }
 
+    public function test_status_method_dan_material_menandai_operator_dan_lantai(): void
+    {
+        $html = $this->renderMap([
+            'line' => new Line(['name' => 'DCAA01', 'photo' => 'AS1.png',
+                'status_method' => 'henkaten', 'status_material' => 'stop']),
+            'petaIso' => [['fx' => .5, 'fy' => .5, 'pos' => '1', 'nama' => 'Operator',
+                'npk' => '', 'hadir' => true, 'status' => 'running']],
+        ]);
+
+        // Perlakuan keduanya se-line, jadi statusnya menempel di akar SVG dan
+        // bukan di tiap objek. Dua nilai berbeda sekaligus: kalau salah satu
+        // ditulis mati, tidak mungkin keduanya lolos.
+        $this->assertMatchesRegularExpression('/<svg[^>]*data-method="henkaten"/', $html);
+        $this->assertMatchesRegularExpression('/<svg[^>]*data-material="stop"/', $html);
+
+        // sasaran yang diwarnai CSS: satu lencana per operator, satu arsir per lantai
+        $this->assertSame(1, preg_match_all('/class="iso-method-tag"/', $html));
+        $this->assertSame(1, preg_match_all('/class="iso-material-wash"/', $html));
+    }
+
     private function renderMap(array $data = []): string
     {
         return view('pages.website.partials.line-map-iso', array_replace([

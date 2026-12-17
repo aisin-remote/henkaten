@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exports\HenkatenExport;
 use App\Models\Approval;
+use App\Models\Employee;
 use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
 use App\Models\HenkatenReference;
@@ -62,11 +63,18 @@ class MachineAndCaseNumberTest extends TestCase
 
     private function submit(array $changes = [])
     {
+        $man = ($changes['type'] ?? null) === 'man' ? [
+            'period_type' => 'unplanned', 'starts_at' => '2026-11-24T08:00', 'expected_end_at' => '2026-11-24T08:15',
+            'troubleshoot' => 'Briefing', 'part' => 'Part', 'beforeTreatment' => 'ng', 'afterTreatment' => 'ok',
+            'resultCheck' => 'ok', 'inspection' => 'no need', 'picQuality' => 'QA', 'picSafety' => 'Safety',
+            'doneBy' => Employee::create(['name' => 'Leader', 'npk' => '123457', 'role' => 'JP',
+                'status' => 'active', 'origin_id' => $this->origin->id, 'photo' => 'x.png'])->id,
+        ] : [];
         $response = $this->post(route('dashboard.storeHenkaten'), array_replace([
             'origin' => $this->origin->id, 'line' => $this->line->id, 'type' => 'machine', 'status' => 'henkaten',
             'category' => ['Productivity Issue'], 'henkatenManagement' => [$this->table->id],
             'abnormality' => 'Sensor tidak mendeteksi', 'unplanned' => '11/24/2026 - 11/24/2026',
-        ], $changes));
+        ], $man, $changes));
         $this->assertNull(session('error'), (string) session('error'));
 
         return $response;

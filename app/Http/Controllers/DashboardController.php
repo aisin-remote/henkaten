@@ -255,15 +255,17 @@ class DashboardController extends Controller
             'created_at',
             'is_done'
         )
-            ->with(['shift', 'line.origin'])
+            ->with(['shift', 'line.origin', 'manPeriod'])
             ->visibleDuringShift($now)
             ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
             ->latest()
             ->get()
-            ->filter(fn ($problem) => $problem->is_done === '0'
-                || in_array($problem->line->{'status_'.$problem->{'4M'}}, ['henkaten', 'stop'], true));
+            ->filter(fn ($problem) => $problem->manPeriod
+                ? $problem->manPeriod->isOpenAt($now) && $problem->manPeriod->starts_at->lte($now)
+                : ($problem->is_done === '0'
+                    || in_array($problem->line->{'status_'.$problem->{'4M'}}, ['henkaten', 'stop'], true)));
 
-        $latestIncidents = Henkaten::with(['line:id,name', 'reference'])
+        $latestIncidents = Henkaten::with(['line:id,name', 'reference', 'manPeriod'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($query) => $query->lengkap(),
@@ -335,7 +337,7 @@ class DashboardController extends Controller
             'date',
         ])
             ->whereIn('line_id', $lines->pluck('id'))
-            ->where('is_done', '0')
+            ->operationallyOpen($now)
             ->latest('date')
             ->get()
             ->groupBy('line_id')
@@ -350,6 +352,27 @@ class DashboardController extends Controller
             'currentShift' => Shift::currentProductionAt($now),
             'lineGroups' => $origins?->name,
         ]);
+    }
+
+    public function manAssignments(Request $request, CurrentAttendance $currentAttendance, Line $lineId)
+    {
+        abort_unless(in_array($lineId->origin_id, $request->user()->activeOriginIds(), true), 403);
+        $request->validate(['starts_at' => 'required|date_format:Y-m-d\TH:i']);
+        $at = Carbon::parse($request->starts_at, config('app.timezone'));
+        $shifts = Shift::activeAt($at);
+        $originAssignments = $currentAttendance->planning(EmployeeActive::query(), $at, $shifts)
+            ->whereHas('line', fn ($query) => $query->where('origin_id', $lineId->origin_id)->where('is_active', true))
+            ->get(['line_id', 'employee_id']);
+        $activeEmployees = $currentAttendance->planning(EmployeeActive::with(['employee', 'pos']), $at, $shifts)
+            ->where('line_id', $lineId->id)->get();
+        $activePic = $currentAttendance->planning(PicActive::with('employee'), $at, $shifts)
+            ->where('line_id', $lineId->id)->first();
+        $employees = Employee::active()->where('origin_id', $lineId->origin_id)->get();
+        $daftarLine = Line::active()->where('origin_id', $lineId->origin_id)->get(['id', 'name']);
+
+        return view('pages.website.partials.man-replacement-rows', compact(
+            'originAssignments', 'activeEmployees', 'activePic', 'employees', 'daftarLine'
+        ) + ['line' => $lineId]);
     }
 
     public function dashboardLine(CurrentAttendance $currentAttendance, Line $lineId, $originId = null)
@@ -372,7 +395,7 @@ class DashboardController extends Controller
         $role = auth()->user()->role;
 
         $now = Carbon::now();
-        $incidents = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference'])
+        $incidents = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference', 'manPeriod'])
             ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
             ->where('line_id', $lineId->id)
             ->visibleDuringShift($now)
@@ -387,7 +410,8 @@ class DashboardController extends Controller
             return $approval->setRelation('henkaten', $incident);
         });
         $pendingHistoryCount = $histories->filter(fn ($history) => $history->henkaten->is_done === '0'
-            || !$history->henkaten->troubleshoot || !$history->henkaten->approval_lengkap)->count();
+            || !$history->henkaten->troubleshoot || !$history->henkaten->approval_lengkap
+            || ($history->henkaten->manPeriod?->isOpenAt($now)))->count();
 
         $shifts = Shift::activeAt($now);
 
@@ -399,6 +423,9 @@ class DashboardController extends Controller
                 $query->where('origin_id', $empOrigin);
             })
             ->get();
+        $originAssignments = $currentAttendance->planning(EmployeeActive::query(), $now, $shifts)
+            ->whereHas('line', fn ($query) => $query->where('origin_id', $empOrigin)->where('is_active', true))
+            ->get(['line_id', 'employee_id']);
 
         // get active pic
         $activePic = $currentAttendance->planning(PicActive::with(['shift', 'employee']), $now, $shifts)
@@ -410,21 +437,30 @@ class DashboardController extends Controller
             ->where('line_id', $lineId->id)
             ->first();
 
-        $manHenkaten = $shifts->isEmpty() ? collect() : Troubleshoot::with('manAfter')
-            ->whereNotNull('employee_before_id')
-            ->whereNotNull('employee_after_id')
+        $manHenkaten = $shifts->isEmpty() ? collect() : Troubleshoot::with(['manAfter', 'picAfter'])
+            ->where(fn ($query) => $query->where(fn ($pair) => $pair->whereNotNull('employee_before_id')->whereNotNull('employee_after_id'))
+                ->orWhereNotNull('pic_after_id'))
             ->whereHas('henkaten', function ($query) use ($lineId, $now, $shifts) {
                 $query->where('line_id', $lineId->id)->where('4M', 'man')
-                    ->where('is_done', '1')->where('date', '<=', $now)
-                    ->where(function ($occurrences) use ($now, $shifts) {
-                        foreach ($shifts as $shift) {
-                            [$start] = $shift->boundsOn($shift->occurrenceDate($now));
-                            $occurrences->orWhere(fn ($occurrence) => $occurrence
-                                ->where('shift_id', $shift->id)->where('date', '>=', $start));
-                        }
-                    });
+                    ->where(fn ($query) => $query
+                        ->whereHas('manPeriod', fn ($period) => $period->activeAt($now))
+                        ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('manPeriod')
+                            ->where('is_done', '1')->where('date', '<=', $now)
+                            ->where(function ($occurrences) use ($now, $shifts) {
+                                foreach ($shifts as $shift) {
+                                    [$start] = $shift->boundsOn($shift->occurrenceDate($now));
+                                    $occurrences->orWhere(fn ($occurrence) => $occurrence
+                                        ->where('shift_id', $shift->id)->where('date', '>=', $start));
+                                }
+                            })));
             })
             ->orderBy('created_at')->orderBy('id')->get();
+        $manBorrowed = Troubleshoot::with('henkaten.line')
+            ->where(fn ($query) => $query->whereIn('employee_after_id', $activeEmployees->pluck('employee_id'))
+                ->orWhereIn('pic_after_id', $activeEmployees->pluck('employee_id')))
+            ->whereHas('henkaten', fn ($query) => $query->whereHas('manPeriod', fn ($period) => $period->activeAt($now)))
+            ->get()->flatMap(fn ($replacement) => collect([$replacement->employee_after_id, $replacement->pic_after_id])
+                ->filter()->mapWithKeys(fn ($id) => [$id => $replacement]));
 
         $attendance = $currentAttendance->loadRecords($activeEmployees, $now)->flatMap->attendance;
 
@@ -456,6 +492,8 @@ class DashboardController extends Controller
             //     ->where('origin_id', $empOrigin)
             //     ->get(),
             'activeEmployees' => $activeEmployees,
+            'originAssignments' => $originAssignments,
+            'manBorrowed' => $manBorrowed,
             'activePic' => $activePic,
             'activeMh' => $activeMh,
             'histories' => $histories,

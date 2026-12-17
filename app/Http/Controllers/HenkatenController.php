@@ -11,6 +11,7 @@ use App\Models\Origin;
 use App\Models\Approval;
 use App\Models\Employee;
 use App\Models\Henkaten;
+use App\Models\HenkatenManPeriod;
 use App\Models\PicActive;
 use App\Models\HenkatenMan;
 use App\Models\Troubleshoot;
@@ -31,6 +32,7 @@ use App\Services\LineStatusService;
 use App\Services\WhatsAppMessage;
 use App\Services\WhatsAppGroups;
 use App\Services\HenkatenNumber;
+use App\Services\CurrentAttendance;
 use App\Models\Machine;
 use App\Services\WeeklyPlanningRotation;
 use PhpMqtt\Client\ConnectionSettings;
@@ -96,7 +98,8 @@ class HenkatenController extends Controller
 
     public function storeHenkaten(Request $request)
     {
-        $type = $request->planned ? 'planned' : 'unplanned';
+        $isMan = $request->input('type') === 'man';
+        $type = $isMan ? $request->input('period_type') : ($request->planned ? 'planned' : 'unplanned');
 
         /*
          * Rentang tanggal datang dari daterangepicker sebagai "m/d/Y - m/d/Y".
@@ -109,22 +112,54 @@ class HenkatenController extends Controller
          * Pakai ?: bukan ??, karena kolom yang tidak diisi terkirim sebagai
          * string kosong — bukan null — sehingga ?? tidak pernah beralih.
          */
-        $dateRange = trim((string) ($request->planned ?: $request->unplanned));
-        $dates = array_map('trim', explode(' - ', $dateRange));
+        if ($isMan) {
+            $request->validate([
+                'period_type' => 'required|in:planned,unplanned',
+                'starts_at' => 'required|date_format:Y-m-d\TH:i',
+                'expected_end_at' => 'required|date_format:Y-m-d\TH:i|after:starts_at',
+                'status' => 'required|in:henkaten,stop',
+                'abnormality' => 'required|string',
+                'troubleshoot' => 'required|string',
+                'part' => 'required|string|max:255',
+                'beforeTreatment' => 'required|in:ok,ng',
+                'afterTreatment' => 'required|in:ok,ng',
+                'resultCheck' => 'required|in:ok,ng',
+                'inspection' => 'required|in:need,no need',
+                'picQuality' => 'required|string|max:255',
+                'picSafety' => 'required|string|max:255',
+                'doneBy' => 'required|string|max:255',
+                'before' => 'nullable|array',
+                'before.*' => 'nullable|string|distinct',
+                'after' => 'nullable|array',
+                'after.*' => 'nullable|string',
+                'picBefore' => 'nullable|string',
+                'picAfter' => 'nullable|string',
+                'source_content' => 'nullable|array',
+                'source_content.*' => 'nullable|string',
+                'treatment_photo' => 'nullable|file|max:5120',
+            ]);
+            $startsAt = Carbon::parse($request->starts_at, config('app.timezone'));
+            $expectedEndAt = Carbon::parse($request->expected_end_at, config('app.timezone'));
+            $startDate = $startsAt->toDateString();
+            $endDate = $expectedEndAt->toDateString();
+        } else {
+            $dateRange = trim((string) ($request->planned ?: $request->unplanned));
+            $dates = array_map('trim', explode(' - ', $dateRange));
 
-        if (count($dates) !== 2 || $dates[0] === '' || $dates[1] === '') {
-            return redirect()
-                ->back()
-                ->with('error', 'Belum memilih rentang tanggal!');
-        }
+            if (count($dates) !== 2 || $dates[0] === '' || $dates[1] === '') {
+                return redirect()
+                    ->back()
+                    ->with('error', 'Belum memilih rentang tanggal!');
+            }
 
-        try {
-            $startDate = Carbon::createFromFormat('m/d/Y', $dates[0])->format('Y-m-d');
-            $endDate = Carbon::createFromFormat('m/d/Y', $dates[1])->format('Y-m-d');
-        } catch (\Exception $e) {
-            return redirect()
-                ->back()
-                ->with('error', 'Format tanggal tidak dikenali. Pilih ulang lewat kalender.');
+            try {
+                $startDate = Carbon::createFromFormat('m/d/Y', $dates[0])->format('Y-m-d');
+                $endDate = Carbon::createFromFormat('m/d/Y', $dates[1])->format('Y-m-d');
+            } catch (\Exception $e) {
+                return redirect()
+                    ->back()
+                    ->with('error', 'Format tanggal tidak dikenali. Pilih ulang lewat kalender.');
+            }
         }
 
         // get origin id
@@ -141,11 +176,12 @@ class HenkatenController extends Controller
         abort_unless(in_array($empOrigin, auth()->user()->activeOriginIds(), true), 403);
 
         $docName = null;
+        $treatmentDoc = null;
         
         $groupId = WhatsAppGroups::forOrigin($empOrigin);
 
         $currentTime = Carbon::now();
-        $shiftId = Shift::currentProductionAt($currentTime)?->id;
+        $shiftId = Shift::currentProductionAt($isMan ? $startsAt : $currentTime)?->id;
 
         if (!$request->status) {
             return redirect()
@@ -168,6 +204,9 @@ class HenkatenController extends Controller
             'henkatenManagement.*' => ['required', 'string', 'distinct', Rule::exists('henkaten_managements', 'id')
                 ->where('origin_id', $empOrigin)->whereNull('deleted_at')],
         ]);
+        if ($isMan) {
+            $request->validate(['doneBy' => ['required', Rule::exists('employees', 'id')->where('origin_id', $empOrigin)]]);
+        }
         $categories = array_values($request->category);
         $tableIds = array_values($request->henkatenManagement);
 
@@ -180,7 +219,22 @@ class HenkatenController extends Controller
         try {
             DB::beginTransaction();
 
-            $lockedLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            if ($isMan) {
+                // Lock lines in the same order when two users borrow from each other.
+                $lockedLines = Line::where('origin_id', $empOrigin)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $lockedLine = $lockedLines->get($request->line);
+                if (!$lockedLine?->is_active) {
+                    throw new \DomainException('Line nonaktif tidak bisa menerima kasus Henkaten baru.');
+                }
+                [$pairs, $sourceLines] = $this->manReplacementData($request, $lockedLine, $startsAt, $expectedEndAt);
+                foreach (array_keys($sourceLines) as $sourceId) {
+                    if (!$lockedLines->get($sourceId)?->is_active || !filled($request->input('source_content.'.$sourceId))) {
+                        throw new \DomainException('Isi konten Henkaten setiap line yang meminjamkan operator.');
+                    }
+                }
+            } else {
+                $lockedLine = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            }
             if (!$lockedLine->is_active) {
                 throw new \DomainException('Line nonaktif tidak bisa menerima kasus Henkaten baru.');
             }
@@ -198,7 +252,7 @@ class HenkatenController extends Controller
             // storing image
             if ($request->has('photo')) {
                 $doc = $request->file('photo');
-                $docName = time() . '-' . $doc->getClientOriginalName();
+                $docName = ($isMan ? uniqid('man-') : time()) . '-' . $doc->getClientOriginalName();
                 $doc->move(public_path('uploads/ts_henkaten'), $docName);
             }
 
@@ -225,20 +279,62 @@ class HenkatenController extends Controller
             $henkaten->setRelation('line', $lockedLine);
             HenkatenNumber::assign($henkaten, $machine);
 
-            $this->lineStatuses->sync($lockedLine, $request->type);
+            $sourceIncidents = [];
+            if ($isMan) {
+                $period = ['starts_at' => $startsAt, 'expected_end_at' => $expectedEndAt,
+                    'ended_at' => $expectedEndAt->lte($currentTime) ? $expectedEndAt : null];
+                $henkaten->manPeriod()->create($period);
+                if ($request->hasFile('treatment_photo')) {
+                    $doc = $request->file('treatment_photo');
+                    $treatmentDoc = uniqid('man-ts-').'-'.$doc->getClientOriginalName();
+                    $doc->move(public_path('uploads/ts_henkaten'), $treatmentDoc);
+                }
+                foreach ($pairs as $pair) {
+                    $henkaten->troubleshoots()->create($this->troubleshootData($request, $henkaten->id, $treatmentDoc) + $pair);
+                }
+                foreach ($sourceLines as $sourceId => $operatorNames) {
+                    $sourceLine = $lockedLines->get($sourceId);
+                    $source = $henkaten->replicate();
+                    $source->fill(['line_id' => $sourceId, 'status' => 'henkaten',
+                        'abnormality' => $request->input('source_content.'.$sourceId), 'photo' => null]);
+                    $source->setRelations(['line' => $sourceLine]);
+                    $source->save();
+                    HenkatenNumber::assign($source);
+                    $source->manPeriod()->create($period + ['parent_id' => $henkaten->id]);
+                    $sourceTreatment = $this->troubleshootData($request, $source->id, $treatmentDoc);
+                    $operators = implode(', ', $operatorNames);
+                    $transfer = "MP {$operators} dialihkan untuk backup {$lockedLine->name} ({$henkaten->case_number}).";
+                    if (mb_strlen($transfer) > 255) {
+                        $transfer = count($operatorNames)." MP dialihkan untuk backup {$lockedLine->name} ({$henkaten->case_number}).";
+                    }
+                    $sourceTreatment['troubleshoot'] = $transfer;
+                    $source->troubleshoots()->create($sourceTreatment);
+                    Approval::create(['henkaten_id' => $source->id, 'status' => 'Leader']);
+                    $this->lineStatuses->sync($sourceLine, 'man', $sourceLine->status_man);
+                    $sourceLine->save();
+                    $sourceIncidents[] = $source;
+                }
+            }
+
+            $this->lineStatuses->sync($lockedLine, $request->type, $isMan ? $lockedLine->status_man : 'running');
             $lockedLine->save();
 
             // create approval
             Approval::create([
                 'henkaten_id' => $henkaten->id,
+                ...($isMan ? ['status' => 'Leader'] : []),
             ]);
 
             if ($groupId) {
                 $henkaten->load(['line.origin', 'shift']);
                 WhatsAppDelivery::enqueue($henkaten, 'incident',
-                    WhatsAppMessage::incident($henkaten, auth()->user()->name),
+                    $isMan ? WhatsAppMessage::progress($henkaten, auth()->user()->name)
+                        : WhatsAppMessage::incident($henkaten, auth()->user()->name),
                     $groupId
                 );
+                foreach ($sourceIncidents as $source) {
+                    WhatsAppDelivery::enqueue($source, 'incident', WhatsAppMessage::progress($source, auth()->user()->name), $groupId);
+                }
             } else {
                 Log::info('Alert Henkaten tidak masuk antrean WA karena tujuan grup tidak aktif atau belum diatur.', [
                     'origin_id' => $empOrigin,
@@ -256,15 +352,154 @@ class HenkatenController extends Controller
                 ->with('success', 'Data berhasil disimpan!')
                 ->with('draft_cleared', $request->input('_draft_key'));
         } catch (\Throwable $th) {
+            $rollback = DB::transactionLevel() > 0;
             DB::rollBack();
+            if ($isMan && $rollback) {
+                foreach (array_filter([$docName, $treatmentDoc]) as $filename) {
+                    $path = public_path('uploads/ts_henkaten/'.$filename);
+                    if (is_file($path)) {
+                        unlink($path);
+                    }
+                }
+            }
             return redirect()
-                ->back()
+                ->back()->withInput()
                 ->with('error', $th->getMessage());
         }
 
         return redirect()
             ->back()
             ->with('success', 'Data berhasil disimpan');
+    }
+
+    private function troubleshootData(Request $request, string $id, ?string $photo = null): array
+    {
+        $data = [
+            'henkaten_id' => $id,
+            'troubleshoot' => $request->input('troubleshoot'),
+            'result_check' => $request->input('resultCheck'),
+            'pic_safety' => $request->input('picSafety'),
+            'inspection_report' => $request->input('inspection'),
+            'part' => $request->input('part'),
+            'before_treatment' => $request->input('beforeTreatment'),
+            'after_treatment' => $request->input('afterTreatment'),
+            'pic_quality' => $request->input('picQuality'),
+            'done_by' => $request->input('doneBy'),
+        ];
+        if ($photo !== null) {
+            $data['photo'] = $photo;
+        }
+        return $data;
+    }
+
+    private function manReplacementData(Request $request, Line $line, Carbon $startsAt, Carbon $expectedEndAt): array
+    {
+        $shifts = Shift::activeAt($startsAt);
+        $attendance = app(CurrentAttendance::class);
+        $employees = $attendance->planning(EmployeeActive::query(), $startsAt, $shifts)
+            ->whereHas('line', fn ($query) => $query->where('origin_id', $line->origin_id)->where('is_active', true))
+            ->get(['line_id', 'employee_id']);
+        $pic = $attendance->planning(PicActive::query(), $startsAt, $shifts)
+            ->where('line_id', $line->id)->pluck('employee_id');
+        $before = $request->input('before', []);
+        $pairs = [];
+        $replacementIds = [];
+        foreach ($request->input('after', []) as $index => $after) {
+            if (!$after || $after === '0') {
+                continue;
+            }
+            $original = $before[$index] ?? null;
+            if ($original === $after || !$employees->where('line_id', $line->id)->contains('employee_id', $original)) {
+                throw new \DomainException('Operator yang diganti harus terjadwal di line ini. Pilih ulang operator.');
+            }
+            $pairs[] = ['employee_before_id' => $original, 'employee_after_id' => $after];
+            $replacementIds[] = $after;
+        }
+        $picAfter = $request->input('picAfter');
+        if ($picAfter && $picAfter !== '0') {
+            $picBefore = $request->input('picBefore');
+            if ($picBefore === $picAfter || !$pic->contains($picBefore)) {
+                throw new \DomainException('JP yang diganti harus terjadwal di line ini.');
+            }
+            $replacementIds[] = $picAfter;
+            if (!$pairs) {
+                $pairs[] = [];
+            }
+            $pairs[0] += ['pic_before_id' => $picBefore, 'pic_after_id' => $picAfter];
+        }
+        $replacementEmployees = Employee::active()->where('origin_id', $line->origin_id)
+            ->whereIn('id', $replacementIds)->pluck('name', 'id');
+        if (count(array_unique($replacementIds)) !== count($replacementIds)
+            || $replacementEmployees->count() !== count($replacementIds)) {
+            throw new \DomainException('Operator pengganti harus aktif, satu origin, dan tidak boleh dipilih dua kali.');
+        }
+        $originalIds = array_filter(array_column($pairs, 'employee_before_id'));
+        if ($picAfter && $picAfter !== '0') {
+            $originalIds[] = $picBefore;
+        }
+        if ($this->manReplacementConflict($replacementIds, $originalIds, $startsAt, $expectedEndAt)) {
+            throw new \DomainException('Jadwal pergantian operator bertabrakan dengan periode MAN lainnya.');
+        }
+        $sources = $employees->whereIn('employee_id', $replacementIds)
+            ->where('line_id', '!=', $line->id)->groupBy('line_id')
+            ->map(fn ($assignments) => $assignments->pluck('employee_id')->unique()
+                ->map(fn ($id) => $replacementEmployees->get($id))->values()->all())->all();
+
+        return [$pairs ?: [[]], $sources];
+    }
+
+    private function manReplacementConflict(array $replacementIds, array $originalIds, Carbon $start, Carbon $end, ?string $except = null): bool
+    {
+        return $replacementIds && Troubleshoot::whereHas('henkaten.manPeriod', fn ($period) => $period
+            ->whereNull('ended_at')->where('starts_at', '<', $end)->where('expected_end_at', '>', $start))
+            ->when($except, fn ($query) => $query->where('henkaten_id', '!=', $except))
+            ->where(fn ($query) => $query->whereIn('employee_after_id', $replacementIds)->orWhereIn('pic_after_id', $replacementIds)
+                ->orWhereIn('employee_before_id', $originalIds)->orWhereIn('pic_before_id', $originalIds))->exists();
+    }
+
+    public function endManPeriod(Request $request, Henkaten $henkaten)
+    {
+        abort_unless($request->user()->can('JP') || $request->user()->can('LDR'), 403);
+        abort_unless(in_array($henkaten->line?->origin_id, $request->user()->activeOriginIds(), true), 403);
+        $period = $henkaten->manPeriod()->firstOrFail();
+        abort_if($period->parent_id, 422, 'Akhiri periode dari kasus utama.');
+        $this->lineStatuses->endManPeriod($henkaten, now());
+        return back()->with('success', 'Periode Henkaten MAN berhasil diakhiri.');
+    }
+
+    public function extendManPeriod(Request $request, Henkaten $henkaten)
+    {
+        abort_unless($request->user()->can('JP') || $request->user()->can('LDR'), 403);
+        abort_unless(in_array($henkaten->line?->origin_id, $request->user()->activeOriginIds(), true), 403);
+        $request->validate(['expected_end_at' => 'required|date_format:Y-m-d\TH:i']);
+        $newEnd = Carbon::parse($request->expected_end_at, config('app.timezone'));
+        $period = $henkaten->manPeriod()->firstOrFail();
+        abort_if($period->parent_id, 422, 'Perpanjang periode dari kasus utama.');
+
+        try {
+            DB::transaction(function () use ($henkaten, $newEnd) {
+                Line::where('origin_id', $henkaten->line->origin_id)->orderBy('id')->lockForUpdate()->get();
+                $periods = HenkatenManPeriod::forCase($henkaten->id)->with('incident')->lockForUpdate()->get();
+                $main = $periods->firstWhere('henkaten_id', $henkaten->id);
+                if (!$main || !$main->isOpenAt(now()) || $newEnd->lte($main->expected_end_at)) {
+                    throw new \DomainException('Periode harus masih terbuka dan waktu selesai baru harus lebih panjang.');
+                }
+                $pairs = $henkaten->troubleshoots()->get();
+                $replacementIds = $pairs->pluck('employee_after_id')->merge($pairs->pluck('pic_after_id'))->filter()->unique()->all();
+                $originalIds = $pairs->pluck('employee_before_id')->merge($pairs->pluck('pic_before_id'))->filter()->unique()->all();
+                if ($this->manReplacementConflict($replacementIds, $originalIds, $main->expected_end_at, $newEnd, $henkaten->id)) {
+                    throw new \DomainException('Perpanjangan bertabrakan dengan jadwal pergantian operator lainnya.');
+                }
+                foreach ($periods as $period) {
+                    $period->update(['expected_end_at' => $newEnd]);
+                    $period->incident?->update(['end_date' => $newEnd->toDateString()]);
+                }
+                $this->pushData(true);
+            });
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        return back()->with('success', 'Periode Henkaten MAN berhasil diperpanjang.');
     }
 
     public function destroy(Request $request)
@@ -277,6 +512,14 @@ class HenkatenController extends Controller
             $henkaten = Henkaten::whereKey($request->id)->lockForUpdate()->firstOrFail();
             $type = $henkaten->{'4M'};
 
+            $period = $henkaten->manPeriod()->first();
+            if ($period && !$period->ended_at) {
+                throw new \DomainException('Akhiri periode Henkaten MAN sebelum menghapus kasus.');
+            }
+            if ($period && HenkatenManPeriod::where('parent_id', $henkaten->id)->exists()) {
+                throw new \DomainException('Kasus ini masih terhubung dengan Henkaten line lain.');
+            }
+            $henkaten->manPeriod()->delete();
             $henkaten->reference()->delete();
             $henkaten->delete();
 
@@ -331,6 +574,11 @@ class HenkatenController extends Controller
 
         if (!$henkatenInfo) {
             return redirect()->back()->with('error', 'Data henkaten tidak ditemukan.');
+        }
+        abort_unless(in_array($empOrigin, auth()->user()->activeOriginIds(), true), 403);
+        $manPeriod = $henkatenInfo->manPeriod()->first();
+        if ($manPeriod && $henkatenInfo->is_done === '1') {
+            return back()->with('error', 'Troubleshoot sudah disetujui.');
         }
 
         // Identitas kejadian berasal dari database, bukan hidden input yang bisa diubah user.
@@ -415,6 +663,9 @@ class HenkatenController extends Controller
         ];
 
         $validated = \Validator::make($request->all(), $rules, $messages)->validate();
+        if ($manPeriod) {
+            $request->validate(['doneBy' => ['required', Rule::exists('employees', 'id')->where('origin_id', $empOrigin)]]);
+        }
 
         /**
          * =========================
@@ -468,30 +719,14 @@ class HenkatenController extends Controller
             );
 
             // payload utama (dipakai untuk create/update)
-            $baseData = [
-                'henkaten_id'       => $request->input('henkaten_id'),
-                'troubleshoot'      => $request->input('troubleshoot'),
-                'result_check'      => $request->input('resultCheck'),
-                'pic_safety'        => $request->input('picSafety'),
-                'inspection_report' => $request->input('inspection'),
-                'part'              => $request->input('part'),
-                'before_treatment'  => $request->input('beforeTreatment'),
-                'after_treatment'   => $request->input('afterTreatment'),
-                'pic_quality'       => $request->input('picQuality'),
-                'done_by'           => $request->input('doneBy'),
-            ];
-
-            // hanya set photo kalau ada upload baru (biar update ga meng-null photo lama)
-            if ($docName !== null) {
-                $baseData['photo'] = $docName;
-            }
+            $baseData = $this->troubleshootData($request, $henkatenInfo->id, $docName);
 
             /**
              * =========================
              * 7A) 4M != man -> 1 record saja (create/update)
              * =========================
              */
-            if ($request->input('4M') !== 'man') {
+            if ($request->input('4M') !== 'man' || $manPeriod) {
                 if (!$existingRecord) {
                     Troubleshoot::create($baseData);
                 } else {
@@ -660,6 +895,11 @@ class HenkatenController extends Controller
 
                 return response()->noContent(403);
             }
+            $manPeriod = $lockedHenkaten->manPeriod()->first();
+            if ($manPeriod && !$lockedHenkaten->troubleshoot()->exists()) {
+                DB::rollBack();
+                return back()->with('error', 'Isi troubleshoot sebelum melakukan approval.');
+            }
 
             [$field, $stage] = match ($user->role) {
                 'LDR' => ['ldr', 'Leader'],
@@ -689,9 +929,13 @@ class HenkatenController extends Controller
                 if (!$lockedHenkaten->save()) {
                     throw new \RuntimeException('Status kasus gagal disimpan.');
                 }
-                $fallback = $lockedHenkaten->status === 'stop'
+                if ($manPeriod && !$manPeriod->parent_id && !$manPeriod->ended_at && !$manPeriod->starts_at->isFuture()
+                    && !$lockedHenkaten->operatorReplacements()->exists()) {
+                    $manPeriod->update(['ended_at' => $manPeriod->expected_end_at->lt(now()) ? $manPeriod->expected_end_at : now()]);
+                }
+                $fallback = $manPeriod ? 'running' : ($lockedHenkaten->status === 'stop'
                     ? 'henkaten'
-                    : $lockedLine->getAttribute('status_' . $lockedHenkaten->{'4M'});
+                    : $lockedLine->getAttribute('status_' . $lockedHenkaten->{'4M'}));
 
                 $this->lineStatuses->sync($lockedLine, $lockedHenkaten->{'4M'}, $fallback);
                 $lockedLine->save();
@@ -745,7 +989,7 @@ class HenkatenController extends Controller
 
         $incidentId = request()->validate(['incident' => 'nullable|string|max:191'])['incident'] ?? null;
         $linkedIncident = $incidentId ? (clone $baseHistory)
-            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference'])->findOrFail($incidentId) : null;
+            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference', 'manPeriod'])->findOrFail($incidentId) : null;
         if ($linkedIncident?->isHandledMan()) {
             $linkedIncident->load('operatorReplacements');
         }
@@ -767,7 +1011,7 @@ class HenkatenController extends Controller
             ->get(['date', 'status']);
 
         $historyQuery = (clone $baseHistory)
-            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference']);
+            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference', 'manPeriod']);
         if ($linkedIncident) {
             $historyQuery->whereKey($linkedIncident->id);
         }
@@ -882,6 +1126,8 @@ class HenkatenController extends Controller
             'historyPerPage' => $historyPerPage,
             'showAllHistory' => $showAllHistory,
             'lines' => Line::where('origin_id', $empOrigin)->orderBy('name')->get(),
+            'employees' => $henkatenHistory->contains(fn ($incident) => $incident->manPeriod?->parent_id && !$incident->troubleshoot)
+                ? Employee::active()->where('origin_id', $empOrigin)->get() : collect(),
         ]);
     }
 

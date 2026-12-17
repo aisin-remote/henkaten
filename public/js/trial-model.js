@@ -78,7 +78,7 @@ function nextCaseNumber(state, date) {
     state.caseSequences[day] = number;
     return `HK-${day}-${String(number).padStart(3, '0')}`;
 }
-export function normalizeTrial(snapshot) {
+export function normalizeTrial(snapshot, now = new Date()) {
     const state = structuredClone(snapshot);
     if (!state || typeof state !== 'object') return validateSnapshot(state);
     state.machines ??= [];
@@ -87,6 +87,10 @@ export function normalizeTrial(snapshot) {
     for (const item of state.incidents || []) {
         const match = item.caseNumber?.match(/^HK-(\d{8})-(\d+)$/);
         if (match) state.caseSequences[match[1]] = Math.max(state.caseSequences[match[1]] || 0, Number(match[2]));
+        const period = item.manPeriod;
+        if (period && !period.endedAt && new Date(period.expectedEndAt+'+07:00') <= now) {
+            period.endedAt = new Date(period.expectedEndAt+'+07:00').toISOString();
+        }
     }
     for (const item of [...(state.incidents || [])].sort((a,b) => (a.createdAt || a.date).localeCompare(b.createdAt || b.date) || a.id.localeCompare(b.id))) {
         item.caseNumber ||= nextCaseNumber(state, item.createdAt || item.date);
@@ -123,7 +127,9 @@ export function lineJudgement(state, lineId, now = new Date()) {
     const result = Object.fromEntries(TYPES.map(type => [type, line.off ? 'off' : 'running']));
     if (line.off) return { status: 'off', types: result };
     for (const item of state.incidents.filter(row => row.lineId === lineId)) {
-        if (incidentStage(item).done && shiftKey(state, item.closedAt) !== shiftKey(state, now)) continue;
+        if (item.manPeriod) {
+            if (item.manPeriod.endedAt || new Date(item.manPeriod.startsAt+'+07:00') > now || new Date(item.manPeriod.expectedEndAt+'+07:00') <= now) continue;
+        } else if (incidentStage(item).done && shiftKey(state, item.closedAt) !== shiftKey(state, now)) continue;
         if (rank[item.status] > rank[result[item.type]]) result[item.type] = item.status;
     }
     return { types: result, status: Object.values(result).sort((a, b) => rank[b] - rank[a])[0] };
@@ -286,7 +292,7 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         if (!Array.isArray(payload.actions) || payload.actions.length > 2000 || payload.actions.some(item => item.action === 'batch')) fail('Jumlah baris import tidak valid.');
         return payload.actions.reduce((state, item) => reduceTrial(state, item.action, item.payload, now), snapshot);
     }
-    const state = normalizeTrial(snapshot);
+    const state = normalizeTrial(snapshot, now);
     const stamp = new Date(now).toISOString();
     if (action === 'context') {
         if (payload.role) {
@@ -415,16 +421,66 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         const tables = managementIds.map(id => find(state.management.filter(row => !row.archived && row.originId === line.originId), id, 'Tabel Henkaten'));
         if (payload.machineId && payload.type !== 'machine') fail('Mesin hanya dapat dipilih untuk Henkaten MACHINE.');
         const machine = payload.machineId ? find(state.machines.filter(row => row.active && row.lineId === line.id && row.originId === line.originId), payload.machineId, 'Mesin aktif pada line') : null;
-        state.incidents.push({ ...payload, id: uid(), abnormality: text(payload.abnormality, 'Abnormality'),
+        const incident={ ...payload, id: uid(), abnormality: text(payload.abnormality, 'Abnormality'),
             caseNumber:nextCaseNumber(state, stamp), createdAt:stamp,
             machineId:machine?.id || null, machineCode:machine?.code || null, machineName:machine?.name || null, lineName:line.name,
             categories, category: categories.join(', '), managementIds, managementId: managementIds[0],
             tables: tables.map(row => ({id:row.id,table_no:row.tableNo,henkaten_item:row.name})),
             createdBy: `${state.role} Trial`, date: stamp,
-            attachments: payload.attachments || [], troubleshoot: null, approvals: {}, events: [] });
+            attachments: payload.attachments || [], troubleshoot: null, approvals: {}, events: [] };
+        if (payload.type==='man' && payload.manPeriod) {
+            const period={...payload.manPeriod}, treatment=payload.troubleshoot;
+            if (!period.startsAt || !period.expectedEndAt || !(period.expectedEndAt > period.startsAt)) fail('Isi periode MAN yang valid.');
+            if(new Date(period.expectedEndAt+'+07:00')<=now) period.endedAt=new Date(period.expectedEndAt+'+07:00').toISOString();
+            incident.manPeriod=period;
+            for(const field of ['description','doneBy','part','safetyPic','qualityPic']) text(treatment?.[field],field);
+            find(state.employees.filter(row=>row.originId===line.originId && row.active!==false),treatment.doneBy,'Petugas');
+            for(const field of ['before','after','resultCheck']) if(!['ok','ng'].includes(treatment[field])) fail('Lengkapi Quality & Safety.');
+            if(!['need','no need'].includes(treatment.inspectionReport)) fail('Isi Inspection Report.');
+            const pairs=payload.replacements || [], ids=pairs.map(pair=>pair.afterId);
+            if(new Set(ids).size!==ids.length || pairs.some(pair=>pair.beforeId===pair.afterId)) fail('Operator pengganti tidak boleh sama.');
+            for(const id of ids) find(state.employees.filter(row=>row.originId===line.originId && row.active!==false),id,'Operator pengganti');
+            const planned=plannedOperators(state,new Date(period.startsAt+'+07:00'));
+            if(pairs.some(pair=>!planned.some(row=>row.lineId===line.id && row.employeeId===pair.beforeId))) fail('Operator yang diganti tidak terjadwal.');
+            if(state.incidents.some(item=>item.manPeriod && !item.manPeriod.endedAt
+                && item.manPeriod.startsAt<period.expectedEndAt && item.manPeriod.expectedEndAt>period.startsAt
+                && item.replacements?.some(pair=>ids.includes(pair.afterId)||pairs.some(current=>current.beforeId===pair.beforeId)))) fail('Jadwal pergantian operator bertabrakan.');
+            const sources=[...new Set(planned.filter(row=>row.role==='Operator' && ids.includes(row.employeeId) && row.lineId!==line.id).map(row=>row.lineId))];
+            for(const sourceId of sources) text(payload.sourceContent?.[sourceId],'Konten Henkaten line terdampak');
+            incident.troubleshoot={...treatment,date:stamp};
+            state.incidents.push(incident);
+            for(const sourceId of sources) {
+                const source=find(state.lines,sourceId,'Line');
+                const operators=[...new Set(planned.filter(row=>row.role==='Operator' && row.lineId===sourceId && ids.includes(row.employeeId)).map(row=>row.employeeId))]
+                    .map(id=>find(state.employees,id,'Operator pengganti').name);
+                let transfer=`MP ${operators.join(', ')} dialihkan untuk backup ${line.name} (${incident.caseNumber}).`;
+                if(transfer.length>255) transfer=`${operators.length} MP dialihkan untuk backup ${line.name} (${incident.caseNumber}).`;
+                state.incidents.push({...incident,id:uid(),caseNumber:nextCaseNumber(state,stamp),lineId:sourceId,lineName:source.name,status:'henkaten',
+                    abnormality:payload.sourceContent[sourceId],manPeriod:{...period,parentId:incident.id},replacements:[],attachments:[],
+                    troubleshoot:{...treatment,description:transfer,date:stamp},approvals:{}});
+            }
+        } else state.incidents.push(incident);
+    } else if (action === 'incident.man.end') {
+        if(!['JP','LDR','ADMIN'].includes(state.role)) fail('Pilih peran JP atau LDR.');
+        const item=find(state.incidents,payload.id,'Kejadian');
+        if(!item.manPeriod || new Date(item.manPeriod.startsAt+'+07:00')>now) fail('Periode belum dimulai.');
+        if(item.manPeriod.parentId) fail('Akhiri periode dari kasus utama.');
+        const parentId=item.manPeriod.parentId || item.id;
+        for(const related of state.incidents.filter(row=>row.manPeriod && (row.id===parentId || row.manPeriod.parentId===parentId))) related.manPeriod.endedAt ||= stamp;
+    } else if (action === 'incident.man.extend') {
+        if(!['JP','LDR','ADMIN'].includes(state.role)) fail('Pilih peran JP atau LDR.');
+        const item=find(state.incidents,payload.id,'Kejadian');
+        const period=item.manPeriod;
+        const newEnd=payload.expectedEndAt;
+        if(!period || period.parentId || period.endedAt || !newEnd || !Number.isFinite(Date.parse(newEnd+'+07:00')) || newEnd<=period.expectedEndAt) fail('Periode harus terbuka dan waktu selesai baru harus lebih panjang.');
+        const pairs=item.replacements || [];
+        if(state.incidents.some(other=>other.id!==item.id && other.manPeriod && !other.manPeriod.endedAt
+            && other.manPeriod.startsAt<newEnd && other.manPeriod.expectedEndAt>period.expectedEndAt
+            && other.replacements?.some(pair=>pairs.some(current=>current.afterId===pair.afterId||current.beforeId===pair.beforeId)))) fail('Perpanjangan bertabrakan dengan jadwal pergantian operator lainnya.');
+        for(const related of state.incidents.filter(row=>row.manPeriod && (row.id===item.id || row.manPeriod.parentId===item.id))) related.manPeriod.expectedEndAt=newEnd;
     } else if (action === 'incident.troubleshoot') {
         const item = find(state.incidents, payload.id, 'Kejadian');
-        if (item.troubleshoot) fail('Troubleshoot sudah dicatat.');
+        if (item.troubleshoot && (!item.manPeriod || item.approvals.Leader)) fail('Troubleshoot sudah dicatat.');
         if (!['JP', 'LDR', 'ADMIN'].includes(state.role)) fail('Pilih peran JP atau LDR untuk troubleshoot.');
         item.troubleshoot = { ...payload, description: text(payload.description, 'Troubleshoot'),
             doneBy: text(payload.doneBy, 'Ditangani oleh'), date: stamp };
@@ -437,6 +493,8 @@ export function reduceTrial(snapshot, action, payload = {}, now = new Date()) {
         const roles = { Leader: 'LDR', Supervisor: 'SPV', Manager: 'MGR' };
         if (state.role !== roles[next]) fail(`Approval berikutnya harus dilakukan peran ${roles[next]}.`);
         item.approvals[next] = { name: `${state.role} Trial`, date: stamp };
+        if(next==='Leader' && item.manPeriod && !item.manPeriod.parentId && !item.manPeriod.endedAt &&
+            !(item.replacements || []).length && new Date(item.manPeriod.startsAt+'+07:00')<=now) item.manPeriod.endedAt=stamp;
         if (incidentStage(item).done) item.closedAt = stamp;
     } else if (action === 'incident.delete') {
         if (!['ADMIN', 'MGR'].includes(state.role)) fail('Pilih peran MGR atau Admin.');

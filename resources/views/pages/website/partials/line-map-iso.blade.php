@@ -160,10 +160,16 @@
             <button type="button" data-peta-zoom="in" title="Perbesar" aria-label="Perbesar"><i class="ti ti-plus"></i></button>
             <button type="button" data-peta-zoom="reset" title="Kembali ke semula" aria-label="Kembali ke semula"><i class="ti ti-focus-centered"></i></button>
         </div>
-        <svg xmlns="http://www.w3.org/2000/svg" data-mesin="{{ $line->status_machine ?? '' }}" class="iso-svg" viewBox="{{ $left }} {{ $top }} {{ $width }} {{ $height }}"
+        <svg xmlns="http://www.w3.org/2000/svg" data-mesin="{{ $line->status_machine ?? '' }}"
+            data-method="{{ $line->status_method ?? '' }}" data-material="{{ $line->status_material ?? '' }}" class="iso-svg" viewBox="{{ $left }} {{ $top }} {{ $width }} {{ $height }}"
             role="img" aria-label="Denah isometrik {{ $line->name }}, mengikuti tapak pada denah asli">
             <defs>
                 <clipPath id="{{ $key }}-floor"><path d="{{ $floorPath }}"/></clipPath>
+                {{-- arsir material; garisnya diwarnai CSS dari --material-alert --}}
+                <pattern id="{{ $key }}-arsir" class="iso-material-arsir" width="8" height="8"
+                    patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+                    <line x1="0" y1="0" x2="0" y2="8" stroke-width="1.3"/>
+                </pattern>
                 @foreach ($layout['objects'] as $object)
                     @continue(!isset($object['topPath']))
                     <clipPath id="{{ $key }}-{{ $object['id'] }}"><path d="{{ $object['topPath'] }}" clip-rule="evenodd"/></clipPath>
@@ -175,6 +181,13 @@
                 <g clip-path="url(#{{ $key }}-floor)"><image class="iso-denah" href="{{ $petaGambar }}" width="{{ $layout['width'] }}" height="{{ $layout['height'] }}"
                     transform="matrix({{ implode(' ', $layout['textureMatrix']) }})"/></g>
             @endif
+            {{-- Material berlaku se-line, bukan per titik: yang ditandai seluruh lantai.
+                 clip di luar, animasi di dalam -- transform pada elemen ber-clip-path ikut
+                 menggeser clip-nya. --}}
+            <g clip-path="url(#{{ $key }}-floor)">
+                <rect class="iso-material-wash" x="{{ $left - 40 }}" y="{{ $top - 40 }}"
+                    width="{{ $width + 80 }}" height="{{ $height + 80 }}" fill="url(#{{ $key }}-arsir)"/>
+            </g>
             @foreach ($scene as $item)
                 @php
                     $data = $item['data'];
@@ -223,11 +236,27 @@
                             <rect x="-11" y="-44" width="22" height="52" fill="transparent"/>
                             <g class="iso-kerja">{!! $layout['worker'] !!}</g>
                         </g>
+                        {{-- Lencana method: di luar .iso-jalan supaya tidak ikut bergoyang.
+                             Status method se-line, jadi kendalinya di akar SVG lewat CSS. --}}
                     </g>
                 @endif
             @endforeach
+            {{-- Pin method digambar paling akhir, sesudah seluruh scene. Pada peta
+                 isometrik objek yang di depan menimpa apa pun setinggi lantai: penanda
+                 di kaki operator terkubur 13 mesin. Penanda yang bisa tertutup tidak ada
+                 gunanya sebagai tanda, jadi ia melayang di atas kepala seperti pin peta. --}}
+            @foreach ($scene as $item)
+                @continue($item['kind'] === 'equipment' || ! $item['data']['hadir'])
+                <g class="iso-method-tag" aria-hidden="true"
+                    transform="translate({{ $item['data']['sx'] }} {{ $item['data']['sy'] }})">
+                    <path class="iso-method-ekor" d="M0,-46V-57"/>
+                    <circle class="iso-method-bulat" cx="0" cy="-67" r="10"/>
+                    <path class="iso-method-garis" d="M-4.5,-70.5H4.5M-4.5,-67H4.5M-4.5,-63.5H1.5"/>
+                </g>
+            @endforeach
         </svg>
-        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · seret untuk memutar · scroll untuk zoom · klik operator untuk melihat namanya · klik dua kali untuk kembali</small>
+        <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · seret untuk memutar · scroll untuk zoom · klik operator untuk melihat namanya · klik dua kali untuk kembali
+            <span class="iso-note-4m">Pin di atas operator: standar kerja berubah · lantai berarsir: material berubah</span></small>
     </div>
 @else
     <div class="line-map-iso" hidden><p class="text-muted">Denah ISO belum tersedia untuk gambar ini. Gunakan tampilan Denah.</p></div>

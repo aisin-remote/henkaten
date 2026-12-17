@@ -41,19 +41,21 @@ class WhatsAppMessage
         self::append($lines, 'BEFORE TREATMENT', $troubleshoot?->before_treatment);
         self::append($lines, 'AFTER TREATMENT', $troubleshoot?->after_treatment);
         self::append($lines, 'PIC QUALITY', $troubleshoot?->pic_quality);
-        self::append($lines, 'DONE BY', $troubleshoot?->done_by);
+        self::append($lines, 'DONE BY', $troubleshoot?->employee?->name ?? $troubleshoot?->done_by);
 
         if ($incident->{'4M'} === 'man') {
             // MAN stores one troubleshoot row for each operator replacement.
-            $incident->loadMissing(['troubleshoots.manBefore', 'troubleshoots.manAfter']);
+            $incident->loadMissing(['troubleshoots.manBefore', 'troubleshoots.manAfter', 'troubleshoots.picBefore', 'troubleshoots.picAfter']);
             foreach ($incident->troubleshoots as $replacement) {
-                if (! $replacement->employee_before_id && ! $replacement->employee_after_id) {
-                    continue;
+                if ($replacement->employee_before_id || $replacement->employee_after_id) {
+                    $lines[] = '';
+                    self::append($lines, 'MP DIGANTI', self::employee($replacement->manBefore));
+                    self::append($lines, 'MP PENGGANTI', self::employee($replacement->manAfter));
                 }
-
-                $lines[] = '';
-                self::append($lines, 'MP DIGANTI', self::employee($replacement->manBefore));
-                self::append($lines, 'MP PENGGANTI', self::employee($replacement->manAfter));
+                if ($replacement->pic_after_id) {
+                    self::append($lines, 'JP DIGANTI', self::employee($replacement->picBefore));
+                    self::append($lines, 'JP PENGGANTI', self::employee($replacement->picAfter));
+                }
             }
         }
 
@@ -138,6 +140,7 @@ class WhatsAppMessage
     {
         $status = $incident->line?->getAttribute('status_'.$incident->{'4M'}) ?: $incident->status;
         $tableNumbers = $incident->table_numbers;
+        $period = $incident->{'4M'} === 'man' ? $incident->manPeriod : null;
 
         return [
             ...($incident->case_number ? ['NO KASUS      : '.self::clean($incident->case_number)] : []),
@@ -149,6 +152,11 @@ class WhatsAppMessage
             ...($tableNumbers !== '' ? ['TABLE NO      : '.self::clean($tableNumbers)] : []),
             'ABNORMALITY   : '.self::clean($incident->abnormality),
             'TIME          : '.self::dateTime($incident->date),
+            ...($period ? [
+                'MULAI         : '.self::dateTime($period->starts_at),
+                'AKHIR PERIODE : '.self::dateTime($period->expected_end_at),
+                ...($period->ended_at ? ['SELESAI AKTUAL: '.self::dateTime($period->ended_at)] : []),
+            ] : []),
             'PIC           : '.self::clean($pic),
         ];
     }

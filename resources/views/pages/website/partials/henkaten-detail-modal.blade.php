@@ -162,6 +162,14 @@
                                     <span>Waktu kejadian</span>
                                     <strong>{{ \Carbon\Carbon::parse($henkaten->date)->translatedFormat('j F Y, H:i:s') }}</strong>
                                 </div>
+                                @if ($type === 'man' && $henkaten->manPeriod)
+                                    <div class="line-detail-field"><span>Mulai</span><strong>{{ $henkaten->manPeriod->starts_at->format('d/m/Y H:i') }} WIB</strong></div>
+                                    <div class="line-detail-field"><span>Selesai otomatis</span><strong>{{ $henkaten->manPeriod->expected_end_at->format('d/m/Y H:i') }} WIB</strong></div>
+                                    <div class="line-detail-field"><span>Selesai aktual</span><strong>{{ ($henkaten->manPeriod->ended_at ?? (!$henkaten->manPeriod->isOpenAt(now()) ? $henkaten->manPeriod->expected_end_at : null))?->format('d/m/Y H:i') ?? 'Belum selesai' }}</strong></div>
+                                    @if ($henkaten->manPeriod->parent_id)
+                                        <div class="line-detail-field"><span>Kasus utama</span><a href="{{ route('henkaten.show', $henkaten->manPeriod->parent_id) }}">Lihat kasus utama</a></div>
+                                    @endif
+                                @endif
                                 <div class="line-detail-field">
                                     <span>Dokumen pendukung</span>
                                     @if ($henkaten->photo)
@@ -197,12 +205,19 @@
                                         @endphp
                                         <div class="line-detail-field is-wide">
                                             <span>Pergantian operator</span>
-                                            @if ($replacements->isEmpty())
+                                            @if ($henkaten->manPeriod?->parent_id && $replacements->isEmpty())
+                                                <p>Detail operator yang dialihkan tersedia di <a href="{{ route('henkaten.show', $henkaten->manPeriod->parent_id) }}">kasus utama</a>.</p>
+                                            @elseif ($replacements->isEmpty())
                                                 <p>Belum ada pergantian operator yang dicatat.</p>
                                             @else
                                                 <ul class="mb-0 ps-3">
                                                     @foreach ($replacements as $replacement)
-                                                        <li><strong>{{ $operatorName($replacement->manBefore) }} → {{ $operatorName($replacement->manAfter) }}</strong></li>
+                                                        @if ($replacement->employee_after_id)
+                                                            <li><strong>{{ $operatorName($replacement->manBefore) }} → {{ $operatorName($replacement->manAfter) }}</strong></li>
+                                                        @endif
+                                                        @if ($replacement->pic_after_id)
+                                                            <li><strong>JP: {{ $operatorName($replacement->picBefore) }} → {{ $operatorName($replacement->picAfter) }}</strong></li>
+                                                        @endif
                                                     @endforeach
                                                 </ul>
                                             @endif
@@ -211,7 +226,7 @@
                                     <div class="line-detail-field"><span>Result check</span><strong>{{ $detailValue($troubleshoot->result_check) }}</strong></div>
                                     <div class="line-detail-field"><span>Inspection report</span><strong>{{ $detailValue($troubleshoot->inspection_report) }}</strong></div>
                                     <div class="line-detail-field"><span>Part</span><strong>{{ $detailValue($troubleshoot->part) }}</strong></div>
-                                    <div class="line-detail-field"><span>Done by</span><strong>{{ $detailValue($troubleshoot->done_by) }}</strong></div>
+                                    <div class="line-detail-field"><span>Done by</span><strong>{{ $detailValue($troubleshoot->employee?->name ?? $troubleshoot->done_by) }}</strong></div>
                                     <div class="line-detail-field"><span>Before treatment</span><strong>{{ $detailValue($troubleshoot->before_treatment) }}</strong></div>
                                     <div class="line-detail-field"><span>After treatment</span><strong>{{ $detailValue($troubleshoot->after_treatment) }}</strong></div>
                                     <div class="line-detail-field"><span>PIC safety</span><strong>{{ $detailValue($troubleshoot->pic_safety) }}</strong></div>
