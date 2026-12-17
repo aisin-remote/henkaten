@@ -152,6 +152,89 @@ class HenkatenSelectionsMigrationMysqlTest extends TestCase
         $this->assertSame(1, $this->checks());
     }
 
+    public function test_pivot_repair_matches_parent_collations_and_preserves_briefing_data(): void
+    {
+        $this->legacyPivots();
+        $before = DB::table('pivots')->first();
+        $migration = require database_path('migrations/2026_12_17_000001_repair_pivot_foreign_keys.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertEquals($before, DB::table('pivots')->first());
+        $this->assertSame(1, $this->checks());
+        $this->assertEquals(6, DB::table('information_schema.KEY_COLUMN_USAGE')
+            ->where('TABLE_SCHEMA', $this->testDatabase)->where('TABLE_NAME', 'pivots')
+            ->whereNotNull('REFERENCED_TABLE_NAME')->count());
+
+        foreach (['supervisor_id' => 'employees', 'first_pic_id' => 'employees', 'second_pic_id' => 'employees',
+            'origin_id' => 'origins', 'theme_id' => 'themes', 'yell_id' => 'yells'] as $column => $parent) {
+            $query = 'SELECT COLLATION_NAME AS collation FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?';
+            $this->assertSame(DB::selectOne($query, [$parent, 'id'])->collation,
+                DB::selectOne($query, ['pivots', $column])->collation);
+        }
+
+        DB::table('pivots')->insert(['id' => 'new-briefing', 'supervisor_id' => 'employee-1',
+            'first_pic_id' => 'employee-1', 'second_pic_id' => 'employee-1', 'origin_id' => 'origin-1']);
+        $this->expectException(QueryException::class);
+        DB::table('pivots')->insert(['id' => 'invalid', 'supervisor_id' => 'missing']);
+    }
+
+    public function test_pivot_repair_stops_before_schema_changes_when_a_reference_is_orphaned(): void
+    {
+        $this->legacyPivots();
+        DB::statement('SET SESSION foreign_key_checks = 0');
+        DB::table('pivots')->update(['second_pic_id' => 'missing']);
+        DB::statement('SET SESSION foreign_key_checks = 1');
+        $before = DB::selectOne('SHOW CREATE TABLE pivots')->{'Create Table'};
+
+        try {
+            (require database_path('migrations/2026_12_17_000001_repair_pivot_foreign_keys.php'))->up();
+            $this->fail('Orphaned briefing should prevent schema changes.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('second_pic_id', $exception->getMessage());
+        }
+
+        $this->assertSame($before, DB::selectOne('SHOW CREATE TABLE pivots')->{'Create Table'});
+        $this->assertSame('missing', DB::table('pivots')->value('second_pic_id'));
+        $this->assertSame(1, $this->checks());
+    }
+
+    private function legacyPivots(): void
+    {
+        foreach (['employees' => 'utf8mb4_unicode_ci', 'origins' => 'utf8mb4_unicode_ci',
+            'themes' => 'utf8_unicode_ci', 'yells' => 'utf8mb4_unicode_ci'] as $table => $collation) {
+            $charset = explode('_', $collation, 2)[0];
+            DB::statement("CREATE TABLE {$table} (id CHAR(36) PRIMARY KEY) ENGINE=InnoDB CHARACTER SET {$charset} COLLATE {$collation}");
+        }
+        foreach (['employees' => 'employee-1', 'origins' => 'origin-1', 'themes' => 'theme-1', 'yells' => 'yell-1'] as $table => $id) {
+            DB::table($table)->insert(['id' => $id]);
+        }
+        DB::statement('CREATE TABLE pivots (id CHAR(36) PRIMARY KEY, supervisor_id VARCHAR(255),
+            first_pic_id VARCHAR(255), second_pic_id VARCHAR(255), origin_id VARCHAR(191), theme_id VARCHAR(255), yell_id VARCHAR(255),
+            active_date DATE, custom_theme VARCHAR(255)) ENGINE=InnoDB CHARACTER SET utf8 COLLATE utf8_unicode_ci');
+        // Some legacy engines keep incompatible constraints after a parent conversion with checks disabled.
+        // Reproduce that state where supported; on other versions missing keys are repaired too.
+        DB::statement('SET SESSION foreign_key_checks = 0');
+        try {
+            foreach (['supervisor_id' => 'employees', 'first_pic_id' => 'employees', 'second_pic_id' => 'employees',
+                'origin_id' => 'origins', 'theme_id' => 'themes', 'yell_id' => 'yells'] as $column => $parent) {
+                try {
+                    DB::statement("ALTER TABLE pivots ADD CONSTRAINT pivots_{$column}_foreign FOREIGN KEY ({$column}) REFERENCES {$parent}(id) ON DELETE CASCADE ON UPDATE CASCADE");
+                } catch (QueryException $exception) {
+                    if ($parent === 'themes') {
+                        throw $exception;
+                    }
+                }
+            }
+            DB::table('pivots')->insert(['id' => 'old-briefing', 'supervisor_id' => 'employee-1', 'first_pic_id' => 'employee-1',
+                'second_pic_id' => 'employee-1', 'origin_id' => 'origin-1', 'theme_id' => 'theme-1', 'yell_id' => 'yell-1',
+                'active_date' => '2026-12-16', 'custom_theme' => 'Keep this value']);
+        } finally {
+            DB::statement('SET SESSION foreign_key_checks = 1');
+        }
+    }
+
     private function legacyTables(): void
     {
         DB::statement('CREATE TABLE henkaten_managements (id VARCHAR(191) PRIMARY KEY) ENGINE=InnoDB');
