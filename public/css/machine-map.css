@@ -10,16 +10,19 @@
 .machine-map-pin:focus-visible{outline:3px solid var(--c-ink);outline-offset:3px}
 [data-machine-status="henkaten"]{--machine-alert:var(--c-warn,#e5a000)}
 [data-machine-status="stop"]{--machine-alert:var(--c-ng,#e5484d)}
-.machine-map-pin[data-machine-alert="1"]{border-color:var(--machine-alert);background:color-mix(in srgb,var(--machine-alert) 14%,transparent)}
+/* Mesin yang kasusnya sudah ditangani tetap ditandai sampai shift berganti,
+   tapi hijau dan diam: yang berkedip hanya yang masih perlu tindakan. */
+[data-machine-status="selesai"]{--machine-alert:var(--c-ok,#30a46c)}
+.machine-map-pin:is([data-machine-alert="1"],[data-machine-status="selesai"]){border-color:var(--machine-alert);background:color-mix(in srgb,var(--machine-alert) 14%,transparent)}
 .machine-map-pin[data-machine-status="off"]{border-color:var(--c-muted,#8a8a85)}
 @keyframes machine-map-pulse{0%,100%{opacity:1}50%{opacity:.55}}
 [data-machine-alert="1"]{animation:machine-map-pulse 1.6s ease-in-out infinite}
-.iso-equipment[data-machine-alert="1"]{filter:drop-shadow(0 0 3px var(--machine-alert))}
-.iso-equipment[data-machine-alert="1"] .iso-edge{stroke:var(--machine-alert);stroke-width:1.2}
-.iso-equipment[data-machine-alert="1"] :is(.iso-top,.iso-shade){fill:color-mix(in srgb,var(--machine-alert) 28%,var(--anatomy-top))}
+.iso-equipment:is([data-machine-alert="1"],[data-machine-status="selesai"]){filter:drop-shadow(0 0 3px var(--machine-alert))}
+.iso-equipment:is([data-machine-alert="1"],[data-machine-status="selesai"]) .iso-edge{stroke:var(--machine-alert);stroke-width:1.2}
+.iso-equipment:is([data-machine-alert="1"],[data-machine-status="selesai"]) :is(.iso-top,.iso-shade){fill:color-mix(in srgb,var(--machine-alert) 28%,var(--anatomy-top))}
 .iso-equipment[data-machine-status] .iso-lamp{animation:none}
 .iso-equipment[data-machine-status] .iso-lamp>.iso-top,.iso-equipment[data-machine-status] .iso-lamp>.iso-shade{fill:var(--anatomy-shade-2)}
-.iso-equipment[data-machine-status="running"] .iso-lamp-g>.iso-top,.iso-equipment[data-machine-status="running"] .iso-lamp-g>.iso-shade{fill:var(--c-ok,#30a46c)}
+.iso-equipment:is([data-machine-status="running"],[data-machine-status="selesai"]) .iso-lamp-g>.iso-top,.iso-equipment:is([data-machine-status="running"],[data-machine-status="selesai"]) .iso-lamp-g>.iso-shade{fill:var(--c-ok,#30a46c)}
 .iso-equipment[data-machine-status="henkaten"] .iso-lamp-a>.iso-top,.iso-equipment[data-machine-status="henkaten"] .iso-lamp-a>.iso-shade{fill:var(--c-warn,#e5a000)}
 .iso-equipment[data-machine-status="stop"] .iso-lamp-r>.iso-top,.iso-equipment[data-machine-status="stop"] .iso-lamp-r>.iso-shade{fill:var(--c-ng,#e5484d)}
 [data-machine-paused="true"] [data-machine-alert="1"]{animation:none}

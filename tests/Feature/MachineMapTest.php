@@ -159,6 +159,41 @@ class MachineMapTest extends TestCase
         }
     }
 
+    public function test_handled_machine_stays_marked_as_done_until_the_shift_turns_over(): void
+    {
+        \App\Models\Shift::create(['name' => 'Shift 1', 'time_start' => '06:00:00', 'time_end' => '14:15:00']);
+        \App\Models\Shift::create(['name' => 'Shift 2', 'time_start' => '14:16:00', 'time_end' => '22:15:00']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-17 09:00:00'));
+
+        $machine = $this->machine();
+        $kasus = $this->incident($machine, 'stop');
+        Troubleshoot::create(['henkaten_id' => $kasus->id, 'troubleshoot' => 'Diperbaiki', 'result_check' => 'ok',
+            'inspection_report' => 'no need', 'before_treatment' => 'ng', 'after_treatment' => 'ok']);
+        $kasus->approval->update(['ldr' => 'Leader']);
+        // is_done '1' itu yang disetel controller saat Leader menyetujui, dan itu
+        // pula yang membuat visibleDuringShift() menjatuhkannya di shift berikutnya.
+        $kasus->update(['is_done' => '1']);
+
+        // Masih shift yang sama: mesinnya tetap ditandai, tapi sebagai sudah beres.
+        $marker = collect($this->getJson(route('machines.map-state', $this->line))->assertOk()->json('machines'))
+            ->firstWhere('id', $machine->id);
+        $this->assertSame('selesai', $marker['status']);
+        $this->assertSame(0, $marker['open_count']);  // 0 = tidak berkedip
+        $this->assertSame(1, $marker['done_count']);
+        $this->assertStringContainsString('Sudah ditangani', $marker['label']);
+        $html = $this->get(route('dashboard.line', ['lineId' => $this->line->id, 'originId' => $this->origin->id]))
+            ->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-footprint="0"[^>]*data-machine-status="selesai"[^>]*data-machine-alert="0"/s', $html);
+
+        // Shift berikutnya: tandanya hilang sendiri, tanpa ada yang menghapusnya.
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-17 15:00:00'));
+        $marker = collect($this->getJson(route('machines.map-state', $this->line))->assertOk()->json('machines'))
+            ->firstWhere('id', $machine->id);
+        $this->assertSame('running', $marker['status']);
+        $this->assertSame(0, $marker['done_count']);
+        $this->assertNull($marker['since']);
+    }
+
     public function test_marker_reports_when_the_machine_first_went_abnormal_not_the_latest_case(): void
     {
         $machine = $this->machine();

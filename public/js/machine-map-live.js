@@ -47,8 +47,8 @@
      * peta isometrik yang digambar belakangan menimpa yang di depannya, jadi
      * penanda setinggi objek pasti terkubur mesin lain.
      *
-     * ponytail: dua mesin abnormal berdampingan bisa bertumpuk labelnya; tata
-     * letak anti-tabrakan dibuat kalau itu benar-benar terjadi di lapangan.
+     * Yang bertabrakan ditumpuk ke atas -- sejak mesin "selesai" bertahan satu
+     * shift penuh, dua label berdampingan jadi kejadian biasa, bukan teori.
      */
     function labelMesin() {
         const svg = map.querySelector('.iso-svg');
@@ -57,8 +57,12 @@
         lapisan.setAttribute('class', 'iso-callout-layer');
         svg.append(lapisan);
         lapisan.replaceChildren();
+        const dipakai = [];
         machines.forEach(machine => {
-            if (!machine.open_count || !machine.since) return;
+            // "selesai" tetap berlabel sampai shift berganti: itu kabar baiknya,
+            // dan tanpa label mesinnya cuma berubah warna tanpa keterangan.
+            const beres = machine.status === 'selesai';
+            if (!beres && (!machine.open_count || !machine.since)) return;
             const group = svg.querySelector(`.iso-equipment[data-footprint="${machine.object_id}"]`);
             const box = group?.getBBox();
             if (!box?.width) return; // peta sedang disembunyikan: tidak ada geometri untuk diukur
@@ -68,23 +72,33 @@
             // Mesin di tepi atas peta: pilnya akan jatuh di luar viewBox dan terpotong
             // habis. Lebih baik turun menindih atap mesinnya daripada hilang.
             const atas = Math.max(box.y, svg.viewBox.baseVal.y + 33);
-            tag.setAttribute('transform', `translate(${box.x + box.width / 2} ${atas})`);
+            const tengah = box.x + box.width / 2;
+            tag.setAttribute('transform', `translate(${tengah} ${atas})`);
             const kotak = document.createElementNS(NS, 'rect');
             kotak.setAttribute('class', 'iso-callout-kotak');
             const ekor = document.createElementNS(NS, 'path');
             ekor.setAttribute('class', 'iso-callout-ekor');
-            ekor.setAttribute('d', 'M0,-10V0');
             const teks = document.createElementNS(NS, 'text');
             teks.setAttribute('class', 'iso-callout-teks');
             teks.setAttribute('text-anchor', 'middle');
             teks.setAttribute('y', -16);
-            teks.textContent = `${machine.code} \u00b7 ${lamanya(machine.since)}`;
+            teks.textContent = beres ? `${machine.code} \u2713 selesai` : `${machine.code} \u00b7 ${lamanya(machine.since)}`;
             tag.append(kotak, ekor, teks);
             lapisan.append(tag);
             // lebar pil baru bisa diukur sesudah teksnya ada di DOM
             const lebar = teks.getBBox().width + 14;
             Object.entries({ x: -lebar / 2, y: -31, width: lebar, height: 21, rx: 5 })
                 .forEach(([nama, nilai]) => kotak.setAttribute(nama, nilai));
+            // Bertabrakan dengan pil yang sudah ada? Naik satu tingkat -- selama
+            // masih muat di viewBox; kalau tidak, bertumpuk lebih baik daripada hilang.
+            let naik = atas;
+            const bentrok = () => dipakai.some(p => p.kiri < tengah + lebar / 2 && tengah - lebar / 2 < p.kanan
+                && Math.abs(p.atas - naik) < 24);
+            while (bentrok() && naik - 24 >= svg.viewBox.baseVal.y + 33) naik -= 24;
+            dipakai.push({ kiri: tengah - lebar / 2, kanan: tengah + lebar / 2, atas: naik });
+            tag.setAttribute('transform', `translate(${tengah} ${naik})`);
+            // ekornya memanjang sampai mesinnya, berapa pun tingkat yang diambil
+            ekor.setAttribute('d', `M0,-10V${atas - naik}`);
         });
     }
     setInterval(labelMesin, 30000);

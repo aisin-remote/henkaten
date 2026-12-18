@@ -59,28 +59,49 @@ class MachineMap
     {
         if (! $layout) return [];
         $objects = collect($layout['objects'])->keyBy('id');
-        $open = $incidents->filter(fn ($h) => $h->line_id === $line->id && $h->{'4M'} === 'machine'
-            && (! $h->approval_lengkap || ! ($h->sudah_ditangani ?? $h->troubleshoot)))->groupBy(fn ($h) => $h->reference?->machine_id);
+        $milikLine = fn ($h) => $h->line_id === $line->id && $h->{'4M'} === 'machine';
+        $belum = fn ($h) => ! $h->approval_lengkap || ! ($h->sudah_ditangani ?? $h->troubleshoot);
+        $perMesin = fn ($h) => $h->reference?->machine_id;
+        $open = $incidents->filter(fn ($h) => $milikLine($h) && $belum($h))->groupBy($perMesin);
+        /*
+         * Kasus yang sudah ditangani TIDAK langsung memadamkan mesinnya: tandanya
+         * bertahan sampai shift berganti, sama seperti status 4M line, supaya shift
+         * berjalan tetap tahu mesin mana yang tadi bermasalah.
+         *
+         * Yang membatasi umurnya is_done: Leader menyetujui -> is_done '1' dan
+         * updated_at ikut bergerak, lalu visibleDuringShift() pada kueri yang
+         * menjatuhkannya begitu shift berikutnya mulai. Baris lama yang terlanjur
+         * is_done '0' sengaja tidak ikut -- tidak ada yang menjatuhkannya nanti.
+         */
+        $beres = $incidents->filter(fn ($h) => $milikLine($h) && ! $belum($h) && $h->is_done === '1')->groupBy($perMesin);
 
-        return $machines->filter(fn ($m) => $m->line_id === $line->id)->map(function ($machine) use ($line, $layout, $objects, $open) {
+        return $machines->filter(fn ($m) => $m->line_id === $line->id)->map(function ($machine) use ($line, $layout, $objects, $open, $beres) {
             $position = $machine->mapPosition;
             $object = $position ? $objects->get($position->object_id) : null;
             if (! $object || ! hash_equals(self::targetKey($line, $layout, $object), $position->target_key)) return null;
             $issues = $open->get($machine->id, collect())->sortByDesc('date');
-            $status = $issues->isEmpty() ? ($machine->is_active ? 'running' : 'off') : ($issues->contains('status', 'stop') ? 'stop' : 'henkaten');
-            $focus = $issues->firstWhere('status', $status) ?? $issues->first();
-            $stage = $focus
-                ? (($focus->sudah_ditangani ?? $focus->troubleshoot) ? 'Menunggu approval' : 'Menunggu troubleshoot')
-                : ($machine->is_active ? 'Normal' : 'Nonaktif');
+            $selesai = $beres->get($machine->id, collect())->sortByDesc('date');
+            $status = $issues->isNotEmpty()
+                ? ($issues->contains('status', 'stop') ? 'stop' : 'henkaten')
+                : ($selesai->isNotEmpty() ? 'selesai' : ($machine->is_active ? 'running' : 'off'));
+            // yang menentukan tanda di peta: kasus terbuka kalau ada, kalau tidak yang baru beres
+            $riwayat = $issues->isNotEmpty() ? $issues : $selesai;
+            $focus = $issues->firstWhere('status', $status) ?? $riwayat->first();
+            $stage = $status === 'selesai'
+                ? 'Sudah ditangani'
+                : ($focus
+                    ? (($focus->sudah_ditangani ?? $focus->troubleshoot) ? 'Menunggu approval' : 'Menunggu troubleshoot')
+                    : ($machine->is_active ? 'Normal' : 'Nonaktif'));
 
-            // Sejak kapan mesin ini abnormal: kasus terbuka PALING LAMA, bukan yang
-            // terbaru. Kasus kedua di mesin yang sama tidak menyetel ulang jamnya.
-            $sejak = $issues->last();
+            // Sejak kapan mesin ini abnormal: kasus PALING LAMA, bukan yang terbaru.
+            // Kasus kedua di mesin yang sama tidak menyetel ulang jamnya.
+            $sejak = $riwayat->last();
 
             return ['id' => $machine->id, 'object_id' => $position->object_id, 'code' => $machine->code, 'name' => $machine->name,
                 'bounds' => $object['sourceBounds'], 'status' => $status, 'open_count' => $issues->count(), 'stage' => $stage,
+                'done_count' => $selesai->count(),
                 'since' => $sejak ? \Illuminate\Support\Carbon::parse($sejak->date)->toIso8601String() : null,
-                'label' => $machine->code.' · '.$machine->name.' · '.$stage.($issues->isEmpty() ? '' : ' · '.$issues->count().' kasus'),
+                'label' => $machine->code.' · '.$machine->name.' · '.$stage.($riwayat->isEmpty() ? '' : ' · '.$riwayat->count().' kasus'),
                 'url' => $focus ? route('henkaten.show', $focus) : route('machines.history', $machine),
             ];
         })->filter()->values()->all();
@@ -89,8 +110,10 @@ class MachineMap
     public static function state(Line $line): array
     {
         $machines = Machine::with('mapPosition')->where('line_id', $line->id)->where('origin_id', $line->origin_id)->get();
+        // visibleDuringShift: jendela yang sama dengan halaman line. Kasus terbuka
+        // selalu ikut; yang sudah selesai ikut hanya selama shift ini.
         $incidents = Henkaten::with('reference')->where('line_id', $line->id)->where('4M', 'machine')
-            ->where(fn ($q) => $q->whereDoesntHave('troubleshoot')->orWhereDoesntHave('approval', fn ($a) => $a->lengkap()))
+            ->visibleDuringShift()
             ->withExists(['troubleshoot as sudah_ditangani', 'approval as approval_lengkap' => fn ($a) => $a->lengkap()])->get();
 
         return self::markers($line, LineMapLayout::forPhoto($line->photo), $machines, $incidents);

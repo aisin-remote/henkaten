@@ -42,6 +42,11 @@ $penanda = [
     ['id' => 2, 'object_id' => $objek[min(3, count($objek) - 1)], 'code' => 'WS-03', 'name' => 'Washing', 'bounds' => [0, 0, 0, 0],
         'status' => 'stop', 'open_count' => 2, 'stage' => 'Menunggu approval', 'label' => 'WS-03 · Washing',
         'url' => '#', 'since' => now()->subHours(26)->toIso8601String()],
+    // sudah ditangani: tetap ditandai sampai shift berganti, hijau dan tidak berkedip
+    ['id' => 3, 'object_id' => $objek[min(6, count($objek) - 1)], 'code' => 'TP-02', 'name' => 'Trimming Press',
+        'bounds' => [0, 0, 0, 0], 'status' => 'selesai', 'open_count' => 0, 'done_count' => 1,
+        'stage' => 'Sudah ditangani', 'label' => 'TP-02 · Trimming Press · Sudah ditangani · 1 kasus',
+        'url' => '#', 'since' => now()->subHours(3)->toIso8601String()],
 ];
 $html .= '<script type="application/json" id="machineMapInitial">'.json_encode($penanda).'</script></div><script src="/js/machine-map-live.js"></script></body></html>';
 file_put_contents(storage_path('app/line-map-preview'.($theme ? '-dark' : '').'.html'), $html);

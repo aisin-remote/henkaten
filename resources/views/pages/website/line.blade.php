@@ -501,7 +501,7 @@
                 @endforeach
             </div>
             <div class="machine-map-controls" @if (!$petaLayout) hidden @endif>
-                <small class="text-muted">Mesin berkedip: kasus belum selesai. Kuning = Henkaten, merah = Stop. <span id="machineMapSync" role="status"></span></small>
+                <small class="text-muted">Mesin berkedip: kasus belum selesai. Kuning = Henkaten, merah = Stop. Hijau diam = sudah ditangani, bertahan sampai shift berganti. <span id="machineMapSync" role="status"></span></small>
                 <button type="button" class="btn btn-light btn-sm" id="machineMapMotion" aria-pressed="false">Jeda kedip</button>
             </div>
             <script type="application/json" id="machineMapInitial">@json($machineMarkers)</script>
