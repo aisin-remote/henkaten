@@ -128,8 +128,29 @@
 
     {{-- modal henkaten --}}
     @foreach ($modals as $modal)
-        <div class="modal fade" id="{{ $modal['modalId'] }}" tabindex="-1" aria-labelledby="bs-example-modal-lg"
+        @php $isManModal = $modal['modalId'] === 'manModal'; @endphp
+        <div class="modal fade" id="{{ $modal['modalId'] }}" tabindex="-1" aria-label="{{ $modal['modalTitle'] }}"
             style="display: none;" aria-hidden="true">
+            @if ($isManModal)
+                <div class="modal-dialog modal-dialog-centered {{ $activeEmployees->isEmpty() ? '' : 'd-none' }}" data-man-no-planning>
+                    <div class="modal-content">
+                        <div class="modal-body text-center p-4">
+                            <i class="ti ti-calendar-exclamation text-warning fs-8" aria-hidden="true"></i>
+                            <h4 class="fw-bold mt-3 mb-2">Isi planning MP terlebih dahulu</h4>
+                            <p class="text-muted mb-4">Belum ada operator terjadwal di {{ $line->name }} untuk shift ini.</p>
+                            <div class="d-flex justify-content-center gap-2 flex-wrap">
+                                @if ($activeEmployees->isEmpty())
+                                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Tutup</button>
+                                @else
+                                    <button type="button" class="btn btn-light" data-man-change-time>Ubah waktu</button>
+                                @endif
+                                <a class="btn btn-primary" href="{{ route('employeePlanning.index', $line->origin_id) }}">Buat planning MP</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endif
+            @unless ($isManModal && $activeEmployees->isEmpty())
             <div class="modal-dialog modal-lg {{ strtolower($modal['title']) === 'man' ? 'modal-dialog-scrollable' : '' }}">
                 <div class="modal-content">
                     <div class="modal-header d-flex align-items-center">
@@ -187,10 +208,6 @@
                                     <div><label class="hk-label" for="man-end">Selesai otomatis (WIB)</label><input id="man-end" type="datetime-local" name="expected_end_at" class="form-control" value="{{ old('expected_end_at') }}" required></div>
                                 </div>
                                 <small class="text-muted d-block mt-2" data-man-duration aria-live="polite"></small>
-                                <div class="alert alert-warning mt-2 mb-0" role="status" data-man-no-planning @if($activeEmployees->isNotEmpty()) hidden @endif>
-                                    Belum ada planning operator di {{ $line->name }} untuk shift pada waktu mulai yang dipilih.
-                                    <a class="alert-link" href="{{ route('employeePlanning.index', $line->origin_id) }}">Buat planning MP</a>
-                                </div>
                             </div>
                             @else
                             <div class="hk-seksi">
@@ -325,7 +342,6 @@
                         <div class="modal-footer hk-footer">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
                             <button type="submit" class="btn btn-primary henkatenSubmitButton"
-                                @disabled($modal['modalId'] === 'manModal' && $activeEmployees->isEmpty())
                                 id="{{ $modal['modalId'] }}Submit">
                                 <span class="spinner-border spinner-border-sm d-none" id="{{ $modal['modalId'] }}Spinner"
                                     role="status" aria-hidden="true"></span>
@@ -335,6 +351,7 @@
                     </form>
                 </div>
             </div>
+            @endunless
         </div>
     @endforeach
     {{-- end of modal --}}
@@ -1917,7 +1934,15 @@
             const assignments = manForm.querySelector('[data-man-assignments]');
             const notice = manForm.querySelector('[data-man-loading]');
             const submit = manForm.querySelector('[type="submit"]');
-            const noPlanning = manForm.querySelector('[data-man-no-planning]');
+            const manModal = manForm.closest('.modal');
+            const noPlanning = manModal.querySelector('[data-man-no-planning]');
+            const formDialog = manForm.closest('.modal-dialog');
+            const changeTime = noPlanning.querySelector('[data-man-change-time]');
+            changeTime.addEventListener('click', () => {
+                noPlanning.classList.add('d-none');
+                formDialog.classList.remove('d-none');
+                start.focus();
+            });
             let requestedStart = assignments.dataset.initialStart || start.value;
             let requestNumber = 0;
             const syncSources = () => {
@@ -1943,7 +1968,6 @@
                 const selected = manForm._manDraftReplacements || new Map(Array.from(assignments.querySelectorAll('[data-man-replacement]'))
                     .map(select => [select.dataset.manOriginal, select.value]));
                 submit.disabled = true;
-                noPlanning.hidden = true;
                 notice.hidden = false;
                 notice.textContent = 'Memuat planning sesuai waktu mulai…';
                 try {
@@ -1963,8 +1987,12 @@
                     manForm._manDraftReplacements = null;
                     syncSources();
                     notice.hidden = true;
-                    noPlanning.hidden = !!assignments.querySelector('input[name="before[]"]');
-                    submit.disabled = !noPlanning.hidden;
+                    submit.disabled = !assignments.querySelector('input[name="before[]"]');
+                    if (submit.disabled) {
+                        formDialog.classList.add('d-none');
+                        noPlanning.classList.remove('d-none');
+                        if (manModal.classList.contains('show')) changeTime.focus();
+                    }
                 } catch (error) {
                     if (sequence !== requestNumber) return;
                     requestedStart = '';

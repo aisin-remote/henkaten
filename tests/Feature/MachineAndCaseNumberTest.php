@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Exports\HenkatenExport;
 use App\Models\Approval;
 use App\Models\Employee;
+use App\Models\EmployeeActive;
 use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
 use App\Models\HenkatenReference;
 use App\Models\Line;
 use App\Models\Machine;
 use App\Models\Origin;
+use App\Models\Position;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\HenkatenNumber;
@@ -83,6 +85,14 @@ class MachineAndCaseNumberTest extends TestCase
     /** @dataProvider optionalMachine */
     public function test_machine_is_optional_for_every_type(string $type, array $input): void
     {
+        if ($type === 'man') {
+            $operator = Employee::create(['name' => 'Operator', 'npk' => '123458', 'role' => 'Operator',
+                'status' => 'active', 'origin_id' => $this->origin->id, 'photo' => 'x.png']);
+            $position = Position::create(['line_id' => $this->line->id, 'pos' => '1']);
+            EmployeeActive::create(['line_id' => $this->line->id, 'employee_id' => $operator->id,
+                'pos_id' => $position->id, 'shift_id' => Shift::sole()->id,
+                'active_from' => '2026-11-23', 'expired_at' => '2026-11-29']);
+        }
         $this->submit(['type' => $type] + $input)->assertSessionHasNoErrors()->assertSessionMissing('error');
         $incident = Henkaten::sole();
         $this->assertSame('HK-20261124-001', $incident->case_number);

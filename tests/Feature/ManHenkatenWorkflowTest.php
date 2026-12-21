@@ -128,10 +128,16 @@ class ManHenkatenWorkflowTest extends TestCase
 
     public function test_man_requires_operator_planning_on_target_line_even_without_replacement(): void
     {
+        $this->get(route('dashboard.line', [$this->target->id, $this->origin->id]))
+            ->assertOk()->assertSee('id="manModalSubmit"', false);
         EmployeeActive::where('line_id', $this->target->id)->delete();
         $this->get(route('dashboard.line', [$this->target->id, $this->origin->id]))
-            ->assertOk()->assertSeeText('Belum ada planning operator di MA001')
-            ->assertSee('data-man-no-planning', false);
+            ->assertOk()->assertSeeText('Isi planning MP terlebih dahulu')
+            ->assertSeeText('Belum ada operator terjadwal di MA001')
+            ->assertSee(route('employeePlanning.index', $this->origin->id))
+            ->assertDontSee('id="manModalSubmit"', false)
+            ->assertDontSee('id="man-start"', false)
+            ->assertSee('id="machineModalSubmit"', false);
         $this->submit(['before' => [], 'after' => []])
             ->assertSessionHas('error', 'Belum ada planning operator di line dan shift ini. Buat planning MP terlebih dahulu.');
         $this->assertDatabaseCount('henkatens', 0);
