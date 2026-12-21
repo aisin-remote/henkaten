@@ -203,9 +203,27 @@ class HenkatenSelectionsMigrationMysqlTest extends TestCase
     public function test_planning_shift_repair_preserves_existing_assignments_and_restores_foreign_keys(): void
     {
         $this->legacyPlanningShifts();
+        $legacyShiftKeyExists = DB::table('information_schema.KEY_COLUMN_USAGE')
+            ->where('TABLE_SCHEMA', $this->testDatabase)->where('TABLE_NAME', 'employee_active')
+            ->where('CONSTRAINT_NAME', 'employee_active_shift_id_foreign')->exists();
+        $duringAlter = [];
+        DB::listen(function (QueryExecuted $query) use (&$duringAlter) {
+            if (str_starts_with(strtolower($query->sql), 'alter table')) {
+                $duringAlter[] = [$query->sql, $this->checks()];
+            }
+        });
         $migration = require database_path('migrations/2026_12_21_000001_repair_planning_shift_foreign_keys.php');
         $migration->up();
+        $alterCount = count($duringAlter);
         $migration->up();
+        $this->assertSame($alterCount, count($duringAlter));
+        $this->assertNotEmpty($duringAlter);
+        foreach ($duringAlter as [$sql, $checks]) {
+            $this->assertSame(str_contains($sql, 'ADD CONSTRAINT') ? 1 : 0, $checks);
+        }
+        if ($legacyShiftKeyExists) {
+            $this->assertNotEmpty(array_filter($duringAlter, fn ($entry) => str_contains($entry[0], 'DROP FOREIGN KEY `employee_active_shift_id_foreign`')));
+        }
 
         foreach (['employee_active', 'pic_active', 'mh_active'] as $table) {
             $this->assertSame('shift-1', DB::table($table)->where('id', 'old')->value('shift_id'));
@@ -221,6 +239,15 @@ class HenkatenSelectionsMigrationMysqlTest extends TestCase
             }
             $this->assertSame(2, DB::table($table)->count());
         }
+        $this->assertSame('old', DB::table('attendance')->where('id', 'scan')->value('employee_active_id'));
+        $this->assertSame('old', DB::table('pic_attendance')->where('id', 'scan')->value('pic_active_id'));
+        $this->assertSame('employee-1', DB::table('employee_active')->where('id', 'old')->value('employee_id'));
+        $this->assertSame('utf8mb4_unicode_ci', DB::selectOne('SELECT COLLATION_NAME AS collation
+            FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+            ['employee_active', 'employee_id'])->collation);
+        $this->assertSame(12, DB::table('information_schema.KEY_COLUMN_USAGE')
+            ->where('TABLE_SCHEMA', $this->testDatabase)
+            ->whereNotNull('REFERENCED_TABLE_NAME')->count());
         $this->assertSame(1, $this->checks());
     }
 
@@ -242,23 +269,75 @@ class HenkatenSelectionsMigrationMysqlTest extends TestCase
         $this->assertSame(1, $this->checks());
     }
 
-    private function legacyPlanningShifts(): void
+    public function test_planning_shift_repair_restores_checks_and_can_retry_when_ddl_is_interrupted(): void
     {
-        DB::statement('CREATE TABLE shifts (id CHAR(36) PRIMARY KEY) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-        DB::table('shifts')->insert(['id' => 'shift-1']);
-        foreach (['employee_active', 'pic_active', 'mh_active'] as $table) {
-            DB::statement("CREATE TABLE {$table} (id CHAR(36) PRIMARY KEY, shift_id VARCHAR(191) NOT NULL)
-                ENGINE=InnoDB CHARACTER SET utf8 COLLATE utf8_unicode_ci");
-            DB::table($table)->insert(['id' => 'old', 'shift_id' => 'shift-1']);
+        $this->legacyPlanningShifts();
+        $migration = require database_path('migrations/2026_12_21_000001_repair_planning_shift_foreign_keys.php');
+        $interrupt = true;
+        DB::listen(function (QueryExecuted $query) use (&$interrupt) {
+            if ($interrupt && str_starts_with(strtolower($query->sql), 'alter table')) {
+                $interrupt = false;
+                throw new \RuntimeException('Simulated interrupted DDL');
+            }
+        });
+
+        try {
+            $migration->up();
+            $this->fail('The migration should have been interrupted.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Simulated interrupted DDL', $exception->getMessage());
         }
 
-        // Legacy engines may retain an incompatible constraint when checks were disabled.
+        $this->assertSame(1, $this->checks());
+        $migration->up();
+        $this->assertSame(1, $this->checks());
+        $this->assertSame('shift-1', DB::table('employee_active')->where('id', 'old')->value('shift_id'));
+        $this->assertSame(12, DB::table('information_schema.KEY_COLUMN_USAGE')
+            ->where('TABLE_SCHEMA', $this->testDatabase)
+            ->whereNotNull('REFERENCED_TABLE_NAME')->count());
+    }
+
+    private function legacyPlanningShifts(): void
+    {
+        DB::statement('CREATE TABLE shifts (id CHAR(36) PRIMARY KEY) ENGINE=InnoDB CHARACTER SET utf8 COLLATE utf8_unicode_ci');
+        DB::table('shifts')->insert(['id' => 'shift-1']);
+        DB::statement('CREATE TABLE employees (id CHAR(36) PRIMARY KEY) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        DB::table('employees')->insert(['id' => 'employee-1']);
+        foreach (['lines' => 'line-1', 'positions' => 'pos-1'] as $table => $id) {
+            DB::statement("CREATE TABLE `{$table}` (id CHAR(36) PRIMARY KEY) ENGINE=InnoDB CHARACTER SET utf8 COLLATE utf8_unicode_ci");
+            DB::table($table)->insert(['id' => $id]);
+        }
+        foreach (['employee_active', 'pic_active', 'mh_active'] as $table) {
+            DB::statement("CREATE TABLE {$table} (id CHAR(36) PRIMARY KEY, shift_id VARCHAR(191) NOT NULL,
+                employee_id VARCHAR(191), line_id VARCHAR(191), FOREIGN KEY (line_id) REFERENCES `lines`(id) ON DELETE CASCADE ON UPDATE CASCADE)
+                ENGINE=InnoDB CHARACTER SET utf8 COLLATE utf8_unicode_ci");
+            DB::table($table)->insert(['id' => 'old', 'shift_id' => 'shift-1', 'employee_id' => 'employee-1', 'line_id' => 'line-1']);
+        }
+        DB::statement('ALTER TABLE employee_active ADD pos_id VARCHAR(191), ADD FOREIGN KEY (pos_id) REFERENCES positions(id) ON DELETE CASCADE ON UPDATE CASCADE');
+        DB::table('employee_active')->update(['pos_id' => 'pos-1']);
+        DB::statement('CREATE TABLE attendance (id CHAR(36) PRIMARY KEY, employee_active_id VARCHAR(191),
+            FOREIGN KEY (employee_active_id) REFERENCES employee_active(id) ON DELETE CASCADE ON UPDATE CASCADE)
+            ENGINE=InnoDB CHARACTER SET utf8 COLLATE utf8_unicode_ci');
+        DB::table('attendance')->insert(['id' => 'scan', 'employee_active_id' => 'old']);
+        DB::statement('CREATE TABLE pic_attendance (id CHAR(36) PRIMARY KEY, pic_active_id VARCHAR(191))
+            ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        DB::table('pic_attendance')->insert(['id' => 'scan', 'pic_active_id' => 'old']);
+
+        // Keep one healthy existing key alongside the incompatible ones.
+        DB::statement('ALTER TABLE employee_active MODIFY employee_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        DB::statement('ALTER TABLE employee_active ADD CONSTRAINT employee_active_employee_id_foreign
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE ON UPDATE CASCADE');
+        DB::statement('ALTER TABLE employee_active ADD CONSTRAINT employee_active_shift_id_foreign
+            FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE CASCADE ON UPDATE CASCADE');
+
+        // Reproduce a legacy parent conversion leaving an existing incompatible key.
         DB::statement('SET SESSION foreign_key_checks = 0');
         try {
-            DB::statement('ALTER TABLE employee_active ADD CONSTRAINT employee_active_shift_id_foreign
-                FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE CASCADE ON UPDATE CASCADE');
+            DB::statement('ALTER TABLE shifts MODIFY id CHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL');
         } catch (QueryException $exception) {
-            // Engines rejecting the incompatible constraint still exercise the missing-key repair.
+            // Newer MySQL versions reject the inconsistent state. Exercise a missing key instead.
+            DB::statement('ALTER TABLE employee_active DROP FOREIGN KEY employee_active_shift_id_foreign');
+            DB::statement('ALTER TABLE shifts MODIFY id CHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL');
         } finally {
             DB::statement('SET SESSION foreign_key_checks = 1');
         }
