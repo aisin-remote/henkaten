@@ -2148,6 +2148,22 @@ button.position-map-marker:active { cursor: grabbing; }
 
 .app-nav-sub .app-nav-link:last-child::after { display: none; }
 .app-nav-sub .app-nav-link.active { background: var(--c-surface); color: var(--c-ink); font-weight: 700; }
+.app-nav-sub .app-nav-link.is-pending-active { cursor: progress; background: var(--c-surface); color: var(--c-ink); }
+.app-nav-link.is-pending-active > span:first-child::after {
+    content: "";
+    display: inline-block;
+    width: .8em;
+    height: .8em;
+    margin-inline-start: .5em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: nav-pending .7s linear infinite;
+}
+@keyframes nav-pending { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .app-nav-link.is-pending-active > span:first-child::after { animation: none; }
+}
 .app-nav.has-nav-pill .app-nav-sub .app-nav-link.active { position: relative; z-index: 1; background: transparent; color: var(--c-ink); font-weight: 700; }
 
 /* Tingkat ketiga: Operasional > Line > daftar line. Dibuka-tutup oleh <details>

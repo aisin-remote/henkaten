@@ -384,13 +384,33 @@
                 };
             });
 
+            var pendingLink, pendingTimer;
+            function resetPendingLink() {
+                clearTimeout(pendingTimer);
+                if (!pendingLink) return;
+                pendingLink.classList.remove('is-pending-active');
+                pendingLink.removeAttribute('aria-busy');
+                pendingLink = null;
+            }
+            window.addEventListener('pageshow', resetPendingLink);
             nav.addEventListener('click', function(e) {
                 var link = e.target.closest('a.app-nav-link[href]');
-                if (link && !e.defaultPrevented && document.body.hasAttribute('data-trial-account') && window.parent.trialHost) {
+                if (!link || e.defaultPrevented) return;
+                if (document.body.hasAttribute('data-trial-account') && window.parent.trialHost) {
                     e.preventDefault();
                     posisikanNavPill(link, !kurangiGerak.matches);
                     window.parent.trialHost.navigate(link.href);
+                    return;
                 }
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+                    (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+
+                // Navigasi tetap ditangani browser, tanpa menunggu animasi.
+                resetPendingLink();
+                pendingLink = link;
+                link.classList.add('is-pending-active');
+                link.setAttribute('aria-busy', 'true');
+                pendingTimer = setTimeout(resetPendingLink, 30000);
             });
 
             document.querySelectorAll('.app-nav-section').forEach(function(section) {
@@ -406,7 +426,9 @@
                 });
                 section.querySelector('.app-nav-group').addEventListener('focus', function() { bukaRail(section); });
                 section.addEventListener('focusout', function(e) {
-                    if (sidebarRingkas() && !section.contains(e.relatedTarget)) tutupRail();
+                    // Fokus bisa masih di grup lama saat pointer sudah membuka submenu lain.
+                    if (sidebarRingkas() && section.classList.contains('is-rail-open')
+                        && !section.contains(e.relatedTarget)) tutupRail();
                 });
             });
 

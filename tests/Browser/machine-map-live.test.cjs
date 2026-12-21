@@ -8,9 +8,10 @@ function setup({trial=false,eventSource=true}={}) {
     const documentEvents = {}, windowEvents = {}, intervals = new Map(), streams = [];
     const sync = {textContent:''};
     let timer = 0, fetches = 0, broken = false;
-    const layer = {replaceChildren(){}};
+    const layer = {replaceChildren(){},setAttribute(){}};
+    const svg = {querySelector:()=>layer,append(){}};
     const map = {dataset:{trial:trial?'1':'0',stateUrl:'/line/test/machines/map',streamUrl:'/dashboard/stream/test',version:'initial'},
-        querySelector:selector=>selector==='.machine-map-layer'?layer:{},querySelectorAll:()=>[]};
+        querySelector:selector=>selector==='.machine-map-layer'?layer:svg,querySelectorAll:()=>[]};
     const motion = {addEventListener(){}};
     const document = {hidden:false,querySelector(){},createElement(){throw new Error('Unexpected marker in this fixture');},
         getElementById:id=>({lineMachineMap:map,machineMapInitial:{textContent:'[]'},machineMapMotion:motion,machineMapSync:sync})[id],
@@ -22,7 +23,8 @@ function setup({trial=false,eventSource=true}={}) {
     }
     const window = {EventSource:eventSource?EventSource:undefined,addEventListener:(name,callback)=>{windowEvents[name]=callback;}};
     const context = {window,document,EventSource,URL,location:{origin:'http://localhost'},
-        setInterval:callback=>{const id=++timer;intervals.set(id,callback);return id;},clearInterval:id=>intervals.delete(id),
+        // Only track network polling, not the local elapsed-time labels.
+        setInterval:callback=>{const id=++timer;if(callback.name!=='labelMesin') intervals.set(id,callback);return id;},clearInterval:id=>intervals.delete(id),
         fetch:async()=>{fetches++;return {ok:true,redirected:false,json:async()=>broken?{}:{machines:[]}};}};
     vm.runInNewContext(source,context);
     return {document,documentEvents,windowEvents,streams,intervals,map,sync,get fetches(){return fetches;},breakResponse(){broken=true;}};

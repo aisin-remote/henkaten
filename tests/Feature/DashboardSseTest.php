@@ -97,6 +97,22 @@ class DashboardSseTest extends TestCase
         $this->assertStringNotContainsString('event: DashboardUpdated', $response->streamedContent());
     }
 
+    public function test_idle_stream_releases_worker_after_one_check_by_default(): void
+    {
+        if (env('DASHBOARD_SSE_SECONDS') !== null) {
+            $this->markTestSkipped('Server overrides the default stream duration.');
+        }
+        $this->assertSame(0, config('dashboard.sse_seconds'));
+        [$origin, $user] = $this->dashboardUser();
+        $this->mock(DashboardNotifier::class)->shouldReceive('version')->once()->andReturn('unchanged');
+
+        $content = $this->actingAs($user)->get(route('dashboard.stream', $origin->id).'?last=unchanged')
+            ->assertOk()->streamedContent();
+
+        $this->assertStringContainsString('retry: 3000', $content);
+        $this->assertStringNotContainsString('event: DashboardUpdated', $content);
+    }
+
     public function test_open_stream_waits_for_a_new_version_and_only_emits_it_once(): void
     {
         config(['dashboard.sse_seconds' => 2]);
