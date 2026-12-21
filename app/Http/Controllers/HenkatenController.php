@@ -398,7 +398,12 @@ class HenkatenController extends Controller
         $attendance = app(CurrentAttendance::class);
         $employees = $attendance->planning(EmployeeActive::query(), $startsAt, $shifts)
             ->whereHas('line', fn ($query) => $query->where('origin_id', $line->origin_id)->where('is_active', true))
+            ->whereHas('employee', fn ($query) => $query->where('origin_id', $line->origin_id))
             ->get(['line_id', 'employee_id']);
+        $scheduled = $employees->where('line_id', $line->id);
+        if ($scheduled->isEmpty()) {
+            throw new \DomainException('Belum ada planning operator di line dan shift ini. Buat planning MP terlebih dahulu.');
+        }
         $pic = $attendance->planning(PicActive::query(), $startsAt, $shifts)
             ->where('line_id', $line->id)->pluck('employee_id');
         $before = $request->input('before', []);
@@ -409,7 +414,7 @@ class HenkatenController extends Controller
                 continue;
             }
             $original = $before[$index] ?? null;
-            if ($original === $after || !$employees->where('line_id', $line->id)->contains('employee_id', $original)) {
+            if ($original === $after || !$scheduled->contains('employee_id', $original)) {
                 throw new \DomainException('Operator yang diganti harus terjadwal di line ini. Pilih ulang operator.');
             }
             $pairs[] = ['employee_before_id' => $original, 'employee_after_id' => $after];

@@ -187,6 +187,10 @@
                                     <div><label class="hk-label" for="man-end">Selesai otomatis (WIB)</label><input id="man-end" type="datetime-local" name="expected_end_at" class="form-control" value="{{ old('expected_end_at') }}" required></div>
                                 </div>
                                 <small class="text-muted d-block mt-2" data-man-duration aria-live="polite"></small>
+                                <div class="alert alert-warning mt-2 mb-0" role="status" data-man-no-planning @if($activeEmployees->isNotEmpty()) hidden @endif>
+                                    Belum ada planning operator di {{ $line->name }} untuk shift pada waktu mulai yang dipilih.
+                                    <a class="alert-link" href="{{ route('employeePlanning.index', $line->origin_id) }}">Buat planning MP</a>
+                                </div>
                             </div>
                             @else
                             <div class="hk-seksi">
@@ -321,6 +325,7 @@
                         <div class="modal-footer hk-footer">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
                             <button type="submit" class="btn btn-primary henkatenSubmitButton"
+                                @disabled($modal['modalId'] === 'manModal' && $activeEmployees->isEmpty())
                                 id="{{ $modal['modalId'] }}Submit">
                                 <span class="spinner-border spinner-border-sm d-none" id="{{ $modal['modalId'] }}Spinner"
                                     role="status" aria-hidden="true"></span>
@@ -1912,6 +1917,7 @@
             const assignments = manForm.querySelector('[data-man-assignments]');
             const notice = manForm.querySelector('[data-man-loading]');
             const submit = manForm.querySelector('[type="submit"]');
+            const noPlanning = manForm.querySelector('[data-man-no-planning]');
             let requestedStart = assignments.dataset.initialStart || start.value;
             let requestNumber = 0;
             const syncSources = () => {
@@ -1937,13 +1943,14 @@
                 const selected = manForm._manDraftReplacements || new Map(Array.from(assignments.querySelectorAll('[data-man-replacement]'))
                     .map(select => [select.dataset.manOriginal, select.value]));
                 submit.disabled = true;
+                noPlanning.hidden = true;
                 notice.hidden = false;
                 notice.textContent = 'Memuat planning sesuai waktu mulai…';
                 try {
                     const url = new URL(assignments.dataset.url, location.origin);
                     url.searchParams.set('starts_at', start.value);
                     const response = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
-                    if (!response.ok) throw new Error('Planning tidak tersedia');
+                    if (!response.ok || response.redirected) throw new Error('Planning tidak tersedia');
                     const html = await response.text();
                     if (sequence !== requestNumber) return;
                     $(assignments).find('.select2-hidden-accessible').select2('destroy');
@@ -1956,7 +1963,8 @@
                     manForm._manDraftReplacements = null;
                     syncSources();
                     notice.hidden = true;
-                    submit.disabled = false;
+                    noPlanning.hidden = !!assignments.querySelector('input[name="before[]"]');
+                    submit.disabled = !noPlanning.hidden;
                 } catch (error) {
                     if (sequence !== requestNumber) return;
                     requestedStart = '';
@@ -2002,6 +2010,7 @@
         }
 
         $('.henkatenForm').on('submit', function() {
+            if (this === manForm && this.querySelector('.henkatenSubmitButton').disabled) return false;
             fillOriginInForm($(this));
 
             kunciTombolKirim($(this).find('.henkatenSubmitButton'), 'Menyimpan...');

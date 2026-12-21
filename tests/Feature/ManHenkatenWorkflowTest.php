@@ -126,6 +126,29 @@ class ManHenkatenWorkflowTest extends TestCase
         $this->post(route('dashboard.man.extend', $incident->id), ['expected_end_at' => '2026-12-17T09:00'])->assertSessionHas('error');
     }
 
+    public function test_man_requires_operator_planning_on_target_line_even_without_replacement(): void
+    {
+        EmployeeActive::where('line_id', $this->target->id)->delete();
+        $this->get(route('dashboard.line', [$this->target->id, $this->origin->id]))
+            ->assertOk()->assertSeeText('Belum ada planning operator di MA001')
+            ->assertSee('data-man-no-planning', false);
+        $this->submit(['before' => [], 'after' => []])
+            ->assertSessionHas('error', 'Belum ada planning operator di line dan shift ini. Buat planning MP terlebih dahulu.');
+        $this->assertDatabaseCount('henkatens', 0);
+        $this->assertSame('running', $this->target->fresh()->status_man);
+    }
+
+    public function test_man_checks_shift_and_date_at_period_start_even_if_planned_now(): void
+    {
+        Shift::create(['name' => 'Shift 2', 'time_start' => '14:15:00', 'time_end' => '22:15:00']);
+        foreach (['2026-12-17T15', '2026-12-21T08'] as $hour) {
+            $this->submit(['period_type' => 'planned', 'before' => [], 'after' => [],
+                'starts_at' => $hour.':00', 'expected_end_at' => $hour.':30'])
+                ->assertSessionHas('error', 'Belum ada planning operator di line dan shift ini. Buat planning MP terlebih dahulu.');
+        }
+        $this->assertDatabaseCount('henkatens', 0);
+    }
+
     public function test_validation_prevents_partial_cases_and_replacement_is_optional(): void
     {
         $this->submit(['source_content' => []])->assertSessionHas('error');
