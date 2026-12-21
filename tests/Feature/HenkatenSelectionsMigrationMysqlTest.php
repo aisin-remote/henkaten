@@ -200,6 +200,70 @@ class HenkatenSelectionsMigrationMysqlTest extends TestCase
         $this->assertSame(1, $this->checks());
     }
 
+    public function test_planning_shift_repair_preserves_existing_assignments_and_restores_foreign_keys(): void
+    {
+        $this->legacyPlanningShifts();
+        $migration = require database_path('migrations/2026_12_21_000001_repair_planning_shift_foreign_keys.php');
+        $migration->up();
+        $migration->up();
+
+        foreach (['employee_active', 'pic_active', 'mh_active'] as $table) {
+            $this->assertSame('shift-1', DB::table($table)->where('id', 'old')->value('shift_id'));
+            $this->assertSame('utf8mb4_unicode_ci', DB::selectOne('SELECT COLLATION_NAME AS collation
+                FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+                [$table, 'shift_id'])->collation);
+            DB::table($table)->insert(['id' => 'new', 'shift_id' => 'shift-1']);
+            try {
+                DB::table($table)->insert(['id' => 'invalid', 'shift_id' => 'missing']);
+                $this->fail('The repaired foreign key must reject unknown shifts.');
+            } catch (QueryException $exception) {
+                $this->assertSame(1452, (int) $exception->errorInfo[1]);
+            }
+            $this->assertSame(2, DB::table($table)->count());
+        }
+        $this->assertSame(1, $this->checks());
+    }
+
+    public function test_planning_shift_repair_preserves_tables_if_an_old_assignment_has_no_shift(): void
+    {
+        $this->legacyPlanningShifts();
+        DB::table('mh_active')->update(['shift_id' => 'missing']);
+        $before = DB::selectOne('SHOW CREATE TABLE employee_active')->{'Create Table'};
+
+        try {
+            (require database_path('migrations/2026_12_21_000001_repair_planning_shift_foreign_keys.php'))->up();
+            $this->fail('Orphaned assignments must be investigated before changing the schema.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('mh_active', $exception->getMessage());
+        }
+
+        $this->assertSame($before, DB::selectOne('SHOW CREATE TABLE employee_active')->{'Create Table'});
+        $this->assertSame('missing', DB::table('mh_active')->value('shift_id'));
+        $this->assertSame(1, $this->checks());
+    }
+
+    private function legacyPlanningShifts(): void
+    {
+        DB::statement('CREATE TABLE shifts (id CHAR(36) PRIMARY KEY) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        DB::table('shifts')->insert(['id' => 'shift-1']);
+        foreach (['employee_active', 'pic_active', 'mh_active'] as $table) {
+            DB::statement("CREATE TABLE {$table} (id CHAR(36) PRIMARY KEY, shift_id VARCHAR(191) NOT NULL)
+                ENGINE=InnoDB CHARACTER SET utf8 COLLATE utf8_unicode_ci");
+            DB::table($table)->insert(['id' => 'old', 'shift_id' => 'shift-1']);
+        }
+
+        // Legacy engines may retain an incompatible constraint when checks were disabled.
+        DB::statement('SET SESSION foreign_key_checks = 0');
+        try {
+            DB::statement('ALTER TABLE employee_active ADD CONSTRAINT employee_active_shift_id_foreign
+                FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE CASCADE ON UPDATE CASCADE');
+        } catch (QueryException $exception) {
+            // Engines rejecting the incompatible constraint still exercise the missing-key repair.
+        } finally {
+            DB::statement('SET SESSION foreign_key_checks = 1');
+        }
+    }
+
     private function legacyPivots(): void
     {
         foreach (['employees' => 'utf8mb4_unicode_ci', 'origins' => 'utf8mb4_unicode_ci',

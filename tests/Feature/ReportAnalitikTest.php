@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Approval;
+use App\Models\Employee;
 use App\Models\Henkaten;
 use App\Models\Line;
 use App\Models\Origin;
@@ -232,6 +233,43 @@ class ReportAnalitikTest extends TestCase
         $url = route('henkaten.export', ['origin_id' => $origin->id, 'start_date' => '2026-12-31']);
         $this->getJson($url)->assertUnprocessable()->assertJsonValidationErrors('end_date');
         $this->getJson($url.'&end_date=2026-12-30')->assertUnprocessable()->assertJsonValidationErrors('end_date');
+    }
+
+    public function test_manpower_report_counts_actual_monthly_person_time_and_ignores_linked_duplicates(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 08:30:00'));
+        $origin = Origin::create(['name' => 'MA']);
+        $target = $this->buatLine($origin, 'MA001');
+        $source = $this->buatLine($origin, 'MA004');
+        $people = collect(['Nadia', 'Joko', 'Raka'])->map(fn ($name, $index) => Employee::create([
+            'name' => $name, 'npk' => '00111'.$index, 'role' => 'Operator', 'status' => 'active',
+            'origin_id' => $origin->id, 'photo' => '',
+        ]));
+        $first = $this->lapor($target, 'man', 'Other', 'Backup lintas bulan', '2026-11-30 23:00:00');
+        $period = ['starts_at' => '2026-11-30 23:00:00', 'expected_end_at' => '2026-12-01 02:00:00', 'ended_at' => '2026-12-01 01:00:00'];
+        $first->manPeriod()->create($period);
+        $linked = $this->lapor($source, 'man', 'Other', 'Line asal', '2026-11-30 23:00:00');
+        $linked->manPeriod()->create($period + ['parent_id' => $first->id]);
+        $second = $this->lapor($target, 'man', 'Other', 'Backup berjalan', '2026-12-01 08:00:00');
+        $second->manPeriod()->create(['starts_at' => '2026-12-01 08:00:00', 'expected_end_at' => '2026-12-01 10:00:00']);
+        $future = $this->lapor($target, 'man', 'Other', 'Backup terjadwal', '2026-12-01 08:00:00');
+        $future->manPeriod()->create(['starts_at' => '2026-12-01 09:00:00', 'expected_end_at' => '2026-12-01 10:00:00']);
+        foreach ([[$first, 0, 1], [$first, 2, 1], [$linked, 0, null], [$second, 0, null], [$future, 2, null]] as [$case, $operator, $pic]) {
+            Troubleshoot::create([
+                'henkaten_id' => $case->id, 'troubleshoot' => 'Backup', 'employee_after_id' => $people[$operator]->id,
+                'pic_after_id' => $pic === null ? null : $people[$pic]->id,
+                'result_check' => 'ok', 'inspection_report' => 'no need', 'before_treatment' => 'ng', 'after_treatment' => 'ok',
+            ]);
+        }
+        $response = $this->actingAs($this->buatUser($origin))->get(route('dashboard.report', ['originId' => $origin->id, 'month' => '2026-12']))
+            ->assertOk()->assertSeeText('Manpower Analytics')->assertSeeText('3 jam 30 menit');
+        $report = $response->viewData('manpowerReport');
+        $this->assertSame(2, $report['cases']);
+        $this->assertSame(3, $report['people']);
+        $this->assertSame(12600, $report['seconds']);
+        $this->assertSame([['name' => 'MA001', 'count' => 2, 'seconds' => 12600]], $report['lines']->all());
+        $this->assertSame(['Nadia', 'Joko', 'Raka'], $report['employees']->pluck('name')->all());
+        $this->assertSame([2, 1, 1], $report['employees']->pluck('count')->all());
     }
 
     private function buatLine(Origin $origin, string $name): Line

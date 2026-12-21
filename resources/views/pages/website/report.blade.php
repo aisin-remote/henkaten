@@ -33,7 +33,20 @@
         .table.report-case-table > thead > tr > th,
         .table.report-case-table > tbody > tr > td { padding: 12px; }
         .report-case-table > thead > tr > th { white-space: normal; }
+        .report-man-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding-bottom: 20px; border-bottom: 1px solid var(--c-line); }
+        .report-man-metrics > div + div { border-left: 1px solid var(--c-line); padding-left: 18px; }
+        .report-man-metrics small { display: block; color: var(--c-ink-muted); }
+        .report-man-value { display: block; margin: 5px 0; font-size: 24px; font-weight: 800; }
+        .report-man-ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-top: 20px; }
+        .report-man-ranking > section { min-width: 0; }
+        .report-man-ranking .table > thead > tr > th, .report-man-ranking .table > tbody > tr > td { padding: 10px 5px; }
+        .report-man-ranking td:first-child { overflow-wrap: anywhere; }
+        .report-man-ranking th:not(:first-child), .report-man-ranking td:not(:first-child) { text-align: right; white-space: nowrap; }
         @media (max-width: 767.98px) { .report-kpis { grid-template-columns: 1fr; } }
+        @media (max-width: 767.98px) {
+            .report-man-metrics, .report-man-ranking { grid-template-columns: 1fr; gap: 16px; }
+            .report-man-metrics > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--c-line); padding-top: 12px; }
+        }
         @media (max-width: 575.98px) {
             .report-bar-row { grid-template-columns: minmax(72px, 105px) minmax(60px, 1fr) 30px; gap: 8px; font-size: 12px; }
             .report-repeat { gap: 10px; }
@@ -172,6 +185,59 @@
             </section>
         </div>
     </div>
+
+    <section class="card mt-3 mb-3">
+        <div class="card-header report-panel-title">
+            <div><h4 class="card-title">Manpower Analytics</h4><small>Pergantian operator dan JP selama bulan terpilih</small></div>
+        </div>
+        <div class="card-body">
+            @php
+                $backupDuration = function ($seconds) {
+                    if ($seconds > 0 && $seconds < 60) return '< 1 menit';
+                    $minutes = intdiv($seconds, 60);
+                    $hours = intdiv($minutes, 60);
+                    return trim(($hours ? $hours.' jam' : '').($minutes % 60 ? ' '.($minutes % 60).' menit' : '')) ?: '0 menit';
+                };
+            @endphp
+            <div class="report-man-metrics">
+                <div><small>Total kasus backup</small><strong class="report-man-value">{{ $manpowerReport['cases'] }}</strong><small>Kasus utama</small></div>
+                <div><small>Karyawan backup</small><strong class="report-man-value">{{ $manpowerReport['people'] }}</strong><small>Orang berbeda</small></div>
+                <div><small>Total durasi backup</small><strong class="report-man-value">{{ $backupDuration($manpowerReport['seconds']) }}</strong><small>Akumulasi waktu per karyawan</small></div>
+            </div>
+            <div class="report-man-ranking">
+                <section aria-labelledby="man-line-rank">
+                    <h5 id="man-line-rank" class="fw-bold mb-2">Line paling sering membutuhkan backup</h5>
+                    <table class="table mb-0">
+                        <thead><tr><th>Line</th><th>Kasus</th><th>Durasi</th></tr></thead>
+                        <tbody>
+                            @forelse ($manpowerReport['lines']->take(8) as $item)
+                                <tr><td class="fw-semibold">{{ $item['name'] }}</td><td>{{ $item['count'] }}</td><td>{{ $backupDuration($item['seconds']) }}</td></tr>
+                            @empty
+                                <tr><td colspan="3" class="text-muted text-center py-3">Belum ada backup pada bulan ini.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </section>
+                <section aria-labelledby="man-employee-rank">
+                    <h5 id="man-employee-rank" class="fw-bold mb-2">Karyawan paling sering menjadi backup</h5>
+                    <table class="table mb-0">
+                        <thead><tr><th>Karyawan</th><th>Kasus</th><th>Durasi</th></tr></thead>
+                        <tbody>
+                            @forelse ($manpowerReport['employees']->take(8) as $item)
+                                <tr>
+                                    <td><span class="fw-semibold">{{ $item['name'] }}</span>@if ($item['npk'])<small class="d-block text-muted">{{ $item['npk'] }}</small>@endif</td>
+                                    <td>{{ $item['count'] }}</td><td>{{ $backupDuration($item['seconds']) }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="3" class="text-muted text-center py-3">Belum ada karyawan backup.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </section>
+            </div>
+            <small class="text-muted d-block mt-3">Berdasarkan kasus dengan periode dan karyawan pengganti tercatat. Durasi dihitung dalam bulan terpilih, termasuk backup aktif hingga laporan dibuka. Dua karyawan backup selama 30 menit dihitung sebagai 1 jam.</small>
+        </div>
+    </section>
 
     <section class="card mt-3">
         <div class="card-header report-panel-title"><div><h4 class="card-title">Masalah yang berulang</h4><small>Abnormality sama pada line dan 4M yang sama, minimal dua kali di periode ini</small></div></div>

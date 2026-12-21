@@ -10,6 +10,7 @@ use App\Models\HenkatenManagement;
 use App\Models\Line;
 use App\Models\Machine;
 use App\Models\MhActive;
+use App\Models\MinimumSkill;
 use App\Models\Origin;
 use App\Models\PicActive;
 use App\Models\Pivot;
@@ -21,6 +22,7 @@ use App\Models\Yell;
 use App\Services\CurrentAttendance;
 use App\Services\DashboardNotifier;
 use App\Services\LineStatusService;
+use App\Services\ManpowerReport;
 use App\Services\ReportDurations;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -364,14 +366,17 @@ class DashboardController extends Controller
             ->whereHas('line', fn ($query) => $query->where('origin_id', $lineId->origin_id)->where('is_active', true))
             ->get(['line_id', 'employee_id']);
         $activeEmployees = $currentAttendance->planning(EmployeeActive::with(['employee', 'pos']), $at, $shifts)
-            ->where('line_id', $lineId->id)->get();
+            ->where('line_id', $lineId->id)
+            ->whereHas('employee', fn ($query) => $query->where('origin_id', $lineId->origin_id))
+            ->get(['id', 'line_id', 'employee_id', 'shift_id', 'pos_id']);
         $activePic = $currentAttendance->planning(PicActive::with('employee'), $at, $shifts)
             ->where('line_id', $lineId->id)->first();
-        $employees = Employee::active()->where('origin_id', $lineId->origin_id)->get();
+        $employees = Employee::active()->with('employeeSkill.skill')->where('origin_id', $lineId->origin_id)->get();
+        $minimumSkills = MinimumSkill::with('skill')->where('line_id', $lineId->id)->get();
         $daftarLine = Line::active()->where('origin_id', $lineId->origin_id)->get(['id', 'name']);
 
         return view('pages.website.partials.man-replacement-rows', compact(
-            'originAssignments', 'activeEmployees', 'activePic', 'employees', 'daftarLine'
+            'originAssignments', 'activeEmployees', 'activePic', 'employees', 'daftarLine', 'minimumSkills'
         ) + ['line' => $lineId]);
     }
 
@@ -487,7 +492,8 @@ class DashboardController extends Controller
             'showUnscannedEmployeesOnMap' => $showUnscannedEmployeesOnMap,
             'line' => $line,
             'lineMap' => $line,
-            'employees' => Employee::active()->where('origin_id', $empOrigin)->get(),
+            'employees' => Employee::active()->with('employeeSkill.skill')->where('origin_id', $empOrigin)->get(),
+            'minimumSkills' => MinimumSkill::with('skill')->where('line_id', $line->id)->get(),
             // 'employees' => Employee::doesntHave('employeeActive')
             //     ->where('origin_id', $empOrigin)
             //     ->get(),
@@ -523,6 +529,15 @@ class DashboardController extends Controller
         }
         $start = $month->copy()->startOfMonth();
         $end = $month->copy()->endOfMonth();
+        $nextMonth = $start->copy()->addMonth();
+        $backups = Henkaten::where('4M', 'man')
+            ->whereHas('line', fn ($query) => $query->where('origin_id', $empOrigin))
+            ->whereHas('manPeriod', fn ($query) => $query->whereNull('parent_id')->where('starts_at', '<', $nextMonth)
+                ->where(fn ($period) => $period->where('ended_at', '>=', $start)
+                    ->orWhere(fn ($open) => $open->whereNull('ended_at')->where('expected_end_at', '>=', $start))))
+            ->whereHas('operatorReplacements')
+            ->with(['line:id,name', 'manPeriod', 'operatorReplacements'])->get();
+        $manpowerReport = ManpowerReport::summarize($backups, $start, $nextMonth);
         $baseRecords = Henkaten::query()
             ->whereHas('line', fn ($query) => $query->where('origin_id', $empOrigin))
             ->whereBetween('date', [$start, $end]);
@@ -602,7 +617,8 @@ class DashboardController extends Controller
             'paretoCategories',
             'repeatIssues',
             'resolvedRecords',
-            'reportDurations'
+            'reportDurations',
+            'manpowerReport'
         ));
     }
 

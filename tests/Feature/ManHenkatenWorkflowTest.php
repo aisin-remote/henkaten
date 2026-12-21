@@ -4,12 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\Employee;
 use App\Models\EmployeeActive;
+use App\Models\EmployeeSkill;
 use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
 use App\Models\Line;
+use App\Models\MinimumSkill;
 use App\Models\Origin;
 use App\Models\Position;
 use App\Models\Shift;
+use App\Models\Skill;
 use App\Models\User;
 use App\Models\WhatsAppDelivery;
 use App\Services\LineStatusService;
@@ -205,5 +208,33 @@ class ManHenkatenWorkflowTest extends TestCase
         app(LineStatusService::class)->syncShift();
         $this->assertSame('henkaten', $this->target->fresh()->status_man);
         $this->assertSame('henkaten', $this->source->fresh()->status_man);
+    }
+
+    public function test_man_recommends_all_required_skills_without_removing_other_candidates(): void
+    {
+        $assembly = Skill::create(['origin_id' => $this->origin->id, 'name' => 'Assembly', 'level' => 2]);
+        $advanced = Skill::create(['origin_id' => $this->origin->id, 'name' => 'Assembly', 'level' => 3]);
+        $inspection = Skill::create(['origin_id' => $this->origin->id, 'name' => 'Inspection', 'level' => 2]);
+        foreach ([$assembly, $inspection] as $skill) {
+            MinimumSkill::create(['line_id' => $this->target->id, 'pos' => '1', 'skill_id' => $skill->id]);
+        }
+        foreach ([$advanced, $inspection] as $skill) {
+            EmployeeSkill::create(['employee_id' => $this->backup->id, 'skill_id' => $skill->id]);
+        }
+        $other = Employee::create(['name' => 'Raka', 'npk' => '001113', 'role' => 'Operator', 'status' => 'active', 'origin_id' => $this->origin->id, 'photo' => 'x.png']);
+        EmployeeSkill::create(['employee_id' => $other->id, 'skill_id' => $advanced->id]);
+        $pages = [
+            $this->get(route('dashboard.line', [$this->target->id, $this->origin->id]))->assertOk(),
+            $this->get(route('line.man.assignments', [$this->target->id, 'starts_at' => '2026-12-17T09:00']))->assertOk(),
+        ];
+        foreach ($pages as $page) {
+            $html = $page->getContent();
+            preg_match('/<optgroup label="Memenuhi minimum skill">(.*?)<\/optgroup>/s', $html, $group);
+            $this->assertStringContainsString('value="'.$this->backup->id.'"', $group[1] ?? '');
+            $this->assertStringNotContainsString('value="'.$other->id.'"', $group[1] ?? '');
+            $page->assertSee('value="'.$other->id.'"', false)->assertSeeText('1 kandidat memenuhi seluruh minimum skill.');
+        }
+        $this->submit(['after' => [$other->id], 'source_content' => []])->assertSessionMissing('error')->assertSessionHasNoErrors();
+        $this->assertSame($other->id, Henkaten::sole()->troubleshoot->employee_after_id);
     }
 }

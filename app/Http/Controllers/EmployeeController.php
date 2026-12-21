@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use App\Models\EmployeeSkill;
 use App\Models\PicAttendance;
 use App\Models\EmployeeActive;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Intervention\Image\Facades\Image;
@@ -539,7 +540,7 @@ class EmployeeController extends Controller
         }
 
         $request->validate([
-            'shift' => 'required|exists:shifts,id',
+            'shift' => 'required|string|exists:shifts,id',
             'line' => 'required|exists:lines,id',
             'employee_id' => 'nullable|array',
             'employee_id.*' => 'nullable|string|exists:employees,id',
@@ -549,7 +550,7 @@ class EmployeeController extends Controller
             'pic_name.*' => 'nullable|string|exists:employees,id',
             'mh_name' => 'nullable|string|exists:employees,id',
             'active_from' => 'required|date',
-        ]);
+        ], ['shift.exists' => 'Shift tidak ditemukan. Muat ulang halaman Planning dan pilih shift kembali.']);
 
         // get origin id
         if(json_decode(auth()->user()->origin_id)){
@@ -597,7 +598,6 @@ class EmployeeController extends Controller
 
         $activeFrom = Carbon::parse($request->active_from)->format('Y-m-d');
         $endDate = Carbon::parse($activeFrom)->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
-        $requestedShift = Shift::findOrFail($request->shift);
         $positionNumbers = collect(array_keys($employees))
             ->map(fn ($key) => $pos[$key] ?? null)
             ->filter()
@@ -617,6 +617,7 @@ class EmployeeController extends Controller
             DB::beginTransaction();
 
             $line = Line::whereKey($request->line)->lockForUpdate()->firstOrFail();
+            $requestedShift = $this->planningShiftForUpdate($request->shift);
             if (!$line->is_active) {
                 throw new \DomainException('Line nonaktif tidak bisa dipakai untuk planning baru.');
             }
@@ -656,7 +657,7 @@ class EmployeeController extends Controller
             foreach ($employees as $key => $employeeId) {
                 EmployeeActive::create([
                     'employee_id' => $employeeId,
-                    'shift_id' => $request->shift,
+                    'shift_id' => $requestedShift->id,
                     'line_id' => $request->line,
                     'pos_id' => $positions->get((string) $pos[$key])->id,
                     'active_from' => $activeFrom,
@@ -668,7 +669,7 @@ class EmployeeController extends Controller
             if ($picId) {
                 PicActive::create([
                     'employee_id' => $picId,
-                    'shift_id' => $request->shift,
+                    'shift_id' => $requestedShift->id,
                     'line_id' => $request->line,
                     'active_from' => $activeFrom,
                     'expired_at' => $endDate
@@ -679,7 +680,7 @@ class EmployeeController extends Controller
             if ($mhId) {
                 MhActive::create([
                     'employee_id' => $mhId,
-                    'shift_id' => $request->shift,
+                    'shift_id' => $requestedShift->id,
                     'line_id' => $request->line,
                     'active_from' => $activeFrom,
                     'expired_at' => $endDate
@@ -691,10 +692,31 @@ class EmployeeController extends Controller
                 'originId' => $empOrigin,
                 'active_from' => $activeFrom,
             ])->with('success', $employees || $picId || $mhId ? 'Planning berhasil dibuat!' : 'Tidak ada penempatan yang ditambahkan.');
+        } catch (QueryException $error) {
+            DB::rollBack();
+            return redirect()->back()->with('error', $this->planningDatabaseError($error));
         } catch (\Throwable $th) {
             DB::rollBack();
             return redirect()->back()->with('error', $th->getMessage());
         }
+    }
+
+    private function planningShiftForUpdate(string $id): Shift
+    {
+        return Shift::whereKey($id)->sharedLock()->first()
+            ?? throw new \DomainException('Shift tidak ditemukan. Muat ulang halaman Planning dan pilih shift kembali.');
+    }
+
+    private function planningDatabaseError(QueryException $error): string
+    {
+        report($error);
+
+        if ((int) ($error->errorInfo[1] ?? 0) === 1452
+            && preg_match('/(?:employee_active|pic_active|mh_active)_shift_id_foreign/i', $error->getMessage())) {
+            return 'Referensi shift pada database bermasalah. Muat ulang halaman Planning dan coba kembali. Jika masih gagal, hubungi admin.';
+        }
+
+        return 'Planning gagal disimpan karena gangguan database. Silakan coba kembali atau hubungi admin.';
     }
 
     private function ensureActivePlanningEmployees(Line $line, array $ids): void
@@ -767,7 +789,8 @@ class EmployeeController extends Controller
         try {
             DB::transaction(function () use ($data) {
                 $line = Line::whereKey($data['line'])->lockForUpdate()->firstOrFail();
-                $scope = ['line_id' => $line->id, 'shift_id' => $data['shift'], 'active_from' => $data['active_from']];
+                $shift = $this->planningShiftForUpdate($data['shift']);
+                $scope = ['line_id' => $line->id, 'shift_id' => $shift->id, 'active_from' => $data['active_from']];
                 $current = EmployeeActive::where($scope)->lockForUpdate()->get();
 
                 $expiredAt = $current->first()?->expired_at
@@ -777,18 +800,20 @@ class EmployeeController extends Controller
                     throw new \DomainException('Planning tidak ditemukan!');
                 }
 
-                $this->applyPlanningOperators($line, $scope + ['expired_at' => $expiredAt], $current, $data['pos_id'], $data['employee_id']);
+                $this->applyPlanningOperators($line, $shift, $scope + ['expired_at' => $expiredAt], $current, $data['pos_id'], $data['employee_id']);
             }, 3);
 
             return back()->with('success', 'Operator planning berhasil diperbarui!');
         } catch (\DomainException $error) {
             return back()->with('error', $error->getMessage());
+        } catch (QueryException $error) {
+            return back()->with('error', $this->planningDatabaseError($error));
         } catch (\Throwable $error) {
             return back()->with('error', 'Gagal memperbarui operator: '.$error->getMessage());
         }
     }
 
-    private function applyPlanningOperators(Line $line, array $period, \Illuminate\Support\Collection $current, array $positions, array $selection): void
+    private function applyPlanningOperators(Line $line, Shift $shift, array $period, \Illuminate\Support\Collection $current, array $positions, array $selection): void
     {
         if (array_keys($selection) !== array_keys($positions)) {
             throw new \DomainException('Jumlah operator dan pos tidak cocok!');
@@ -808,7 +833,6 @@ class EmployeeController extends Controller
             throw new \DomainException($error);
         }
 
-        $shift = Shift::findOrFail($period['shift_id']);
         $conflict = EmployeeActive::findPositionConflict(
             $line->id, $shift, $period['active_from'], $period['expired_at'],
             array_values(array_intersect_key($positions, $employees)), $current->pluck('id')->all()
@@ -872,9 +896,10 @@ class EmployeeController extends Controller
             $changed = DB::transaction(function () use ($request, $data) {
                 $line = Line::whereKey($data['line'])->lockForUpdate()->firstOrFail();
                 abort_unless(in_array($line->origin_id, $request->user()->activeOriginIds(), true), 403);
+                $shift = $this->planningShiftForUpdate($data['shift']);
 
                 $period = [
-                    'line_id' => $line->id, 'shift_id' => $data['shift'],
+                    'line_id' => $line->id, 'shift_id' => $shift->id,
                     'active_from' => $data['active_from'], 'expired_at' => $data['expired_at'],
                 ];
                 $roles = ['jp_id' => PicActive::class, 'mh_id' => MhActive::class];
@@ -889,7 +914,7 @@ class EmployeeController extends Controller
 
                 $changed = isset($data['pos_id']);
                 if ($changed) {
-                    $this->applyPlanningOperators($line, $period, $operators, $data['pos_id'], $data['employee_id']);
+                    $this->applyPlanningOperators($line, $shift, $period, $operators, $data['pos_id'], $data['employee_id']);
                 }
                 foreach ($roles as $field => $model) {
                     $employeeId = $data[$field];
@@ -927,6 +952,8 @@ class EmployeeController extends Controller
             }, 3);
         } catch (\DomainException $error) {
             return back()->with('error', $error->getMessage());
+        } catch (QueryException $error) {
+            return back()->with('error', $this->planningDatabaseError($error));
         }
 
         return back()->with('success', $changed ? 'Tim planning berhasil diperbarui.' : 'Tidak ada perubahan tim planning.');
@@ -941,7 +968,7 @@ class EmployeeController extends Controller
             'expired_at' => 'required|date_format:Y-m-d|after_or_equal:active_from',
             'new_line' => 'required|string|max:191',
             'new_shift' => 'required|string|exists:shifts,id',
-        ]);
+        ], ['new_shift.exists' => 'Shift tujuan tidak ditemukan. Muat ulang halaman Planning dan pilih shift kembali.']);
 
         $source = [
             'line_id' => $data['line'], 'shift_id' => $data['shift'],
@@ -965,7 +992,8 @@ class EmployeeController extends Controller
                 if (!$destinationLine || !$destinationLine->is_active) {
                     throw new \DomainException('Line tujuan tidak tersedia atau nonaktif.');
                 }
-                $destinationShift = Shift::findOrFail($target['shift_id']);
+                $destinationShift = $this->planningShiftForUpdate($target['shift_id']);
+                $target['shift_id'] = $destinationShift->id;
 
                 $roles = ['JP' => PicActive::class, 'MH' => MhActive::class];
                 $operators = EmployeeActive::where($source)->lockForUpdate()->get();
@@ -1054,6 +1082,8 @@ class EmployeeController extends Controller
             }, 3);
         } catch (\DomainException $error) {
             return response()->json(['status' => 'error', 'message' => $error->getMessage()], 422);
+        } catch (QueryException $error) {
+            return response()->json(['status' => 'error', 'message' => $this->planningDatabaseError($error)], 500);
         }
     }
 

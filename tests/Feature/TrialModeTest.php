@@ -196,6 +196,32 @@ class TrialModeTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
     }
 
+    public function test_trial_man_recommendations_and_manpower_report_use_browser_data(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-19 08:30:00'));
+        $this->actingAs($this->trialUser());
+        $snapshot = json_decode(file_get_contents(base_path('tests/Fixtures/trial-state.json')), true);
+        $snapshot['skills'][] = array_replace($snapshot['skills'][0], ['id' => 'higher', 'level' => 3]);
+        $snapshot['skills'][] = array_replace($snapshot['skills'][0], ['id' => 'lower', 'level' => 1]);
+        $snapshot['employees'][1]['skillIds'] = ['lower'];
+        $snapshot['employees'][2]['skillIds'] = ['higher'];
+        $snapshot['incidents'][] = array_replace($snapshot['incidents'][1], [
+            'id' => 'backup-case', 'lineId' => 'line-1',
+            'manPeriod' => ['startsAt' => '2026-11-19T08:00', 'expectedEndAt' => '2026-11-19T09:00', 'endedAt' => null],
+            'replacements' => [['beforeId' => 'emp-1', 'afterId' => 'emp-3', 'kind' => 'operator']],
+        ]);
+        $line = $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => 'line', 'id' => 'line-1'])->assertOk()->json('html');
+        preg_match('/<optgroup label="Memenuhi minimum skill">(.*?)<\/optgroup>/s', $line, $group);
+        $this->assertStringContainsString('value="emp-3"', $group[1] ?? '');
+        $this->assertStringNotContainsString('value="emp-2"', $group[1] ?? '');
+        $report = $this->postJson(route('trial.render'), ['state' => $snapshot, 'page' => 'report', 'query' => ['month' => '2026-11']])
+            ->assertOk()->json('html');
+        $this->assertStringContainsString('Manpower Analytics', $report);
+        $this->assertStringContainsString('Operator Contoh C', $report);
+        $this->assertStringContainsString('30 menit', $report);
+        $this->assertDatabaseCount('henkatens', 0);
+    }
+
     public function test_trial_origin_whatsapp_settings_are_rendered_from_browser_data_only(): void
     {
         $this->actingAs($this->trialUser());

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models;
+use App\Services\ManpowerReport;
 use App\Services\OperatorSkillCoverage;
 use App\Services\ReportDurations;
 use Carbon\Carbon;
@@ -406,6 +407,7 @@ class TrialViewData
     {
         $start = Carbon::parse(request('month', now()->format('Y-m')).'-01')->startOfMonth();
         $end = $start->copy()->endOfMonth();
+        $manpowerReport = ManpowerReport::summarize($records, $start, $start->copy()->addMonth());
         $records = $records->filter(fn ($h) => Carbon::parse($h->date)->between($start, $end));
         $resolved = $records->where('approval_lengkap', true);
         $reportDurations = ReportDurations::summarize($records->map(fn ($h) => [
@@ -422,7 +424,7 @@ class TrialViewData
             ->sortByDesc('total')->values();
 
         return ['start' => $start, 'end' => $end, 'records' => $records, 'totalRecords' => $records->count(), 'affectedLines' => $records->pluck('line_id')->unique()->count(),
-            'resolvedRecords' => $resolved, 'reportDurations' => $reportDurations,
+            'resolvedRecords' => $resolved, 'reportDurations' => $reportDurations, 'manpowerReport' => $manpowerReport,
             'dailyCounts' => $records->countBy(fn ($h) => Carbon::parse($h->date)->toDateString()), 'pareto4M' => $pareto('4M'),
             'paretoLines' => $records->groupBy('line_id')->map(fn ($group, $id) => (object) ['line_id' => $id, 'label' => $group->first()->line->name, 'total' => $group->count()])->values(),
             'paretoCategories' => $records->flatMap(fn ($h) => $h->categoryNames())->countBy()

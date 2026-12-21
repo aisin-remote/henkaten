@@ -15,6 +15,7 @@ use App\Models\Position;
 use App\Models\Shift;
 use App\Models\Skill;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -106,6 +107,36 @@ class PlanningSebagianPosTest extends TestCase
             'mh_name' => $this->operator[6]->id,
             'active_from' => now()->addDay()->toDateString(),
         ], $overrides));
+    }
+
+    public function test_missing_shift_is_rejected_before_assigning_the_team(): void
+    {
+        $this->kirim([1 => $this->operator[1]->id], ['shift' => 'missing-shift'])
+            ->assertSessionHasErrors(['shift' => 'Shift tidak ditemukan. Muat ulang halaman Planning dan pilih shift kembali.']);
+
+        $this->assertDatabaseCount('employee_active', 0);
+        $this->assertDatabaseCount('pic_active', 0);
+        $this->assertDatabaseCount('mh_active', 0);
+    }
+
+    public function test_shift_foreign_key_failure_rolls_back_planning_and_returns_a_friendly_message(): void
+    {
+        $exception = new \PDOException('Cannot add or update a child row: employee_active_shift_id_foreign');
+        $exception->errorInfo = ['23000', 1452, $exception->getMessage()];
+        $failure = new QueryException('insert into employee_active', [], $exception);
+
+        EmployeeActive::creating(function (EmployeeActive $assignment) use ($failure) {
+            if ($assignment->employee_id === $this->operator[2]->id) {
+                throw $failure;
+            }
+        });
+
+        $this->kirim([1 => $this->operator[1]->id, 2 => $this->operator[2]->id])
+            ->assertSessionHas('error', 'Referensi shift pada database bermasalah. Muat ulang halaman Planning dan coba kembali. Jika masih gagal, hubungi admin.');
+
+        $this->assertDatabaseCount('employee_active', 0);
+        $this->assertDatabaseCount('pic_active', 0);
+        $this->assertDatabaseCount('mh_active', 0);
     }
 
     public function test_empat_dari_tujuh_pos_terisi_tetap_tersimpan(): void
