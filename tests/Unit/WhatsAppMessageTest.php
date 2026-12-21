@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Models\Employee;
 use App\Models\Henkaten;
+use App\Models\HenkatenManPeriod;
 use App\Models\Line;
 use App\Models\Origin;
 use App\Models\Shift;
@@ -41,7 +42,7 @@ class WhatsAppMessageTest extends TestCase
             'result_check' => 'ok',
             'done_by' => 'Teknisi A',
             'created_at' => Carbon::parse('2026-10-08 08:30:00'),
-        ]));
+        ])->setRelation('employee', null));
 
         $message = WhatsAppMessage::progress($incident, 'Leader A');
 
@@ -116,13 +117,52 @@ class WhatsAppMessageTest extends TestCase
     {
         $incident = $this->incident();
         $incident->{'4M'} = 'man';
-        $unmapped = (new Troubleshoot)->setRelation('manBefore', null)->setRelation('manAfter', null);
+        $unmapped = (new Troubleshoot)->setRelation('manBefore', null)->setRelation('manAfter', null)
+            ->setRelation('picBefore', null)->setRelation('picAfter', null);
         $incident->setRelation('troubleshoots', collect([$unmapped]));
 
         $message = WhatsAppMessage::progress($incident, 'Leader');
 
         $this->assertStringNotContainsString('MP DIGANTI', $message);
         $this->assertStringNotContainsString('MP PENGGANTI', $message);
+    }
+
+    public function test_man_period_uses_compact_aligned_times_and_actual_duration(): void
+    {
+        $incident = $this->incident();
+        $incident->{'4M'} = 'man';
+        $incident->date = '2026-12-21 07:16:00';
+        $incident->setRelation('manPeriod', new HenkatenManPeriod([
+            'starts_at' => '2026-12-21 07:14:00',
+            'expected_end_at' => '2026-12-21 18:16:00',
+            'ended_at' => '2026-12-21 07:54:00',
+        ]));
+        $incident->setRelation('troubleshoot', new Troubleshoot(['created_at' => '2026-12-21 07:16:00']));
+        $incident->setRelation('troubleshoots', collect());
+
+        foreach ([WhatsAppMessage::incident($incident, 'JP'), WhatsAppMessage::progress($incident, 'Leader')] as $message) {
+            $this->assertStringContainsString("DILAPORKAN    : 21-12-2026 07:16\nPERIODE       : 07:14 - 18:16\nSELESAI       : 07:54\nDURASI        : 40 menit", $message);
+            $this->assertStringNotContainsString('AKHIR PERIODE', $message);
+        }
+        $this->assertStringContainsString('DITANGANI          : 21-12-2026 07:16', WhatsAppMessage::progress($incident, 'Leader'));
+    }
+
+    public function test_man_period_shows_dates_across_midnight_and_waits_for_actual_end(): void
+    {
+        $incident = $this->incident();
+        $incident->{'4M'} = 'man';
+        $incident->date = '2026-12-21 22:15:00';
+        $period = new HenkatenManPeriod([
+            'starts_at' => '2026-12-21 22:10:00',
+            'expected_end_at' => '2026-12-22 06:00:00',
+        ]);
+        $incident->setRelation('manPeriod', $period);
+        $this->assertStringContainsString("PERIODE       : 21-12-2026 22:10 - 22-12-2026 06:00\nSELESAI       : Belum selesai\nDURASI        : -",
+            WhatsAppMessage::incident($incident, 'JP'));
+
+        $period->ended_at = '2026-12-22 00:25:00';
+        $this->assertStringContainsString("SELESAI       : 22-12-2026 00:25\nDURASI        : 2 jam 15 menit",
+            WhatsAppMessage::incident($incident, 'JP'));
     }
 
     public function test_daily_summary_includes_totals_and_backlog(): void
@@ -189,6 +229,7 @@ class WhatsAppMessageTest extends TestCase
         ]);
         $replacement->setRelation('manBefore', (new Employee)->forceFill(['name' => $beforeName, 'npk' => $beforeNpk]));
         $replacement->setRelation('manAfter', (new Employee)->forceFill(['name' => $afterName, 'npk' => $afterNpk]));
+        $replacement->setRelation('picBefore', null)->setRelation('picAfter', null);
 
         return $replacement;
     }
@@ -215,6 +256,7 @@ class WhatsAppMessageTest extends TestCase
         $incident->setRelation('line', $line);
         $incident->setRelation('shift', $shift);
         $incident->setRelation('troubleshoot', null);
+        $incident->setRelation('manPeriod', null);
 
         return $incident;
     }

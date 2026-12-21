@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Employee;
 use App\Models\Henkaten;
+use App\Models\HenkatenManPeriod;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -28,12 +29,16 @@ class WhatsAppMessage
     {
         $incident->loadMissing(['line', 'troubleshoot']);
         $troubleshoot = $incident->troubleshoot;
+        $hasManPeriod = $incident->{'4M'} === 'man' && $incident->manPeriod;
         $lines = [self::HEADER, '', '```'];
         array_push($lines, ...self::incidentDetails($incident, $pic));
         array_push($lines, '```', '', 'TROUBLESHOOT', '', '```');
 
         self::append($lines, 'TROUBLESHOOT', $troubleshoot?->troubleshoot);
-        self::append($lines, 'TIME', $troubleshoot?->created_at ? self::dateTime($troubleshoot->created_at) : null);
+        self::append($lines, $hasManPeriod ? 'DITANGANI' : 'TIME', $troubleshoot?->created_at
+            ? ($hasManPeriod ? $troubleshoot->created_at->copy()->timezone(config('app.timezone'))->format('d-m-Y H:i')
+                : self::dateTime($troubleshoot->created_at))
+            : null);
         self::append($lines, 'RESULT CHECK', $troubleshoot?->result_check);
         self::append($lines, 'PIC SAFETY', $troubleshoot?->pic_safety);
         self::append($lines, 'INSPECTION REPORT', $troubleshoot?->inspection_report);
@@ -151,13 +156,36 @@ class WhatsAppMessage
             'Category      : '.self::clean($incident->category),
             ...($tableNumbers !== '' ? ['TABLE NO      : '.self::clean($tableNumbers)] : []),
             'ABNORMALITY   : '.self::clean($incident->abnormality),
-            'TIME          : '.self::dateTime($incident->date),
-            ...($period ? [
-                'MULAI         : '.self::dateTime($period->starts_at),
-                'AKHIR PERIODE : '.self::dateTime($period->expected_end_at),
-                ...($period->ended_at ? ['SELESAI AKTUAL: '.self::dateTime($period->ended_at)] : []),
-            ] : []),
+            ...($period ? self::manPeriodDetails($period, $incident->date) : [
+                'TIME          : '.self::dateTime($incident->date),
+            ]),
             'PIC           : '.self::clean($pic),
+        ];
+    }
+
+    private static function manPeriodDetails(HenkatenManPeriod $period, mixed $reportedAt): array
+    {
+        $timezone = config('app.timezone');
+        $reported = Carbon::parse($reportedAt)->timezone($timezone);
+        $start = $period->starts_at->copy()->timezone($timezone);
+        $expected = $period->expected_end_at->copy()->timezone($timezone);
+        $finished = $period->ended_at?->copy()->timezone($timezone);
+        $short = $start->isSameDay($reported) && $start->isSameDay($expected);
+        $rangeFormat = $short ? 'H:i' : 'd-m-Y H:i';
+        $finishFormat = $short && $finished?->isSameDay($start) ? 'H:i' : 'd-m-Y H:i';
+        $duration = '-';
+        if ($finished) {
+            $minutes = max(0, $start->diffInMinutes($finished, false));
+            $hours = intdiv($minutes, 60);
+            $remainder = $minutes % 60;
+            $duration = trim(($hours ? $hours.' jam' : '').($remainder ? ' '.$remainder.' menit' : '')) ?: '0 menit';
+        }
+
+        return [
+            'DILAPORKAN    : '.$reported->format('d-m-Y H:i'),
+            'PERIODE       : '.$start->format($rangeFormat).' - '.$expected->format($rangeFormat),
+            'SELESAI       : '.($finished?->format($finishFormat) ?? 'Belum selesai'),
+            'DURASI        : '.$duration,
         ];
     }
 
