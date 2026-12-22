@@ -44,9 +44,20 @@
 
             return true;
         };
-        foreach ($petaIso ?? [] as $person) {
+        $stationPoints = [];
+        foreach (array_merge($petaIso ?? [], $stations ?? []) as $person) {
+            if ($person['fx'] === null || $person['fy'] === null) {
+                $stationPoints[] = $person;
+                continue;
+            }
             [$x, $y] = $floorPoint($person['fx'], $person['fy']);
             [$sx, $sy] = $project($x, $y);
+            $stationPoints[] = $person + ['sx' => $sx, 'sy' => $sy];
+            $bounds->push([$person['fx'] - .035, $person['fy'] - .035, $person['fx'] + .035, $person['fy'] + .035]);
+            if (!isset($person['nama'])) {
+                $screen[] = [$sx, $sy];
+                continue;
+            }
             // Operator punya tapak +-1,5. Benda di belakangnya kalau terpisah di
             // sisi jauh (x atau y lebih kecil); kalau tidak tegas, kedalaman tengah.
             $posisi = 0;
@@ -117,7 +128,6 @@
             }
             $slot[$posisi][] = ['kind' => 'operator', 'depth' => $x * $vx + $y * $vy,
                 'data' => $person + ['sx' => $sx, 'sy' => $sy, 'wx' => $wx, 'wy' => $wy]];
-            $bounds->push([$person['fx'] - .035, $person['fy'] - .035, $person['fx'] + .035, $person['fy'] + .035]);
             // kotak gambar ikut menampung ujung jalannya, supaya tidak terpotong di tepi
             foreach ([[0, 0], [$wx, $wy]] as [$ox, $oy]) {
                 $screen[] = [$sx + $ox - 14, $sy + $oy + 8];
@@ -152,6 +162,11 @@
         $key = 'iso-'.substr(hash('sha256', (string) ($line->id ?? $line->name)), 0, 12);
     @endphp
     <div class="iso line-map-iso" data-arah="{{ $petaArah ?? 0 }}">
+        <div class="iso-tools">
+        <label class="iso-names form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" data-iso-names>
+            <span>Nama operator</span>
+        </label>
         <div class="peta-kontrol" role="group" aria-label="Kontrol peta">
             <button type="button" data-peta-putar="-1" title="Putar ke kiri" aria-label="Putar ke kiri"><i class="ti ti-rotate"></i></button>
             <button type="button" data-peta-putar="1" title="Putar ke kanan" aria-label="Putar ke kanan"><i class="ti ti-rotate-clockwise"></i></button>
@@ -160,6 +175,8 @@
             <button type="button" data-peta-zoom="in" title="Perbesar" aria-label="Perbesar"><i class="ti ti-plus"></i></button>
             <button type="button" data-peta-zoom="reset" title="Kembali ke semula" aria-label="Kembali ke semula"><i class="ti ti-focus-centered"></i></button>
         </div>
+        </div>
+        <div class="iso-stage">
         <svg xmlns="http://www.w3.org/2000/svg" data-mesin="{{ $line->status_machine ?? '' }}"
             data-method="{{ $line->status_method ?? '' }}" data-material="{{ $line->status_material ?? '' }}" class="iso-svg" viewBox="{{ $left }} {{ $top }} {{ $width }} {{ $height }}"
             role="group" aria-label="Denah isometrik {{ $line->name }}, mengikuti tapak pada denah asli">
@@ -223,6 +240,7 @@
                 @else
                     {{-- data-* dibaca kartu "siapa ini" saat patungnya diklik; lihat line.blade.php --}}
                     <g class="iso-man" data-st="{{ $data['status'] }}" data-hadir="{{ $data['hadir'] ? '1' : '0' }}"
+                        data-station="{{ $data['state'] ?? ($data['hadir'] ? 'present' : 'unscanned') }}"
                         data-pos="{{ $data['pos'] }}" data-nama="{{ $data['nama'] }}" data-npk="{{ $data['npk'] }}"
                         data-foto="{{ $data['foto'] ?? '' }}"
                         style="--jeda:-{{ ((int) $data['pos'] % 7) * 410 }}ms"
@@ -255,6 +273,30 @@
                 </g>
             @endforeach
         </svg>
+        <svg class="iso-leaders" aria-hidden="true"></svg>
+        <div class="iso-labels"></div>
+        </div>
+        <div class="iso-extra">
+            @foreach ($stationPoints as $point)
+                @php
+                    $state = $point['state'] ?? ($point['hadir'] ? 'present' : 'unscanned');
+                    $caption = ['empty' => 'Kosong', 'left' => 'Pulang', 'replacement' => 'Pengganti', 'unscanned' => 'Belum scan', 'present' => 'Hadir'][$state];
+                    $label = implode(' · ', array_filter(['Pos '.$point['pos'], $point['nama'] ?? '', $caption]));
+                @endphp
+                <button type="button" class="iso-pos" data-station="{{ $state }}" data-pos="{{ $point['pos'] }}"
+                    @if(isset($point['sx'])) data-x="{{ $point['sx'] }}" data-y="{{ $point['sy'] }}" @endif
+                    @if(isset($point['nama']))
+                        data-nama="{{ $point['nama'] }}" data-npk="{{ $point['npk'] }}" data-foto="{{ $point['foto'] ?? '' }}"
+                        data-hadir="{{ $point['hadir'] ? '1' : '0' }}"
+                    @else disabled @endif
+                    aria-label="{{ $label }}" title="{{ $label }}">
+                    <b>{{ $point['pos'] }}</b>
+                    @if($state !== 'present') <span>{{ $caption }}</span> @endif
+                    @if(isset($point['nama'])) <span class="iso-pos-name">{{ $point['nama'] }}</span> @endif
+                    @unless(isset($point['sx'])) <span>Tanpa koordinat</span> @endunless
+                </button>
+            @endforeach
+        </div>
         <small class="iso-note">Posisi dan tapak mengikuti denah asli · tinggi objek ilustratif · seret untuk memutar · scroll untuk zoom · klik operator untuk melihat namanya · klik dua kali untuk kembali
             <span class="iso-note-4m">Pin di atas operator: standar kerja berubah · lantai berarsir: material berubah</span></small>
     </div>

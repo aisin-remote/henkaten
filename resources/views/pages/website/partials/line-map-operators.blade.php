@@ -1,4 +1,5 @@
 @foreach ($petaIso as $person)
+    @continue($person['fx'] === null || $person['fy'] === null)
     <div class="line-map-pin {{ $line->status_man !== 'running' ? 'is-hen' : '' }}" style="{{ $person['style'] }}" title="{{ $person['nama'] }}">
         @if ($person['foto'])
             <img src="{{ $person['foto'] }}" alt="{{ $person['nama'] }}" loading="lazy">

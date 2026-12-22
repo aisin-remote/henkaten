@@ -211,6 +211,7 @@ class LineController extends Controller
                 }
             }
 
+            app(DashboardNotifier::class)->afterCommit();
             DB::commit();
         } catch (\Throwable $th) {
             DB::rollBack();

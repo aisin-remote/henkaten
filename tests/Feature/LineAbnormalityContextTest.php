@@ -129,6 +129,7 @@ class LineAbnormalityContextTest extends TestCase
             $this->getLine()->assertOk()
                 ->assertSee('title="Operator pengganti"', false)
                 ->assertSee('data-nama="Operator pengganti" data-npk="009001"', false)
+                ->assertSee('data-station="replacement"', false)
                 ->assertSee('<b>Operator pengganti</b>', false)
                 ->assertDontSee('<b>Operator belum disetujui</b>', false);
         }
@@ -137,6 +138,8 @@ class LineAbnormalityContextTest extends TestCase
         $this->getLine()->assertOk()
             ->assertSee('title="Operator awal"', false)
             ->assertSee('data-nama="Operator awal" data-npk="009000"', false)
+            ->assertSee('data-station="unscanned"', false)
+            ->assertDontSee('data-station="replacement"', false)
             ->assertSee('<b>Operator awal</b>', false)
             ->assertDontSee('<b>Operator pengganti</b>', false);
     }

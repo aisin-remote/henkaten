@@ -54,10 +54,13 @@
 /* Label mesin abnormal: kode mesin + sudah berapa lama, menempel di atas
    mesinnya supaya tidak perlu hover satu per satu. Tidak ikut berkedip --
    mesinnya sudah berkedip, teks berkedip malah susah dibaca. */
-.iso-callout-layer{pointer-events:none}
-.line-map-iso .peta-kontrol{position:static;width:fit-content;margin:0 0 6px auto}
+.iso-tools,.iso-extra{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.iso-tools{justify-content:space-between;margin-bottom:8px}
+.iso-names.form-switch{display:flex;align-items:center;gap:8px;padding:0;margin:0;font-weight:600;font-size:13px;cursor:pointer}
+.iso-names.form-switch .form-check-input{margin:0;cursor:pointer}
+.line-map-iso .peta-kontrol{position:static;width:fit-content;margin-left:auto}
 .line-map-iso .peta-kontrol button{width:36px;height:36px}
-.iso-callout[data-machine-id],.iso-equipment[data-machine-id]:not([data-machine-id=""]){cursor:pointer;pointer-events:visiblePainted}
+.iso-equipment[data-machine-id]:not([data-machine-id=""]){cursor:pointer;pointer-events:visiblePainted}
 .iso-equipment[role="button"]:focus-visible{outline:2px solid var(--c-ink);outline-offset:3px}
 .machine-detail{margin-top:14px;padding-top:14px;border-top:1px solid var(--c-line);overflow-wrap:anywhere}
 .machine-detail header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -68,6 +71,35 @@
 .machine-detail dd{font-weight:600;margin:2px 0 0}
 .machine-detail [data-machine-state]{color:var(--machine-alert,var(--c-ink))}
 .machine-detail[hidden],.machine-detail [hidden],[data-line-power][hidden]{display:none!important}
-.iso-callout-kotak{fill:var(--c-card,#fff);stroke:var(--machine-alert);stroke-width:1.5}
-.iso-callout-ekor{fill:none;stroke:var(--machine-alert);stroke-width:1.5}
-.iso-callout-teks{fill:var(--c-ink);font:700 13px/1 system-ui,sans-serif}
+.iso-stage{position:relative;isolation:isolate;padding:36px 0 16px}
+.iso-stage .iso-svg{min-height:260px}
+.iso-leaders,.iso-labels{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.iso-leaders path{stroke-width:1.5;fill:none}
+.iso-extra:not(:empty){margin-top:10px}
+.iso .iso-pos,.iso .iso-callout{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;
+    width:max-content;min-width:36px;min-height:36px;max-width:min(250px,100%);padding:4px 8px;
+    background:var(--c-card,#fff);color:var(--c-ink,#191919);font:600 13px/1.25 system-ui,sans-serif;
+    border:1.5px solid var(--tag);border-radius:7px;box-shadow:0 1px 3px #0002;pointer-events:auto;
+}
+.iso-labels>button{position:absolute}
+.iso-pos{--tag:var(--c-ok,#30a46c)}
+.iso-pos[data-station="replacement"]{--tag:#3485ce}
+.iso-pos[data-station="unscanned"]{--tag:var(--c-warn,#e5a000)}
+.iso-pos:is([data-station="empty"],[data-station="left"]){--tag:var(--c-ink-muted,#71717a);border-style:dashed}
+.iso-pos:disabled{opacity:1;pointer-events:none}
+.iso-pos b,.iso-callout b,.iso-pos-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.iso-pos b{font-size:14px;flex-shrink:0;max-width:80px}
+.iso-extra .iso-pos{flex-wrap:wrap}
+.iso-extra .iso-pos b{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.iso-pos span:not(.iso-pos-name),.iso-callout span{font-size:12px;white-space:nowrap}
+.iso-pos-name{color:color-mix(in srgb,var(--c-ink) 80%,var(--c-card));max-width:112px}
+.line-map-iso:not(.with-names) .iso-pos-name,.iso-pos[hidden],.iso-callout[hidden]{display:none}
+.iso-callout{--tag:var(--machine-alert);border-left-width:5px}
+.iso-callout span{padding-left:6px;border-left:1px solid var(--c-line,#ddd);font-variant-numeric:tabular-nums}
+.iso-pos:enabled:hover,.iso-callout:hover{background:color-mix(in srgb,var(--tag) 10%,var(--c-card,#fff))}
+.iso-pos:focus-visible,.iso-callout:focus-visible{outline:2px solid var(--c-ink);outline-offset:1px}
+.line-map-iso .iso-kartu{flex-wrap:wrap}
+.iso-kartu .me-auto{min-width:0;flex:1 1 90px}
+.iso-kartu .me-auto :is(b,small){white-space:normal;overflow-wrap:anywhere}
+@media(pointer:coarse){.iso .iso-pos,.iso .iso-callout{min-width:44px;min-height:44px}}

@@ -1324,6 +1324,7 @@
             y = Math.min(ay + ah - h, Math.max(ay, y));
             svg.setAttribute('viewBox', [x, y, w, h].map((v) => +v.toFixed(2)).join(' '));
             kotakDari(svg).toggleAttribute('data-zoom', w < aw - 0.01);
+            document.dispatchEvent(new Event('henkaten:map-viewport'));
         }
         function zoom(svg, f, cx, cy) {
             const [x, y, w, h] = vb(svg);
@@ -1339,6 +1340,7 @@
         function semula(svg) {
             svg.setAttribute('viewBox', asal(svg).join(' '));
             kotakDari(svg).removeAttribute('data-zoom');
+            document.dispatchEvent(new Event('henkaten:map-viewport'));
         }
         const svgDari = (el) => el && el.closest ? el.closest('.line-map-iso .iso-svg') : null;
 
@@ -1489,7 +1491,7 @@
             teks.append(nama, sub);
             const lencana = document.createElement('span');
             lencana.className = 'badge ' + (hadir ? 'bg-light-success' : 'bg-light-warning');
-            lencana.textContent = hadir ? 'Hadir' : 'Belum scan';
+            lencana.textContent = d.station === 'replacement' ? 'Pengganti' : (hadir ? 'Hadir' : 'Belum scan');
             kartu.append(teks, lencana);
             kotak.append(kartu);
             // di atas kepala operatornya, tetap di dalam kotak peta
@@ -1500,6 +1502,14 @@
             kartu.style.top = Math.max(4, r.top - k.top - kartu.offsetHeight - 8) + 'px';
         }
 
+        document.addEventListener('click', function(e) {
+            const label = e.target.closest('.iso-pos[data-nama]');
+            if (label) {
+                tutup();
+                buka(label);
+            }
+        });
+        document.addEventListener('henkaten:map-viewport', tutup);
         document.addEventListener('pointerdown', function(e) {
             const g = e.target.closest ? e.target.closest('.iso-man') : null;
             turun = g ? [g, e.clientX, e.clientY] : null;

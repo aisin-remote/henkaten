@@ -59,36 +59,55 @@ class LineMapSnapshot
         $manAfterMap = $manHenkaten->filter(fn($man) => $man->manAfter)->pluck('manAfter', 'employee_before_id')->all();
         $isBody = $line->origin_id === env('ORIGIN_BODY');
         $petaIso = [];
-        foreach ($activeEmployees as $emp) {
-            $replacement = $manAfterMap[$emp->employee_id] ?? null;
-            $scanned = $attendance->contains('employee_active_id', $emp->id);
-            $hideAbsent = !$scanned && (!$showUnscannedEmployeesOnMap || (!$isBody && $checkedOut->contains($emp->id)));
-            if (!$emp->pos || (!$replacement && ($manBorrowed->has($emp->employee_id) || $hideAbsent))) {
-                continue;
-            }
-            $pos = $emp->pos;
+        $stations = [];
+        $assignments = $activeEmployees->groupBy('pos_id');
+        foreach ($line->position->sortBy('pos', SORT_NATURAL) as $pos) {
             $sisiPx = ($pos->size ?: 5) * $vhPx;
-            $isoOrang = $replacement ?? $emp->employee;
-            $isoFoto = optional($isoOrang)->photo;
-            $petaIso[] = [
+            $point = [
                 'pos' => (string) $pos->pos,
-                'nama' => optional($isoOrang)->name ?? 'Operator',
-                'npk' => optional($isoOrang)->npk ?? '',
-                'foto' => $isoFoto && is_file(public_path('uploads/doc/'.$isoFoto)) ? asset('uploads/doc/'.$isoFoto) : '',
-                'hadir' => $isBody || $replacement || $scanned,
-                'style' => sprintf('left:%.4f%%;top:%.4f%%;width:%.4f%%',
-                    $pos->left * $vhPx / $mapW * 100, $pos->top * $vhPx / $mapH * 100, $sisiPx / $mapW * 100),
-                'fx' => round(($pos->left * $vhPx + $sisiPx / 2) / $mapW, 5),
-                'fy' => round(($pos->top * $vhPx + $sisiPx / 2) / $mapH, 5),
+                'fx' => $pos->left === null ? null : round(($pos->left * $vhPx + $sisiPx / 2) / $mapW, 5),
+                'fy' => $pos->top === null ? null : round(($pos->top * $vhPx + $sisiPx / 2) / $mapH, 5),
             ];
+            $state = 'empty';
+            $occupied = false;
+            foreach ($assignments->get($pos->id, []) as $emp) {
+                $replacement = $manAfterMap[$emp->employee_id] ?? null;
+                if (!$replacement && $manBorrowed->has($emp->employee_id)) {
+                    continue;
+                }
+                $present = $isBody || $replacement || $attendance->contains('employee_active_id', $emp->id);
+                if (!$present && $checkedOut->contains($emp->id)) {
+                    $state = 'left';
+                    continue;
+                }
+                if (!$present && !$showUnscannedEmployeesOnMap) {
+                    $state = 'unscanned';
+                    continue;
+                }
+                $person = $replacement ?? $emp->employee;
+                $photo = $person?->photo;
+                $petaIso[] = $point + [
+                    'nama' => $person?->name ?? 'Operator',
+                    'npk' => $person?->npk ?? '',
+                    'foto' => $photo && is_file(public_path('uploads/doc/'.$photo)) ? asset('uploads/doc/'.$photo) : '',
+                    'hadir' => $present,
+                    'state' => $replacement ? 'replacement' : ($present ? 'present' : 'unscanned'),
+                    'style' => sprintf('left:%.4f%%;top:%.4f%%;width:%.4f%%',
+                        $pos->left * $vhPx / $mapW * 100, $pos->top * $vhPx / $mapH * 100, $sisiPx / $mapW * 100),
+                ];
+                $occupied = true;
+            }
+            if (!$occupied) {
+                $stations[] = $point + ['state' => $state];
+            }
         }
         // Status 4M dan mesin dapat berubah tanpa mengubah geometri atau identitas operator.
-        $sceneKey = hash('sha256', json_encode([$line->photo, $petaLayout['sha256'] ?? null, $petaIso], JSON_THROW_ON_ERROR));
+        $sceneKey = hash('sha256', json_encode([$line->photo, $petaLayout['sha256'] ?? null, $petaIso, $stations], JSON_THROW_ON_ERROR));
         foreach ($petaIso as $index => $person) {
             $petaIso[$index]['status'] = $line->status_man;
         }
 
-        return compact('petaLayout', 'petaArah', 'petaGambar', 'petaIso', 'sceneKey', 'manAfterMap', 'isBody');
+        return compact('petaLayout', 'petaArah', 'petaGambar', 'petaIso', 'stations', 'sceneKey', 'manAfterMap', 'isBody');
     }
 
     public function load(Line $line, Carbon $now, bool $fullPage = false): array
