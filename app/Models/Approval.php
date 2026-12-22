@@ -15,6 +15,15 @@ class Approval extends Model
 
     protected $guarded = ['id'];
 
+    protected $casts = [
+        'jp_approved_at' => 'datetime',
+        'ldr_ack_at' => 'datetime',
+        'spv_ack_at' => 'datetime',
+        'mgr_ack_at' => 'datetime',
+        'approved_without_quality' => 'boolean',
+        'is_legacy' => 'boolean',
+    ];
+
     public function henkaten()
     {
         return $this->belongsTo(Henkaten::class, 'henkaten_id');
@@ -25,36 +34,57 @@ class Approval extends Model
         return filled($value) && $value !== '0';
     }
 
-    public function scopeLeaderSigned($query)
+    public function isOperationallyApproved(): bool
     {
-        return $query->whereNotNull('ldr')->whereNotIn('ldr', ['', '0']);
+        return $this->is_legacy
+            ? self::signed($this->ldr)
+            : (self::signed($this->jp) || self::signed($this->ldr));
+    }
+
+    public function acknowledgedByRole(string $role): bool
+    {
+        return match ($role) {
+            'LDR' => self::signed($this->ldr),
+            'SPV' => self::signed($this->spv),
+            'MGR' => self::signed($this->mgr),
+            default => false,
+        };
     }
 
     /**
-     * Approval yang sudah lengkap MENURUT LEVELNYA SENDIRI.
+     * Penanda persetujuan tingkat operasional yang menutup status line.
+     * Kasus baru ditutup oleh JP; kasus legacy tetap mengikuti kolom LDR.
+     */
+    public function scopeLeaderSigned($query)
+    {
+        return $query->where(function ($q) {
+            $q->where(fn ($a) => $a->whereNotNull('ldr')->whereNotIn('ldr', ['', '0']))
+                ->orWhere(fn ($a) => $a->whereNotNull('jp')->whereNotIn('jp', ['', '0']));
+        });
+    }
+
+    /**
+     * Approval yang sudah lengkap MENURUT alurnya sendiri.
      *
-     * Persetujuan di sini bertingkat, dan kolom status yang menentukan sampai
-     * mana: Leader cukup ldr, Supervisor perlu ldr+spv, Manager perlu ketiganya.
-     * Datanya konsisten penuh — dari 5.023 baris, yang berstatus Leader tidak
-     * satu pun pernah mengisi spv/mgr, dan memang tidak perlu.
-     *
-     * Menuntut ketiganya pada semua baris membuat ~83% riwayat terhitung sebagai
-     * belum selesai padahal sudah beres.
-     *
-     * Baris berstatus kosong TIDAK dianggap lengkap. Sempat dikira data lama,
-     * ternyata sebaliknya: ke-54 baris semacam itu di produksi semuanya
-     * is_done = 0 dan yang terbaru dibuat hari ini. Status kosong berarti belum
-     * ada seorang pun yang menyetujui — justru yang paling perlu terhitung.
+     * - Kasus baru (is_legacy = false): lengkap begitu JP menandatangani.
+     *   LDR, SPV, dan MGR bersifat "Mengetahui" (non-blocking).
+     * - Kasus legacy (is_legacy = true): mempertahankan aturan lama
+     *   (Leader cukup ldr, Supervisor perlu ldr+spv, Manager perlu ketiganya).
      */
     public function scopeLengkap($query)
     {
         $terisi = fn ($q, $kolom) => $q->whereNotNull($kolom)->whereNotIn($kolom, ['', '0']);
 
-        return $query->leaderSigned()->where(function ($q) use ($terisi) {
-            $q->where('status', 'Leader')->orWhere(function ($a) use ($terisi) {
-                $terisi($a->where('status', 'Supervisor'), 'spv');
-            })->orWhere(function ($a) use ($terisi) {
-                $terisi($terisi($a->where('status', 'Manager'), 'spv'), 'mgr');
+        return $query->where(function ($root) use ($terisi) {
+            $root->where(function ($modern) use ($terisi) {
+                $terisi($modern->where('is_legacy', false), 'jp');
+            })->orWhere(function ($legacy) use ($terisi) {
+                $terisi($legacy->where('is_legacy', true), 'ldr')
+                    ->where(function ($q) use ($terisi) {
+                        $q->where('status', 'Leader')
+                            ->orWhere(fn ($a) => $terisi($a->where('status', 'Supervisor'), 'spv'))
+                            ->orWhere(fn ($a) => $terisi($terisi($a->where('status', 'Manager'), 'spv'), 'mgr'));
+                    });
             });
         });
     }

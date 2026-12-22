@@ -12,6 +12,7 @@ use App\Models\Approval;
 use App\Models\Employee;
 use App\Models\Henkaten;
 use App\Models\HenkatenManPeriod;
+use App\Models\HenkatenQualityInspection;
 use App\Models\PicActive;
 use App\Models\HenkatenMan;
 use App\Models\Troubleshoot;
@@ -25,6 +26,7 @@ use App\Models\HenkatenMaterial;
 use App\Models\HenkatenManagement;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Models\WhatsAppDelivery;
 use App\Services\DashboardNotifier;
@@ -120,14 +122,14 @@ class HenkatenController extends Controller
                 'status' => 'required|in:henkaten,stop',
                 'abnormality' => 'required|string',
                 'troubleshoot' => 'required|string',
-                'part' => 'required|string|max:255',
-                'beforeTreatment' => 'required|in:ok,ng',
-                'afterTreatment' => 'required|in:ok,ng',
                 'resultCheck' => 'required|in:ok,ng',
-                'inspection' => 'required|in:need,no need',
-                'picQuality' => 'required|string|max:255',
                 'picSafety' => 'required|string|max:255',
                 'doneBy' => 'required|string|max:255',
+                'part' => 'nullable|string|max:255',
+                'beforeTreatment' => 'nullable|in:ok,ng',
+                'afterTreatment' => 'nullable|in:ok,ng',
+                'inspection' => 'nullable|in:need,no need',
+                'picQuality' => 'nullable|string|max:255',
                 'before' => 'nullable|array',
                 'before.*' => 'nullable|string|distinct',
                 'after' => 'nullable|array',
@@ -309,7 +311,7 @@ class HenkatenController extends Controller
                     }
                     $sourceTreatment['troubleshoot'] = $transfer;
                     $source->troubleshoots()->create($sourceTreatment);
-                    Approval::create(['henkaten_id' => $source->id, 'status' => 'Leader']);
+                    Approval::create(['henkaten_id' => $source->id, 'is_legacy' => false]);
                     $this->lineStatuses->sync($sourceLine, 'man', $sourceLine->status_man);
                     $sourceLine->save();
                     $sourceIncidents[] = $source;
@@ -319,10 +321,10 @@ class HenkatenController extends Controller
             $this->lineStatuses->sync($lockedLine, $request->type, $isMan ? $lockedLine->status_man : 'running');
             $lockedLine->save();
 
-            // create approval
+            // create approval (kasus baru selalu is_legacy = false: JP approve, LDR/SPV/MGR Mengetahui)
             Approval::create([
                 'henkaten_id' => $henkaten->id,
-                ...($isMan ? ['status' => 'Leader'] : []),
+                'is_legacy' => false,
             ]);
 
             if ($groupId) {
@@ -374,18 +376,28 @@ class HenkatenController extends Controller
 
     private function troubleshootData(Request $request, string $id, ?string $photo = null): array
     {
+        $doneBy = $request->input('doneBy');
+        $doneById = null;
+
+        if (Schema::hasColumn('troubleshoots', 'done_by_id') && filled($doneBy)) {
+            $employee = Employee::find($doneBy);
+            if ($employee) {
+                $doneById = $employee->id;
+                $doneBy = $employee->name;
+            }
+        }
+
+        // Field Quality Inspection kini dikelola terpisah di tabel henkaten_quality_inspections.
         $data = [
             'henkaten_id' => $id,
             'troubleshoot' => $request->input('troubleshoot'),
             'result_check' => $request->input('resultCheck'),
             'pic_safety' => $request->input('picSafety'),
-            'inspection_report' => $request->input('inspection'),
-            'part' => $request->input('part'),
-            'before_treatment' => $request->input('beforeTreatment'),
-            'after_treatment' => $request->input('afterTreatment'),
-            'pic_quality' => $request->input('picQuality'),
-            'done_by' => $request->input('doneBy'),
+            'done_by' => $doneBy,
         ];
+        if (Schema::hasColumn('troubleshoots', 'done_by_id')) {
+            $data['done_by_id'] = $doneById;
+        }
         if ($photo !== null) {
             $data['photo'] = $photo;
         }
@@ -625,14 +637,15 @@ class HenkatenController extends Controller
             '4M'               => 'required|string|in:man,machine,method,material',
             'status'           => 'required|string|in:henkaten,stop,running,off',
             'line'             => 'required',
-            'part'             => 'required|string|max:255',
-            'beforeTreatment'  => 'required|string|in:ok,ng',
-            'afterTreatment'   => 'required|string|in:ok,ng',
             'resultCheck'      => 'required|string|in:ok,ng',
-            'inspection'       => 'required|string|in:need,no need',
-            'picQuality'       => 'required|string|max:255',
             'picSafety'        => 'required|string|max:255',
             'doneBy'           => 'required|string|max:255',
+            // 5 field Quality Inspection kini opsional di sisi Produksi (diisi di modal Quality tersendiri)
+            'part'             => 'nullable|string|max:255',
+            'beforeTreatment'  => 'nullable|string|in:ok,ng',
+            'afterTreatment'   => 'nullable|string|in:ok,ng',
+            'inspection'       => 'nullable|string|in:need,no need',
+            'picQuality'       => 'nullable|string|max:255',
             // troubleshoot textarea paduka display:none tapi tetap required di HTML, jadi wajib divalidasi juga:
             'troubleshoot'     => 'required|string',
             'photo'            => 'nullable|file|max:5120', // 5MB
@@ -720,7 +733,7 @@ class HenkatenController extends Controller
             $existingRecord = Troubleshoot::where('henkaten_id', $request->input('henkaten_id'))->first();
             Approval::firstOrCreate(
                 ['henkaten_id' => $henkatenInfo->id],
-                ['status' => 'Leader']
+                ['is_legacy' => false]
             );
 
             // payload utama (dipakai untuk create/update)
@@ -886,7 +899,7 @@ class HenkatenController extends Controller
     public function troubleShootApproval(Request $request)
     {
         $user = $request->user();
-        abort_unless(in_array($user->role, ['LDR', 'SPV', 'MGR'], true), 403);
+        abort_unless(in_array($user->role, ['JP', 'LDR', 'SPV', 'MGR'], true) && ! $user->isTrial(), 403);
         $henkatenInfo = Henkaten::findOrFail($request->henkaten_id);
 
         try {
@@ -895,83 +908,193 @@ class HenkatenController extends Controller
             $lockedLine = Line::whereKey($henkatenInfo->line_id)->lockForUpdate()->firstOrFail();
             $lockedHenkaten = Henkaten::whereKey($request->henkaten_id)->lockForUpdate()->firstOrFail();
 
-            if (!in_array($lockedLine->origin_id, $user->activeOriginIds(), true)) {
+            if (! in_array($lockedLine->origin_id, $user->activeOriginIds(), true)) {
                 DB::rollBack();
 
                 return response()->noContent(403);
             }
-            $manPeriod = $lockedHenkaten->manPeriod()->first();
-            if ($manPeriod && !$lockedHenkaten->troubleshoot()->exists()) {
+            if (! $lockedHenkaten->troubleshoot()->exists()) {
                 DB::rollBack();
+
                 return back()->with('error', 'Isi troubleshoot sebelum melakukan approval.');
             }
 
-            [$field, $stage] = match ($user->role) {
-                'LDR' => ['ldr', 'Leader'],
-                'SPV' => ['spv', 'Supervisor'],
-                'MGR' => ['mgr', 'Manager'],
-            };
             $approval = $lockedHenkaten->approval()->lockForUpdate()->first()
-                ?? new Approval(['henkaten_id' => $lockedHenkaten->id]);
-            if (($user->role !== 'LDR' && !Approval::signed($approval->ldr))
-                || ($user->role === 'MGR' && !Approval::signed($approval->spv))) {
+                ?? new Approval(['henkaten_id' => $lockedHenkaten->id, 'is_legacy' => false]);
+
+            // =================================================================
+            // A) KASUS LEGACY (5.534 kasus sebelum fitur baru): pertahankan alur LDR -> SPV -> MGR
+            // =================================================================
+            if ($approval->is_legacy) {
+                if (! in_array($user->role, ['LDR', 'SPV', 'MGR'], true)) {
+                    DB::rollBack();
+
+                    return back()->with('error', 'Kasus lama menggunakan alur approval berjenjang LDR → SPV → MGR.');
+                }
+
+                [$field, $stage] = match ($user->role) {
+                    'LDR' => ['ldr', 'Leader'],
+                    'SPV' => ['spv', 'Supervisor'],
+                    'MGR' => ['mgr', 'Manager'],
+                };
+                if (($user->role !== 'LDR' && ! Approval::signed($approval->ldr))
+                    || ($user->role === 'MGR' && ! Approval::signed($approval->spv))) {
+                    DB::rollBack();
+
+                    return back()->with('error', 'Persetujuan tahap sebelumnya belum tercatat.');
+                }
+                if (Approval::signed($approval->{$field})) {
+                    DB::rollBack();
+
+                    return back()->with('error', 'Persetujuan tahap ini sudah tercatat.');
+                }
+                if (! $approval->fill([$field => $user->name, 'status' => $stage])->save()) {
+                    throw new \RuntimeException('Persetujuan gagal disimpan.');
+                }
+
+                if ($user->role === 'LDR') {
+                    $this->finalizeOperationalApproval($lockedHenkaten, $lockedLine, $user->name, false);
+                }
+
+                DB::commit();
+                $this->pushData(true);
+
+                return redirect()->back()->with('success', 'Berhasil diapprove!');
+            }
+
+            // =================================================================
+            // B) KASUS BARU: JP sebagai approver utama; LDR/SPV/MGR sebagai "Mengetahui" (non-blocking)
+            // =================================================================
+            if ($user->role === 'JP') {
+                if (Approval::signed($approval->jp)) {
+                    DB::rollBack();
+
+                    return back()->with('error', 'Kasus ini sudah di-approve oleh JP.');
+                }
+
+                $qi = $lockedHenkaten->qualityInspection()->lockForUpdate()->first();
+                $qualityFinalized = $qi && in_array($qi->status, [
+                    HenkatenQualityInspection::STATUS_APPROVED,
+                    HenkatenQualityInspection::STATUS_NG_HOLD,
+                ], true);
+                $withoutQuality = ! $qualityFinalized;
+
+                $approval->fill([
+                    'jp' => $user->name,
+                    'jp_approved_at' => now(),
+                    'approved_without_quality' => $withoutQuality,
+                    'status' => 'Leader',
+                    'is_legacy' => false,
+                ]);
+                if (! $approval->save()) {
+                    throw new \RuntimeException('Persetujuan JP gagal disimpan.');
+                }
+
+                $this->finalizeOperationalApproval($lockedHenkaten, $lockedLine, $user->name, $withoutQuality);
+
+                DB::commit();
+                $this->pushData(true);
+
+                $originName = mb_strtoupper(trim((string) ($lockedLine->origin?->name ?: 'PLANT')));
+                $msg = $withoutQuality
+                    ? "Berhasil di-approve JP! Karena Quality belum approve, judgement dibatasi INTERNAL {$originName} ONLY dan notifikasi eskalasi dikirim ke Manager."
+                    : 'Berhasil di-approve JP!';
+
+                return redirect()->back()->with('success', $msg);
+            }
+
+            // LDR / SPV / MGR: tombol "Mengetahui" (non-blocking, tidak saling menunggu)
+            if (! Approval::signed($approval->jp)) {
                 DB::rollBack();
 
-                return back()->with('error', 'Persetujuan tahap sebelumnya belum tercatat.');
+                return back()->with('error', 'Menunggu approval operasional oleh JP terlebih dahulu.');
             }
+
+            [$field, $ackColumn, $roleLabel] = match ($user->role) {
+                'LDR' => ['ldr', 'ldr_ack_at', 'Leader'],
+                'SPV' => ['spv', 'spv_ack_at', 'Supervisor'],
+                'MGR' => ['mgr', 'mgr_ack_at', 'Manager'],
+            };
+
             if (Approval::signed($approval->{$field})) {
                 DB::rollBack();
 
-                return back()->with('error', 'Persetujuan tahap ini sudah tercatat.');
-            }
-            if (!$approval->fill([$field => $user->name, 'status' => $stage])->save()) {
-                throw new \RuntimeException('Persetujuan gagal disimpan.');
+                return back()->with('error', "Status Mengetahui {$roleLabel} sudah tercatat.");
             }
 
-            if ($user->role === 'LDR') {
-                $lockedHenkaten->is_done = '1';
-                // Record the actual approval shift even when is_done was already set.
-                $lockedHenkaten->updated_at = now();
-                if (!$lockedHenkaten->save()) {
-                    throw new \RuntimeException('Status kasus gagal disimpan.');
-                }
-                if ($manPeriod && !$manPeriod->parent_id && !$manPeriod->ended_at && !$manPeriod->starts_at->isFuture()
-                    && !$lockedHenkaten->operatorReplacements()->exists()) {
-                    $manPeriod->update(['ended_at' => $manPeriod->expected_end_at->lt(now()) ? $manPeriod->expected_end_at : now()]);
-                }
-                $fallback = $manPeriod ? 'running' : ($lockedHenkaten->status === 'stop'
-                    ? 'henkaten'
-                    : $lockedLine->getAttribute('status_' . $lockedHenkaten->{'4M'}));
-
-                $this->lineStatuses->sync($lockedLine, $lockedHenkaten->{'4M'}, $fallback);
-                $lockedLine->save();
-
-                $groupId = WhatsAppGroups::forOrigin($lockedLine->origin_id);
-                if ($groupId) {
-                    $lockedHenkaten->load(['line.origin', 'shift', 'troubleshoot']);
-                    WhatsAppDelivery::enqueue($lockedHenkaten, 'approval',
-                        WhatsAppMessage::progress($lockedHenkaten, $user->name),
-                        $groupId
-                    );
-                }
+            $approval->fill([
+                $field => $user->name,
+                $ackColumn => now(),
+            ]);
+            if (! $approval->save()) {
+                throw new \RuntimeException('Gagal menyimpan status Mengetahui.');
             }
-
 
             DB::commit();
-
-            // push to websocket
             $this->pushData(true);
-            // $this->mqttConnect('update' , '1');
 
-            return redirect()
-                ->back()
-                ->with('success', 'Berhasil diapprove!');
+            return redirect()->back()->with('success', "Berhasil ditandai Mengetahui ({$roleLabel}).");
         } catch (\Throwable $th) {
             DB::rollback();
             report($th);
-            return redirect()
-                    ->back()
-                    ->with('error', 'Gagal diapprove!');
+
+            return redirect()->back()->with('error', 'Gagal diapprove!');
+        }
+    }
+
+    private function finalizeOperationalApproval(Henkaten $lockedHenkaten, Line $lockedLine, string $approverName, bool $withoutQuality): void
+    {
+        $manPeriod = $lockedHenkaten->manPeriod()->first();
+        $lockedHenkaten->is_done = '1';
+        $lockedHenkaten->updated_at = now();
+        if (! $lockedHenkaten->save()) {
+            throw new \RuntimeException('Status kasus gagal disimpan.');
+        }
+
+        if ($manPeriod && ! $manPeriod->parent_id && ! $manPeriod->ended_at && ! $manPeriod->starts_at->isFuture()
+            && ! $lockedHenkaten->operatorReplacements()->exists()) {
+            $manPeriod->update(['ended_at' => $manPeriod->expected_end_at->lt(now()) ? $manPeriod->expected_end_at : now()]);
+        }
+
+        $fallback = $manPeriod ? 'running' : ($lockedHenkaten->status === 'stop'
+            ? 'henkaten'
+            : $lockedLine->getAttribute('status_'.$lockedHenkaten->{'4M'}));
+
+        $this->lineStatuses->sync($lockedLine, $lockedHenkaten->{'4M'}, $fallback);
+        $lockedLine->save();
+
+        $lockedHenkaten->load(['line.origin', 'shift', 'troubleshoot']);
+        $groupId = WhatsAppGroups::forOrigin($lockedLine->origin_id);
+
+        if ($withoutQuality) {
+            $escalationText = WhatsAppMessage::managerEscalation($lockedHenkaten, $approverName);
+            if ($groupId) {
+                WhatsAppDelivery::enqueue($lockedHenkaten, 'escalation', $escalationText, $groupId);
+            }
+            // Kirim juga ke WA pribadi tiap MGR di origin tersebut yang nomornya tersedia (selain trial).
+            $managerPhones = User::where('role', 'MGR')
+                ->where('is_trial', false)
+                ->whereNotNull('phone_number')
+                ->where('phone_number', '<>', '')
+                ->get()
+                ->filter(fn (User $mgr) => in_array((string) $lockedLine->origin_id, array_map('strval', $mgr->activeOriginIds()), true))
+                ->pluck('phone_number')
+                ->unique();
+
+            foreach ($managerPhones as $phone) {
+                WhatsAppDelivery::enqueue($lockedHenkaten, 'escalation', $escalationText, $phone);
+            }
+
+            return;
+        }
+
+        if ($groupId) {
+            WhatsAppDelivery::enqueue(
+                $lockedHenkaten,
+                'approval',
+                WhatsAppMessage::progress($lockedHenkaten, $approverName),
+                $groupId
+            );
         }
     }
 
@@ -995,13 +1118,20 @@ class HenkatenController extends Controller
 
         $incidentId = request()->validate(['incident' => 'nullable|string|max:191'])['incident'] ?? null;
         $linkedIncident = $incidentId ? (clone $baseHistory)
-            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference', 'manPeriod'])->findOrFail($incidentId) : null;
+            ->with(['line.origin:id,name', 'approval', 'qualityInspection', 'henkatenManagement', 'troubleshoot.employee', 'reference', 'manPeriod'])->findOrFail($incidentId) : null;
         if ($linkedIncident?->isHandledMan()) {
             $linkedIncident->load('operatorReplacements');
         }
 
         $historyTotal = (clone $baseHistory)->count();
         $myActionTotal = (clone $baseHistory)->needsActionFor(auth()->user()->role)->count();
+        $qualityPendingTotal = (clone $baseHistory)->needsQualityAction()->count();
+        $plantOnlyTotal = (clone $baseHistory)
+            ->whereDoesntHave('approval', fn ($a) => $a->where('is_legacy', true))
+            ->where(function ($q) {
+                $q->whereDoesntHave('qualityInspection')
+                    ->orWhereHas('qualityInspection', fn ($qi) => $qi->where('judgement_scope', HenkatenQualityInspection::SCOPE_PLANT_ONLY));
+            })->count();
         $historyMonthTotal = (clone $baseHistory)
             ->whereBetween('date', [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()])
             ->count();
@@ -1017,7 +1147,7 @@ class HenkatenController extends Controller
             ->get(['date', 'status']);
 
         $historyQuery = (clone $baseHistory)
-            ->with(['line', 'approval', 'henkatenManagement', 'troubleshoot.employee', 'reference', 'manPeriod']);
+            ->with(['line.origin:id,name', 'approval', 'qualityInspection', 'henkatenManagement', 'troubleshoot.employee', 'reference', 'manPeriod']);
         if ($linkedIncident) {
             $historyQuery->whereKey($linkedIncident->id);
         }
@@ -1073,12 +1203,23 @@ class HenkatenController extends Controller
             }
         } elseif (request('status') === 'belum') {
             $historyQuery->whereDoesntHave('troubleshoot');
+        } elseif (request('status') === 'quality_pending') {
+            $historyQuery->needsQualityAction();
+        } elseif (request('status') === 'plant_only') {
+            $historyQuery->whereDoesntHave('approval', fn ($a) => $a->where('is_legacy', true))
+                ->where(function ($q) {
+                    $q->whereDoesntHave('qualityInspection')
+                        ->orWhereHas('qualityInspection', fn ($qi) => $qi->where('judgement_scope', HenkatenQualityInspection::SCOPE_PLANT_ONLY));
+                });
         } elseif (request('status') === 'approval') {
             $historyQuery
                 ->whereHas('troubleshoot')
                 ->where(function ($query) {
                     $query->whereDoesntHave('approval')
-                        ->orWhereHas('approval', fn($approval) => $approval->whereNull('ldr'));
+                        ->orWhereHas('approval', fn ($a) => $a->where(fn ($row) => $row
+                            ->where('is_legacy', true)->where(fn ($r) => $r->whereNull('ldr')->orWhereIn('ldr', ['', '0'])))
+                            ->orWhere(fn ($row) => $row
+                                ->where('is_legacy', false)->where(fn ($r) => $r->whereNull('jp')->orWhereIn('jp', ['', '0']))));
                 });
         }
 
@@ -1120,6 +1261,8 @@ class HenkatenController extends Controller
             'linkedIncident' => $linkedIncident,
             'historyTotal' => $historyTotal,
             'myActionTotal' => $myActionTotal,
+            'qualityPendingTotal' => $qualityPendingTotal,
+            'plantOnlyTotal' => $plantOnlyTotal,
             'historyMonthTotal' => $historyMonthTotal,
             'historyUnfinishedTotal' => $historyUnfinishedTotal,
             'historyDistribution' => $historyDistribution,

@@ -11,7 +11,9 @@
 
         $kategori4M = fn($h) => strtolower((string) $h->{'4M'});
         $historyRole = auth()->user()->role;
+        $canQuality = auth()->user()->canApproveQuality();
         $approvalLabel = match ($historyRole) {
+            'JP' => 'JP / Mengetahui',
             'LDR' => 'Leader',
             'SPV' => 'Supervisor',
             'MGR' => 'Manager',
@@ -19,14 +21,25 @@
         };
         $approvalField = strtolower($historyRole);
         $signed = fn ($value) => filled($value) && $value !== '0';
-        $waitingFor = fn ($approval) => match (true) {
-            in_array($historyRole, ['SPV', 'MGR'], true) && !$signed($approval?->ldr) => 'LDR',
-            $historyRole === 'MGR' && !$signed($approval?->spv) => 'SPV',
-            default => null,
+        $waitingFor = function ($approval) use ($historyRole, $signed) {
+            if (! $approval) {
+                return $historyRole === 'JP' ? null : 'JP';
+            }
+            if ($approval->is_legacy) {
+                return match (true) {
+                    $historyRole === 'JP' => 'LEGACY',
+                    in_array($historyRole, ['SPV', 'MGR'], true) && ! $signed($approval->ldr) => 'LDR',
+                    $historyRole === 'MGR' && ! $signed($approval->spv) => 'SPV',
+                    default => null,
+                };
+            }
+
+            // Kasus baru: JP approve duluan; LDR/SPV/MGR "Mengetahui" independen (tidak saling menunggu)
+            return $historyRole !== 'JP' && ! $signed($approval->jp) ? 'JP' : null;
         };
         $canApprove = fn ($incident) => $approvalLabel && $incident->troubleshoot
-            && !$signed($incident->getRelation('approval')?->{$approvalField})
-            && !$waitingFor($incident->getRelation('approval'));
+            && ! $signed($incident->getRelation('approval')?->{$approvalField})
+            && ! $waitingFor($incident->getRelation('approval'));
 
         $sebaran = $historyDistribution;
         $terbanyak = $sebaran->keys()->first();
@@ -51,7 +64,7 @@
     <div class="toolbar">
         <div class="me-auto">
             <h1>History &amp; Approval</h1>
-            <div class="sub">Riwayat abnormality dan persetujuan LDR, SPV, MGR</div>
+            <div class="sub">Riwayat abnormality, Quality Inspection, Approval JP &amp; Mengetahui (LDR/SPV/MGR)</div>
         </div>
 
         <div class="search">
@@ -66,6 +79,8 @@
             <button type="button" class="{{ request('status') ? '' : 'on' }}" data-saring="">Semua</button>
             <button type="button" class="{{ request('status') === 'belum' ? 'on' : '' }}" data-saring="belum">Belum selesai</button>
             <button type="button" class="{{ request('status') === 'approval' ? 'on' : '' }}" data-saring="approval">Menunggu approval</button>
+            <button type="button" class="{{ request('status') === 'quality_pending' ? 'on' : '' }}" data-saring="quality_pending">Perlu Quality <span class="badge bg-light-warning">{{ $qualityPendingTotal }}</span></button>
+            <button type="button" class="{{ request('status') === 'plant_only' ? 'on' : '' }}" data-saring="plant_only">Internal Only <span class="badge bg-light-danger">{{ $plantOnlyTotal }}</span></button>
         </div>
     </div>
 
@@ -252,7 +267,7 @@
                             </a>
                         </th>
                         <th class="text-center">Safety</th>
-                        <th colspan="4" class="text-center">Quality Inspection</th>
+                        <th colspan="5" class="text-center">Quality Inspection</th>
                         <th rowspan="2" class="align-middle">Dikerjakan oleh</th>
                         @if ($approvalLabel)
                             <th rowspan="2" scope="col" class="align-middle text-center history-approval">Approval <span>{{ $approvalLabel }}</span></th>
@@ -264,6 +279,7 @@
                         <th>Part</th>
                         <th>Before</th>
                         <th>After</th>
+                        <th>Status Quality</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -271,12 +287,21 @@
                         @php
                             $troubleshoot = $henkaten->troubleshoot;
                             $approval = $henkaten->getRelation('approval');
-                            $statusText = !$troubleshoot ? 'Menunggu Troubleshoot' : ($approval?->ldr ? 'Solved' : 'Pending Approval');
-                            $statusClass = !$troubleshoot ? 'bg-light-danger' : ($approval?->ldr ? 'bg-light-success' : 'bg-light-warning');
+                            $quality = $henkaten->qualitySummary();
+                            $isLegacy = (bool) $approval?->is_legacy;
+                            $opApproved = $approval?->isOperationallyApproved() ?? false;
+                            $statusText = !$troubleshoot ? 'Menunggu Troubleshoot' : ($opApproved ? 'Solved' : 'Pending Approval');
+                            $statusClass = !$troubleshoot ? 'bg-light-danger' : ($opApproved ? 'bg-light-success' : 'bg-light-warning');
                             if (request('status') === 'mine' && $troubleshoot) {
-                                $statusText = 'Menunggu Approval ' . $historyRole;
+                                $statusText = $isLegacy ? 'Menunggu Approval ' . $historyRole : ($historyRole === 'JP' ? 'Perlu Aksi JP' : 'Mengetahui ' . $historyRole);
                                 $statusClass = 'bg-light-warning';
                             }
+                            $qBadgeClass = match ($quality['state']) {
+                                'approved' => 'bg-light-success text-success',
+                                'ng_hold' => 'bg-light-danger text-danger',
+                                'legacy' => 'bg-light-secondary text-secondary',
+                                default => 'bg-light-warning text-warning',
+                            };
                         @endphp
                         <tr>
                             <td class="text-nowrap history-sticky">{{ \Carbon\Carbon::parse($henkaten->date)->format('Y-m-d') }}</td>
@@ -317,30 +342,47 @@
                                 @endif
                             </td>
                             <td class="text-center">{{ $troubleshoot?->result_check ? strtoupper($troubleshoot->result_check) : 'N/A' }}</td>
-                            <td>{{ $troubleshoot?->inspection_report ?: 'N/A' }}</td>
-                            <td>{{ $troubleshoot?->part ?: 'N/A' }}</td>
-                            <td class="text-center">{{ $troubleshoot?->before_treatment ? strtoupper($troubleshoot->before_treatment) : 'N/A' }}</td>
-                            <td class="text-center">{{ $troubleshoot?->after_treatment ? strtoupper($troubleshoot->after_treatment) : 'N/A' }}</td>
+                            <td>{{ $quality['inspection_report'] ?: 'N/A' }}</td>
+                            <td>{{ $quality['part'] ?: 'N/A' }}</td>
+                            <td class="text-center">{{ $quality['before_treatment'] ? strtoupper($quality['before_treatment']) : 'N/A' }}</td>
+                            <td class="text-center">{{ $quality['after_treatment'] ? strtoupper($quality['after_treatment']) : 'N/A' }}</td>
+                            <td class="text-center">
+                                <span class="badge {{ $qBadgeClass }} mb-1">{{ $quality['badge_label'] }}</span>
+                                @if ($canQuality && ! $isLegacy)
+                                    <div class="mt-1">
+                                        <button type="button" class="btn btn-outline-primary btn-sm"
+                                            data-bs-toggle="modal" data-bs-target="#qualityInspection-{{ $henkaten->id }}">
+                                            <i class="ti ti-shield-check"></i> {{ $quality['state'] === 'pending' ? 'Isi Quality' : 'Ubah Quality' }}
+                                        </button>
+                                    </div>
+                                @endif
+                            </td>
                             <td>{{ optional($troubleshoot?->employee)->name ?? $troubleshoot?->done_by ?? 'N/A' }}</td>
                             @if ($approvalLabel)
                                 @php
                                     $approver = $approval?->{$approvalField};
                                     $pendingRole = $waitingFor($approval);
+                                    $isAckFlow = ! $isLegacy && $historyRole !== 'JP';
                                 @endphp
                                 <td class="text-center history-approval">
                                     @if (!$troubleshoot)
                                         <span class="text-muted">N/A</span>
                                     @elseif ($signed($approver))
-                                        <span class="badge bg-light-success approval-state" title="Approved by {{ $approver }}">
-                                            <i class="ti ti-check"></i> Approved
+                                        <span class="badge bg-light-success approval-state" title="{{ $isAckFlow ? 'Mengetahui' : 'Approved' }} by {{ $approver }}">
+                                            <i class="ti ti-check"></i> {{ $isAckFlow ? 'Mengetahui' : 'Approved' }}
                                         </span>
+                                    @elseif ($pendingRole === 'LEGACY')
+                                        <span class="badge bg-light-secondary approval-state">Legacy</span>
                                     @elseif ($pendingRole)
                                         <span class="badge bg-light-secondary approval-state">
                                             <i class="ti ti-clock"></i> Waiting {{ $pendingRole }}
                                         </span>
                                     @else
+                                        @if (!$isLegacy && $approval?->approved_without_quality && $historyRole === 'MGR')
+                                            <div class="mb-1"><span class="badge bg-light-danger text-danger">Eskalasi Quality</span></div>
+                                        @endif
                                         <button class="btn btn-primary btn-sm approval-state" type="button" data-bs-toggle="modal" data-bs-target="#{{ $henkaten->id }}Approve">
-                                            <i class="ti ti-check"></i> Approve
+                                            <i class="ti ti-check"></i> {{ $isAckFlow ? 'Mengetahui' : 'Approve' }}
                                         </button>
                                     @endif
                                 </td>
@@ -348,7 +390,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $approvalLabel ? 19 : 18 }}">
+                            <td colspan="{{ $approvalLabel ? 20 : 19 }}">
                                 <div class="empty py-4"><i class="ti ti-database-off"></i><p>{{ request('status') === 'mine' ? 'Tidak ada pekerjaan yang menunggu tindakan Anda sesuai filter ini.' : 'Tidak ada riwayat yang sesuai dengan filter.' }}</p></div>
                             </td>
                         </tr>
@@ -374,7 +416,18 @@
             ])
         @endif
 
+        @if ($canQuality && ! $henkaten->getRelation('approval')?->is_legacy)
+            @include('pages.website.partials.quality-inspection-modal', ['henkaten' => $henkaten])
+        @endif
+
         @continue(!$canApprove($henkaten))
+        @php
+            $mApproval = $henkaten->getRelation('approval');
+            $mLegacy = (bool) $mApproval?->is_legacy;
+            $mAckFlow = ! $mLegacy && $historyRole !== 'JP';
+            $mQuality = $henkaten->qualitySummary();
+            $mOrigin = mb_strtoupper(trim((string) ($mQuality['origin_name'] ?? 'PLANT')));
+        @endphp
         <div class="modal fade" id="{{ $henkaten->id }}Approve" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST" class="modal-content henkatenApproval">
@@ -384,9 +437,30 @@
                     <input type="hidden" name="line" value="{{ $henkaten->line_id }}">
                     <input type="hidden" name="4M" value="{{ $henkaten->{'4M'} }}">
                     <input type="hidden" name="status" value="{{ $henkaten->status }}">
-                    <div class="modal-header"><h5 class="modal-title">Konfirmasi approval</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
-                    <div class="modal-body">Yakin ingin menyetujui penanganan henkaten ini?</div>
-                    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn btn-primary approveSubmitButton"><span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span><span class="button-text">Approve</span></button></div>
+                    <div class="modal-header">
+                        <h5 class="modal-title">{{ $mAckFlow ? 'Konfirmasi Mengetahui' : 'Konfirmasi approval' }}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if ($mAckFlow)
+                            Tandai bahwa Anda telah <strong>mengetahui</strong> penanganan kasus Henkaten ini?
+                        @elseif (!$mLegacy && $historyRole === 'JP' && $mQuality['state'] === 'pending')
+                            <div class="alert alert-warning small mb-3">
+                                <i class="ti ti-alert-triangle me-1"></i>
+                                <strong>Quality belum approve!</strong> Jika Anda lanjut approve sekarang, judgement dibatasi <strong>INTERNAL {{ $mOrigin }} ONLY</strong> dan notifikasi eskalasi otomatis dikirim ke Manager.
+                            </div>
+                            Yakin tetap menyetujui penanganan henkaten ini tanpa menunggu Quality/Manager?
+                        @else
+                            Yakin ingin menyetujui penanganan henkaten ini?
+                        @endif
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-primary approveSubmitButton">
+                            <span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span>
+                            <span class="button-text">{{ $mAckFlow ? 'Mengetahui' : 'Approve' }}</span>
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
@@ -396,20 +470,24 @@
     @if ($linkedIncident ?? null)
         @php
             $linkedApproval = $linkedIncident->getRelation('approval');
-            $linkedComplete = match ($linkedApproval?->status) {
-                'Leader' => $signed($linkedApproval->ldr),
-                'Supervisor' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv),
-                'Manager' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv) && $signed($linkedApproval->mgr),
-                default => false,
-            };
+            $linkedIsLegacy = (bool) $linkedApproval?->is_legacy;
+            $linkedComplete = $linkedIsLegacy
+                ? match ($linkedApproval?->status) {
+                    'Leader' => $signed($linkedApproval->ldr),
+                    'Supervisor' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv),
+                    'Manager' => $signed($linkedApproval->ldr) && $signed($linkedApproval->spv) && $signed($linkedApproval->mgr),
+                    default => false,
+                }
+                : $signed($linkedApproval?->jp);
             $canHandleLinked = !$linkedIncident->troubleshoot && in_array($historyRole, ['JP', 'LDR'], true);
-            $canApproveLinked = !$linkedComplete && $canApprove($linkedIncident);
+            $canApproveLinked = $canApprove($linkedIncident) && ($linkedIsLegacy ? !$linkedComplete : true);
+            $linkedActionLabel = $canHandleLinked ? 'Tangani' : (!$linkedIsLegacy && $historyRole !== 'JP' ? 'Mengetahui' : 'Approve');
         @endphp
         @include('pages.website.partials.henkaten-detail-modal', [
             'henkaten' => $linkedIncident, 'namaLine' => $linkedIncident->line->name,
             'approvalRecord' => $linkedApproval, 'showTimeline' => true,
             'detailActionTarget' => $canHandleLinked ? 'historyTroubleshoot-'.$linkedIncident->id : ($canApproveLinked ? $linkedIncident->id.'Approve' : null),
-            'detailActionLabel' => $canHandleLinked ? 'Tangani' : 'Approve',
+            'detailActionLabel' => $linkedActionLabel,
         ])
     @endif
 @endsection

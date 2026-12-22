@@ -143,6 +143,101 @@ class Henkaten extends Model
         return $this->hasOne(Approval::class);
     }
 
+    public function qualityInspection()
+    {
+        return $this->hasOne(HenkatenQualityInspection::class, 'henkaten_id');
+    }
+
+    public function isLegacyApproval(): bool
+    {
+        return (bool) $this->getRelationValue('approval')?->is_legacy;
+    }
+
+    public function qualitySummary(): array
+    {
+        $qi = $this->relationLoaded('qualityInspection') ? $this->qualityInspection : $this->qualityInspection()->first();
+        $ts = $this->relationLoaded('troubleshoot') ? $this->troubleshoot : null;
+        $approval = $this->relationLoaded('approval') ? $this->getRelation('approval') : $this->approval()->first();
+        $originName = $this->line?->origin?->name;
+        $legacy = (bool) $approval?->is_legacy;
+
+        if ($qi) {
+            $state = $qi->status;
+            $isCrossPlant = $qi->isCrossPlantAllowed();
+
+            return [
+                'source' => 'quality_table',
+                'state' => $state,
+                'inspection_report' => $qi->inspection_report,
+                'part' => $qi->part,
+                'before_treatment' => $qi->before_treatment,
+                'after_treatment' => $qi->after_treatment,
+                'pic_quality' => $qi->pic_quality,
+                'approved_by' => $qi->approved_by,
+                'approved_at' => $qi->approved_at,
+                'inspected_by' => $qi->inspected_by,
+                'inspected_at' => $qi->inspected_at,
+                'notes' => $qi->notes,
+                'judgement_scope' => $qi->judgement_scope,
+                'is_cross_plant_allowed' => $isCrossPlant,
+                'is_plant_only' => ! $isCrossPlant,
+                'origin_name' => $originName,
+                'badge_label' => HenkatenQualityInspection::scopeBadgeLabel($state, $originName),
+            ];
+        }
+
+        if ($legacy) {
+            return [
+                'source' => 'legacy',
+                'state' => 'legacy',
+                'inspection_report' => $ts?->inspection_report,
+                'part' => $ts?->part,
+                'before_treatment' => $ts?->before_treatment,
+                'after_treatment' => $ts?->after_treatment,
+                'pic_quality' => $ts?->pic_quality,
+                'approved_by' => null,
+                'approved_at' => null,
+                'inspected_by' => null,
+                'inspected_at' => null,
+                'notes' => null,
+                'judgement_scope' => null,
+                'is_cross_plant_allowed' => false,
+                'is_plant_only' => false,
+                'origin_name' => $originName,
+                'badge_label' => HenkatenQualityInspection::scopeBadgeLabel('legacy', $originName),
+            ];
+        }
+
+        return [
+            'source' => 'pending',
+            'state' => HenkatenQualityInspection::STATUS_PENDING,
+            'inspection_report' => null,
+            'part' => null,
+            'before_treatment' => null,
+            'after_treatment' => null,
+            'pic_quality' => null,
+            'approved_by' => null,
+            'approved_at' => null,
+            'inspected_by' => null,
+            'inspected_at' => null,
+            'notes' => null,
+            'judgement_scope' => HenkatenQualityInspection::SCOPE_PLANT_ONLY,
+            'is_cross_plant_allowed' => false,
+            'is_plant_only' => true,
+            'origin_name' => $originName,
+            'badge_label' => HenkatenQualityInspection::scopeBadgeLabel(HenkatenQualityInspection::STATUS_PENDING, $originName),
+        ];
+    }
+
+    public function scopeNeedsQualityAction($query)
+    {
+        return $query->whereDoesntHave('approval', fn ($a) => $a->where('is_legacy', true))
+            ->where(function ($q) {
+                $q->whereDoesntHave('qualityInspection')
+                    ->orWhereHas('qualityInspection', fn ($qi) => $qi->where('status', HenkatenQualityInspection::STATUS_PENDING));
+            });
+    }
+
     public function scopeWithReportStatus(Builder $query): Builder
     {
         return $query->withExists([
@@ -190,14 +285,40 @@ class Henkaten extends Model
         $signed = fn ($q, $column) => $q->whereNotNull($column)->whereNotIn($column, ['', '0']);
 
         return match ($role) {
-            'JP' => $query->where('is_done', '0')->whereDoesntHave('troubleshoot'),
-            'LDR' => $query->where(function ($actions) use ($missing) {
+            'JP' => $query->where(function ($actions) use ($missing) {
+                // 1) Belum ditangani (troubleshoot produksi)
                 $actions->where(fn ($q) => $q->where('is_done', '0')->whereDoesntHave('troubleshoot'))
-                    ->orWhere(fn ($q) => $q->whereHas('troubleshoot')->where(fn ($q) =>
-                        $q->whereDoesntHave('approval')->orWhereHas('approval', fn ($q) => $missing($q, 'ldr'))));
+                    // 2) Kasus baru sudah ditangani tetapi belum di-approve JP
+                    ->orWhere(fn ($q) => $q->whereHas('troubleshoot')
+                        ->whereDoesntHave('approval', fn ($a) => $a->where('is_legacy', true))
+                        ->where(fn ($a) => $a->whereDoesntHave('approval')
+                            ->orWhereHas('approval', fn ($row) => $missing($row, 'jp'))))
+                    // 3) Kasus baru yang belum selesai Quality Inspection / Approval (sementara JP)
+                    ->orWhere(fn ($q) => $q->needsQualityAction());
             }),
-            'SPV' => $query->whereHas('troubleshoot')->whereHas('approval', fn ($q) => $missing($signed($q, 'ldr'), 'spv')),
-            'MGR' => $query->whereHas('troubleshoot')->whereHas('approval', fn ($q) => $missing($signed($signed($q, 'ldr'), 'spv'), 'mgr')),
+            'LDR' => $query->where(function ($actions) use ($missing, $signed) {
+                // 1) Belum ditangani (troubleshoot produksi)
+                $actions->where(fn ($q) => $q->where('is_done', '0')->whereDoesntHave('troubleshoot'))
+                    // 2) Legacy: menunggu approval Leader
+                    ->orWhere(fn ($q) => $q->whereHas('troubleshoot')
+                        ->whereHas('approval', fn ($a) => $missing($a->where('is_legacy', true), 'ldr')))
+                    // 3) Kasus baru: sudah di-approve JP, menunggu tanda "Mengetahui" LDR
+                    ->orWhere(fn ($q) => $q->whereHas('approval', fn ($a) => $missing($signed($a->where('is_legacy', false), 'jp'), 'ldr')));
+            }),
+            'SPV' => $query->where(function ($actions) use ($missing, $signed) {
+                // Legacy: menunggu approval Supervisor setelah Leader
+                $actions->where(fn ($q) => $q->whereHas('troubleshoot')
+                    ->whereHas('approval', fn ($a) => $missing($signed($a->where('is_legacy', true), 'ldr'), 'spv')))
+                    // Kasus baru: sudah di-approve JP, menunggu tanda "Mengetahui" SPV
+                    ->orWhereHas('approval', fn ($a) => $missing($signed($a->where('is_legacy', false), 'jp'), 'spv'));
+            }),
+            'MGR' => $query->where(function ($actions) use ($missing, $signed) {
+                // Legacy: menunggu approval Manager setelah Leader + Supervisor
+                $actions->where(fn ($q) => $q->whereHas('troubleshoot')
+                    ->whereHas('approval', fn ($a) => $missing($signed($signed($a->where('is_legacy', true), 'ldr'), 'spv'), 'mgr')))
+                    // Kasus baru: sudah di-approve JP, menunggu tanda "Mengetahui" MGR (diprioritaskan bypass Quality)
+                    ->orWhereHas('approval', fn ($a) => $missing($signed($a->where('is_legacy', false), 'jp'), 'mgr'));
+            }),
             default => $query->whereRaw('1 = 0'),
         };
     }
@@ -223,7 +344,7 @@ class Henkaten extends Model
 
         // troubleshoot & henkatenManagement ikut dimuat: kartunya merender modal
         // detail untuk tiap baris, dan tanpa ini jadi N+1
-        $incidents = static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference'])
+        $incidents = static::with(['line.origin:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference', 'approval', 'qualityInspection'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($q) => $q->lengkap(),

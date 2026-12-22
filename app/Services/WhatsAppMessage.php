@@ -74,6 +74,34 @@ class WhatsAppMessage
         return implode("\n", $lines);
     }
 
+    public static function managerEscalation(Henkaten $incident, string $approvedBy): string
+    {
+        $incident->loadMissing(['line.origin', 'troubleshoot']);
+        $originName = mb_strtoupper(trim((string) ($incident->line?->origin?->name ?: 'PLANT')));
+
+        return implode("\n", array_merge(
+            [
+                '------ *ESKALASI MANAGER — BELUM APPROVE QUALITY* ------',
+                '',
+                '```',
+                'STATUS SCOPE  : INTERNAL '.$originName.' ONLY (HOLD CROSS-PLANT)',
+                'APPROVED (JP) : '.self::clean($approvedBy),
+            ],
+            self::incidentDetails($incident, $approvedBy),
+            [
+                '```',
+                '',
+                'Kasus ini telah di-approve oleh JP tanpa menunggu Manager/Quality Approval.',
+                'Judgement OK/NG dibatasi hanya di internal plant '.$originName.' sampai Quality menyetujui.',
+                '',
+                'Lihat detail / Konfirmasi Mengetahui:',
+                self::caseUrl($incident),
+                '',
+                self::FOOTER,
+            ]
+        ));
+    }
+
     public static function dailySummary(
         string $plant,
         Carbon $date,

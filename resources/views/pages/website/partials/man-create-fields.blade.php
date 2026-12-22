@@ -10,7 +10,7 @@
             @continue($sourceLine->id === $line->id)
             <div class="mt-3 border-start ps-3" data-man-source="{{ $sourceLine->id }}" hidden>
                 <label class="hk-label" for="man-source-{{ $sourceLine->id }}">Konten Henkaten · {{ $sourceLine->name }}</label>
-                <small class="text-muted d-block mb-2">Kategori, nomor tabel, periode, dan Quality &amp; Safety mengikuti kasus utama. Troubleshoot perpindahan MP dicatat otomatis.</small>
+                <small class="text-muted d-block mb-2">Kategori, nomor tabel, periode, dan Safety mengikuti kasus utama. Troubleshoot perpindahan MP dicatat otomatis.</small>
                 <textarea class="form-control" rows="2" id="man-source-{{ $sourceLine->id }}" name="source_content[{{ $sourceLine->id }}]" placeholder="Jelaskan perubahan di line ini" disabled required></textarea>
             </div>
         @endforeach
@@ -19,29 +19,20 @@
         <label class="hk-label" for="man-treatment-text">Tindakan penanganan</label>
         <textarea class="form-control" id="man-treatment-text" name="troubleshoot" rows="3" required>{{ old('troubleshoot') }}</textarea>
     </div>
-    <details class="border rounded-3 px-3 mt-3 mb-3" data-man-quality>
-        <summary class="fw-semibold py-3">Quality &amp; Safety</summary>
+    <details class="border rounded-3 px-3 mt-3 mb-3" data-man-quality open>
+        <summary class="fw-semibold py-3">Safety &amp; Pelaksana</summary>
+        <div class="alert bg-light-secondary border py-2 px-3 small mb-3">
+            Bagian <strong>Quality Inspection</strong> kini diisi terpisah lewat modal <strong>Quality Inspection</strong> setelah kasus disimpan.
+        </div>
         <div class="hk-grid hk-man-grid pb-3">
             <fieldset class="hk-seksi border-0 p-0 m-0">
-                <legend class="hk-label">Abnormality Inspection Report</legend>
-                <div class="hk-segment hk-segment-netral">
-                    @foreach (['need' => 'Need', 'no need' => 'No Need'] as $value => $label)
-                        <label class="hk-pilih"><input type="radio" name="inspection" value="{{ $value }}" @checked(old('inspection') === $value) required><span>{{ $label }}</span></label>
+                <legend class="hk-label">Result Check (Safety)</legend>
+                <div class="hk-segment hk-segment-nilai">
+                    @foreach (['ok', 'ng'] as $value)
+                        <label class="hk-pilih is-{{ $value }}"><input type="radio" name="resultCheck" value="{{ $value }}" @checked(old('resultCheck') === $value) required><span>{{ strtoupper($value) }}</span></label>
                     @endforeach
                 </div>
             </fieldset>
-            <div><label class="hk-label" for="man-part">Part</label><input id="man-part" class="form-control" list="part_list" name="part" value="{{ old('part') }}" required></div>
-            @foreach (['beforeTreatment' => 'Before Treatment', 'afterTreatment' => 'After Treatment', 'resultCheck' => 'Result Check'] as $field => $label)
-                <fieldset class="hk-seksi border-0 p-0 m-0">
-                    <legend class="hk-label">{{ $label }}</legend>
-                    <div class="hk-segment hk-segment-nilai">
-                        @foreach (['ok', 'ng'] as $value)
-                            <label class="hk-pilih is-{{ $value }}"><input type="radio" name="{{ $field }}" value="{{ $value }}" @checked(old($field) === $value) required><span>{{ strtoupper($value) }}</span></label>
-                        @endforeach
-                    </div>
-                </fieldset>
-            @endforeach
-            <div><label class="hk-label" for="man-quality">PIC Quality</label><input id="man-quality" class="form-control" list="pic_quality_list" name="picQuality" value="{{ old('picQuality') }}" required></div>
             <div><label class="hk-label" for="man-safety">PIC Safety</label><input id="man-safety" class="form-control" list="pic_safety_list" name="picSafety" value="{{ old('picSafety') }}" required></div>
             <div>
                 <label class="hk-label" for="man-done-by">Dikerjakan oleh</label>

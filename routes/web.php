@@ -10,6 +10,7 @@ use App\Http\Controllers\LoginController;
 use App\Http\Controllers\OplController;
 use App\Http\Controllers\OperationalContextController;
 use App\Http\Controllers\OriginController;
+use App\Http\Controllers\QualityInspectionController;
 use App\Http\Controllers\PlanningController;
 use App\Http\Controllers\PlanningRotationController;
 use App\Http\Controllers\RegisterController;
@@ -106,6 +107,7 @@ Route::middleware(['auth', EnsureOriginAccess::class])->group(function () {
         Route::post('man/{henkaten}/extend', [HenkatenController::class, 'extendManPeriod'])->name('dashboard.man.extend');
         Route::post('troubleshootHenkaten', [HenkatenController::class, 'troubleshootHenkaten'])->name('dashboard.troubleshootHenkaten');
         Route::post('troubleshootApproval', [HenkatenController::class, 'troubleshootApproval'])->name('dashboard.troubleshootApproval');
+        Route::post('qualityInspection/{henkaten}', [QualityInspectionController::class, 'store'])->name('henkaten.quality.store');
 
         Route::delete('destroy', [HenkatenController::class, 'destroy'])->name('dashboard.henkaten.destroy');
 

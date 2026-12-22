@@ -113,7 +113,7 @@ class LineMapSnapshot
     public function load(Line $line, Carbon $now, bool $fullPage = false): array
     {
         $empOrigin = $line->origin_id;
-        $relations = ['approval', 'reference', 'manPeriod'];
+        $relations = ['approval', 'qualityInspection', 'line.origin:id,name', 'reference', 'manPeriod'];
         $relations[] = $fullPage ? 'troubleshoot.employee' : 'troubleshoot:id,henkaten_id';
         if ($fullPage) {
             $relations[] = 'henkatenManagement';
@@ -133,7 +133,7 @@ class LineMapSnapshot
                 continue;
             }
             $open = $cases->filter(fn ($case) => $case->is_done === '0'
-                || ($case->troubleshoot && !Approval::signed($case->getRelation('approval')?->ldr)));
+                || ($case->troubleshoot && ! ($case->getRelation('approval')?->isOperationallyApproved())));
             $line->{'status_'.$type} = LineStatusService::resolve($open->pluck('status'));
         }
         $histories = $incidents->map(function (Henkaten $incident) {

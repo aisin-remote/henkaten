@@ -457,9 +457,7 @@
                             <th class="text-center">Troubleshoot</th>
                             <th>Status</th>
                             <th class="text-center">Detail</th>
-                            @if (auth()->user()->role !== 'JP')
-                                <th class="text-center">Action</th>
-                            @endif
+                            <th class="text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody style="font-size: 15px">
@@ -480,10 +478,21 @@
                                 $color = $statusColor[$history->henkaten->status] ?? $statusColor['default'];
 
                                 $userRole = auth()->user()->role;
+                                $isJp = $userRole === 'JP';
                                 $isLeader = $userRole === 'LDR';
                                 $isSupervisor = $userRole === 'SPV';
                                 $isManager = $userRole === 'MGR';
+                                $canQuality = auth()->user()->canApproveQuality();
+                                $isLegacyRow = (bool) $history->is_legacy;
+                                $qualityInfo = $history->henkaten->qualitySummary();
+                                $qBadgeClass = match ($qualityInfo['state']) {
+                                    'approved' => 'bg-light-success text-success',
+                                    'ng_hold' => 'bg-light-danger text-danger',
+                                    'legacy' => 'bg-light-secondary text-secondary',
+                                    default => 'bg-light-warning text-warning',
+                                };
 
+                                $jpApproved = \App\Models\Approval::signed($history->jp);
                                 $ldrApproved = \App\Models\Approval::signed($history->ldr);
                                 $spvApproved = \App\Models\Approval::signed($history->spv);
                                 $mgrApproved = \App\Models\Approval::signed($history->mgr);
@@ -499,6 +508,14 @@
                                     @if ($history->henkaten->case_number)<div class="small fw-bold mb-1">{{ $history->henkaten->case_number }}</div>@endif
                                     {{ $history->henkaten->abnormality }}
                                     @if ($history->henkaten->machine_label)<small class="d-block text-muted mt-1">{{ $history->henkaten->machine_label }}</small>@endif
+                                    @if (!$isLegacyRow)
+                                        <div class="mt-1 d-flex flex-wrap gap-1 align-items-center">
+                                            <span class="badge {{ $qBadgeClass }}">{{ $qualityInfo['badge_label'] }}</span>
+                                            @if ($history->approved_without_quality)
+                                                <span class="badge bg-light-danger text-danger">Notif MGR</span>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
                                 @php
                                     $mulai = Carbon\Carbon::parse($history->henkaten->date);
@@ -530,10 +547,16 @@
                                             <i class="ti ti-search"></i>
                                         </button>
                                         @can('JP')
-                                            <button class="btn-aksi is-tangani troubleshoot"
+                                            <button class="btn-aksi is-tangani troubleshoot" title="Tangani Produksi"
                                                 data-history-id="{{ $history->henkaten->id }}">
                                                 <i class="ti ti-edit"></i>
                                             </button>
+                                            @if ($canQuality && !$isLegacyRow)
+                                                <button type="button" class="btn-aksi is-lihat quality-inspect" title="Quality Inspection"
+                                                    data-history-id="{{ $history->henkaten->id }}">
+                                                    <i class="ti ti-shield-check"></i>
+                                                </button>
+                                            @endif
                                             <form
                                                 action="{{ route('dashboard.henkaten.destroy', ['id' => $history->henkaten->id]) }}"
                                                 method="post" class="delete d-inline-block m-0">
@@ -545,6 +568,14 @@
                                             </form>
                                         @endcan
                                     </td>
+
+                                    @can('JP')
+                                        <td class="text-center td-aksi">
+                                            <button class="btn-aksi is-menunggu" disabled title="Menunggu troubleshoot">
+                                                <i class="ti ti-checks"></i>
+                                            </button>
+                                        </td>
+                                    @endcan
 
                                     @can('LDR')
                                         <td class="text-center td-aksi">
@@ -585,7 +616,13 @@
                                     <td class="text-center">{{ $history->henkaten->troubleshoot->troubleshoot }}</td>
                                     <td>
                                         @if (!$history->henkaten->approval_lengkap)
-                                            <span class="mb-1 badge bg-light-warning text-warning">Menunggu approval {{ !$ldrApproved ? 'Leader' : (!$spvApproved ? 'SPV' : 'MGR') }}</span>
+                                            <span class="mb-1 badge bg-light-warning text-warning">
+                                                @if ($isLegacyRow)
+                                                    Menunggu approval {{ !$ldrApproved ? 'Leader' : (!$spvApproved ? 'SPV' : 'MGR') }}
+                                                @else
+                                                    Menunggu approval JP
+                                                @endif
+                                            </span>
                                         @elseif ($history->henkaten->manPeriod?->isOpenAt(now()))
                                             <span class="mb-1 badge bg-light-warning">{{ $history->henkaten->manPeriod->starts_at->isFuture() ? 'Terjadwal' : 'Periode berlangsung' }}</span>
                                         @else
@@ -601,18 +638,47 @@
                                         </button>
                                         @can('JP')
                                             @if ($history->henkaten->is_done === '0')
-                                                <button class="btn-aksi is-tangani troubleshoot"
+                                                <button class="btn-aksi is-tangani troubleshoot" title="Tangani Produksi"
                                                     data-history-id="{{ $history->henkaten->id }}">
                                                     <i class="ti ti-edit"></i>
+                                                </button>
+                                            @endif
+                                            @if ($canQuality && !$isLegacyRow)
+                                                <button type="button" class="btn-aksi is-lihat quality-inspect" title="Quality Inspection"
+                                                    data-history-id="{{ $history->henkaten->id }}">
+                                                    <i class="ti ti-shield-check"></i>
                                                 </button>
                                             @endif
                                         @endcan
                                     </td>
 
-                                    @if ($isLeader)
-                                        @if (!$ldrApproved)
+                                    @if ($isJp)
+                                        @if ($isLegacyRow)
+                                            <td class="text-center td-aksi"><span class="badge bg-light-secondary">Legacy</span></td>
+                                        @elseif (!$jpApproved)
                                             <td class="text-center td-aksi">
-                                                <button class="btn-aksi is-menunggu approve"
+                                                <button class="btn-aksi is-menunggu approve" title="Approve JP"
+                                                    data-history-id="{{ $history->henkaten->id }}">
+                                                    <span class="rounded-3"><i class="ti ti-checks"></i></span>
+                                                </button>
+                                            </td>
+                                        @else
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-selesai" title="Sudah disetujui JP" disabled>
+                                                    <span class="rounded-3"><i class="ti ti-checks"></i></span>
+                                                </button>
+                                            </td>
+                                        @endif
+                                    @elseif ($isLeader)
+                                        @if (!$isLegacyRow && !$jpApproved)
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu" title="Menunggu JP" disabled>
+                                                    <span class="rounded-3"><i class="ti ti-checks"></i></span>
+                                                </button>
+                                            </td>
+                                        @elseif (!$ldrApproved)
+                                            <td class="text-center td-aksi">
+                                                <button class="btn-aksi is-menunggu approve" title="{{ $isLegacyRow ? 'Approve Leader' : 'Mengetahui Leader' }}"
                                                     data-history-id="{{ $history->henkaten->id }}">
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
@@ -626,16 +692,16 @@
                                             </td>
                                         @endif
                                     @elseif ($isSupervisor)
-                                        @if (!$ldrApproved)
+                                        @if (($isLegacyRow && !$ldrApproved) || (!$isLegacyRow && !$jpApproved))
                                             <td class="text-center td-aksi">
-                                                <button class="btn-aksi is-menunggu approve"
+                                                <button class="btn-aksi is-menunggu approve" title="Menunggu tahap sebelumnya"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @elseif (!$spvApproved)
                                             <td class="text-center td-aksi">
-                                                <button class="btn-aksi is-menunggu approve"
+                                                <button class="btn-aksi is-menunggu approve" title="{{ $isLegacyRow ? 'Approve SPV' : 'Mengetahui SPV' }}"
                                                     data-history-id="{{ $history->henkaten->id }}">
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
@@ -649,23 +715,16 @@
                                             </td>
                                         @endif
                                     @elseif ($isManager)
-                                        @if (!$ldrApproved)
+                                        @if (($isLegacyRow && (!$ldrApproved || !$spvApproved)) || (!$isLegacyRow && !$jpApproved))
                                             <td class="text-center td-aksi">
-                                                <button class="btn-aksi is-menunggu approve"
-                                                    data-history-id="{{ $history->henkaten->id }}" disabled>
-                                                    <span class="rounded-3"><i class="ti ti-checks"></i></span>
-                                                </button>
-                                            </td>
-                                        @elseif (!$spvApproved)
-                                            <td class="text-center td-aksi">
-                                                <button class="btn-aksi is-menunggu approve"
+                                                <button class="btn-aksi is-menunggu approve" title="Menunggu tahap sebelumnya"
                                                     data-history-id="{{ $history->henkaten->id }}" disabled>
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
                                             </td>
                                         @elseif (!$mgrApproved)
                                             <td class="text-center td-aksi">
-                                                <button class="btn-aksi is-menunggu approve"
+                                                <button class="btn-aksi is-menunggu approve" title="{{ $isLegacyRow ? 'Approve MGR' : 'Mengetahui MGR' }}"
                                                     data-history-id="{{ $history->henkaten->id }}">
                                                     <span class="rounded-3"><i class="ti ti-checks"></i></span>
                                                 </button>
@@ -678,6 +737,8 @@
                                                 </button>
                                             </td>
                                         @endif
+                                    @else
+                                        <td class="text-center td-aksi"><span class="text-muted">—</span></td>
                                     @endif
                                 @endif
                             </tr>
@@ -761,102 +822,11 @@
 
                             <div class="accordion accordion-flush position-relative overflow-hidden mt-2"
                                 id="{{ $accordionId }}">
+                                <div class="alert bg-light-secondary border py-2 px-3 small mb-2">
+                                    <i class="ti ti-shield-check me-1"></i>
+                                    Bagian <strong>Quality Inspections</strong> kini terpisah dari form ini dan diisi melalui ikon perisai (<strong>Quality Inspection</strong>) pada tabel.
+                                </div>
                                 <div class="row">
-                                    <div class="col-12">
-                                        <div class="accordion-item">
-                                            <h2 class="accordion-header" id="flush-headingOne-{{ $hid }}">
-                                                <button
-                                                    class="accordion-button collapsed"
-                                                    type="button" data-bs-toggle="collapse"
-                                                    data-bs-target="#{{ $collapseOneId }}" aria-expanded="false"
-                                                    aria-controls="{{ $collapseOneId }}">
-                                                    Quality Inspections
-                                                </button>
-                                            </h2>
-                                            <div id="{{ $collapseOneId }}" class="accordion-collapse collapse"
-                                                aria-labelledby="flush-headingOne-{{ $hid }}"
-                                                data-bs-parent="#{{ $accordionId }}">
-                                                <div class="accordion-body px-3 fw-normal">
-                                                    {{-- Dua nilai yang saling meniadakan: segmented, sama seperti modal
-                                                         henkaten. Judul tengah dilepas — sisanya label rata kiri, jadi
-                                                         satu baris di tengah bikin matanya lompat. --}}
-                                                    <div class="hk-seksi">
-                                                        <span class="hk-label">Abnormality Inspection Report</span>
-                                                        <div class="hk-segment hk-segment-netral">
-                                                            <label class="hk-pilih">
-                                                                <input type="radio" name="inspection" id="{{ $needId }}" value="need" required
-                                                                    @checked(optional($history->henkaten->troubleshoot)->inspection_report == 'need')>
-                                                                <span>Need</span>
-                                                            </label>
-                                                            <label class="hk-pilih">
-                                                                <input type="radio" name="inspection" id="{{ $noNeedId }}" value="no need"
-                                                                    @checked(optional($history->henkaten->troubleshoot)->inspection_report == 'no need')>
-                                                                <span>No Need</span>
-                                                            </label>
-                                                        </div>
-                                                    </div>
-
-                                                    <div class="row">
-                                                        <div class="col-12">
-                                                            <div class="hk-seksi">
-                                                                <label class="hk-label" for="{{ $partId }}">Part</label>
-                                                                <input type="text" class="form-control" list="part_list" id="{{ $partId }}"
-                                                                    name="part" placeholder="Pilih atau ketik part"
-                                                                    value="{{ optional($history->henkaten->troubleshoot)->part }}">
-                                                            </div>
-                                                        </div>
-
-                                                        <div class="col-12">
-                                                            <div class="hk-seksi">
-                                                                <span class="hk-label">Before Treatment</span>
-                                                                <div class="hk-segment hk-segment-nilai">
-                                                                    <label class="hk-pilih is-ok">
-                                                                        <input type="radio" name="beforeTreatment" value="ok" required
-                                                                            @checked(optional($history->henkaten->troubleshoot)->before_treatment == 'ok')>
-                                                                        <span><i class="ti ti-check"></i>OK</span>
-                                                                    </label>
-                                                                    <label class="hk-pilih is-ng">
-                                                                        <input type="radio" name="beforeTreatment" value="ng"
-                                                                            @checked(optional($history->henkaten->troubleshoot)->before_treatment == 'ng')>
-                                                                        <span><i class="ti ti-x"></i>NG</span>
-                                                                    </label>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-
-                                                        <div class="col-12">
-                                                            <div class="hk-seksi">
-                                                                <span class="hk-label">After Treatment</span>
-                                                                <div class="hk-segment hk-segment-nilai">
-                                                                    <label class="hk-pilih is-ok">
-                                                                        <input type="radio" name="afterTreatment" value="ok" required
-                                                                            @checked(optional($history->henkaten->troubleshoot)->after_treatment == 'ok')>
-                                                                        <span><i class="ti ti-check"></i>OK</span>
-                                                                    </label>
-                                                                    <label class="hk-pilih is-ng">
-                                                                        <input type="radio" name="afterTreatment" value="ng"
-                                                                            @checked(optional($history->henkaten->troubleshoot)->after_treatment == 'ng')>
-                                                                        <span><i class="ti ti-x"></i>NG</span>
-                                                                    </label>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-
-                                                        <div class="col-12">
-                                                            <div class="hk-seksi">
-                                                                <label class="hk-label" for="{{ $picQualityId }}">PIC</label>
-                                                                <input class="form-control" list="pic_quality_list" name="picQuality"
-                                                                    placeholder="Input PIC ..." id="{{ $picQualityId }}" required
-                                                                    value="{{ optional($history->henkaten->troubleshoot)->pic_quality }}">
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
                                     {{-- Safety --}}
                                     <div class="col-12">
                                         <div class="accordion-item">
@@ -1074,9 +1044,21 @@
     @endforeach
     {{-- end of modal troubleshoot --}}
 
-    {{-- modal approve --}}
+    {{-- modal approve / mengetahui & quality inspection --}}
     @foreach ($histories as $history)
-        @php $hid = $history->henkaten->id; @endphp
+        @php
+            $hid = $history->henkaten->id;
+            $mLegacy = (bool) $history->is_legacy;
+            $mRole = auth()->user()->role;
+            $mAckFlow = !$mLegacy && in_array($mRole, ['LDR', 'SPV', 'MGR'], true);
+            $mQuality = $history->henkaten->qualitySummary();
+            $mOrigin = mb_strtoupper(trim((string) ($mQuality['origin_name'] ?? 'PLANT')));
+        @endphp
+        @if (auth()->user()->canApproveQuality() && !$mLegacy)
+            <template class="modal-tunda" data-modal-id="qualityInspection-{{ $hid }}">
+                @include('pages.website.partials.quality-inspection-modal', ['henkaten' => $history->henkaten])
+            </template>
+        @endif
         {{-- Ditunda sampai diklik: lihat pastikanModal() di bawah. Satu baris
              abnormality membawa tiga modal; pada line tersibuk itu 40 modal
              dan ~5.000 elemen DOM yang dibangun browser padahal jarang dibuka. --}}
@@ -1086,7 +1068,7 @@
             <div class="modal-dialog">
                 <div class="modal-content">
                     <div class="modal-header d-flex align-items-center">
-                        <h4 class="modal-title">Approval</h4>
+                        <h4 class="modal-title">{{ $mAckFlow ? 'Konfirmasi Mengetahui' : 'Approval' }}</h4>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <form action="{{ route('dashboard.troubleshootApproval') }}" method="POST"
@@ -1099,14 +1081,24 @@
                             <input type="hidden" name="line" value="{{ $history->henkaten->line_id }}">
                             <input type="hidden" name="4M" value="{{ $history->henkaten->{"4M"} }}">
                             <input type="hidden" name="status" value="{{ $history->henkaten->status }}">
-                            Do you really want to approve?
+                            @if ($mAckFlow)
+                                Tandai bahwa Anda telah <strong>mengetahui</strong> penanganan kasus Henkaten ini?
+                            @elseif (!$mLegacy && $mRole === 'JP' && $mQuality['state'] === 'pending')
+                                <div class="alert alert-warning small mb-3">
+                                    <i class="ti ti-alert-triangle me-1"></i>
+                                    <strong>Quality belum approve!</strong> Jika dilanjutkan, judgement dibatasi <strong>INTERNAL {{ $mOrigin }} ONLY</strong> dan notifikasi eskalasi otomatis dikirim ke Manager.
+                                </div>
+                                Yakin tetap approve penanganan ini tanpa menunggu Quality/Manager?
+                            @else
+                                Do you really want to approve?
+                            @endif
                         </div>
                         <div class="modal-footer hk-footer">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
                             <button type="submit" class="btn btn-primary approveSubmitButton">
                                 <span class="spinner-border spinner-border-sm d-none" role="status"
                                     aria-hidden="true"></span>
-                                <span class="button-text">Approve</span>
+                                <span class="button-text">{{ $mAckFlow ? 'Mengetahui' : 'Approve' }}</span>
                             </button>
                         </div>
                     </form>
@@ -1582,6 +1574,13 @@
             const historyId = $(this).data('history-id');
             pastikanModal(`${historyId}Approve`);
             openBsModal(`${historyId}Approve`);
+        });
+
+        // open quality inspection modal
+        $(document).on('click', '.quality-inspect', function() {
+            const historyId = $(this).data('history-id');
+            pastikanModal(`qualityInspection-${historyId}`);
+            openBsModal(`qualityInspection-${historyId}`);
         });
 
         // open detail modal

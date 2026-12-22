@@ -168,6 +168,33 @@ class User extends Authenticatable
         return ! $this->isTrial() && ($this->canManageOrigins() || in_array($this->role, ['LDR', 'SPV', 'MGR'], true));
     }
 
+    /**
+     * Gerbang terpusat untuk akses Quality Inspection & Approval.
+     *
+     * Opsi B (YAGNI): tabel `users` belum diubah; untuk masa transisi seluruh
+     * akun JP non-trial boleh mengisi dan mengesahkan Quality Inspection.
+     * Saat akun tim Quality khusus sudah tersedia, cukup ubah method ini.
+     */
+    public function canApproveQuality(): bool
+    {
+        return ! $this->isTrial() && $this->role === 'JP';
+    }
+
+    public function canApproveHenkaten(): bool
+    {
+        return ! $this->isTrial() && $this->role === 'JP';
+    }
+
+    public function canAcknowledgeHenkaten(): bool
+    {
+        return ! $this->isTrial() && in_array($this->role, ['LDR', 'SPV', 'MGR'], true);
+    }
+
+    public function canHandleTroubleshoot(): bool
+    {
+        return ! $this->isTrial() && in_array($this->role, ['JP', 'LDR'], true);
+    }
+
     public function isTrial(): bool
     {
         return (bool) $this->is_trial;

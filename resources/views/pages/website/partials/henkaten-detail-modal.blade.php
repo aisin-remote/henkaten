@@ -223,15 +223,51 @@
                                             @endif
                                         </div>
                                     @endif
-                                    <div class="line-detail-field"><span>Result check</span><strong>{{ $detailValue($troubleshoot->result_check) }}</strong></div>
-                                    <div class="line-detail-field"><span>Inspection report</span><strong>{{ $detailValue($troubleshoot->inspection_report) }}</strong></div>
-                                    <div class="line-detail-field"><span>Part</span><strong>{{ $detailValue($troubleshoot->part) }}</strong></div>
-                                    <div class="line-detail-field"><span>Done by</span><strong>{{ $detailValue($troubleshoot->employee?->name ?? $troubleshoot->done_by) }}</strong></div>
-                                    <div class="line-detail-field"><span>Before treatment</span><strong>{{ $detailValue($troubleshoot->before_treatment) }}</strong></div>
-                                    <div class="line-detail-field"><span>After treatment</span><strong>{{ $detailValue($troubleshoot->after_treatment) }}</strong></div>
+                                    @php
+                                        $qualityInfo = $henkaten->qualitySummary();
+                                        $qApproval = $approvalRecord ?? $henkaten->getRelation('approval');
+                                        $qTone = match ($qualityInfo['state']) {
+                                            'approved' => 'bg-light-success text-success',
+                                            'ng_hold' => 'bg-light-danger text-danger',
+                                            'legacy' => 'bg-light-secondary text-secondary',
+                                            default => 'bg-light-warning text-warning',
+                                        };
+                                    @endphp
+                                    @if ($qualityInfo['state'] !== 'legacy')
+                                        <div class="line-detail-field is-wide">
+                                            <span>Status Quality &amp; Ruang Lingkup Judgement</span>
+                                            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                                <span class="badge {{ $qTone }}">{{ $qualityInfo['badge_label'] }}</span>
+                                                @if ($qApproval?->approved_without_quality)
+                                                    <span class="badge bg-light-danger text-danger">Di-approve tanpa Quality (Notif Manager)</span>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    @endif
+                                    <div class="line-detail-field"><span>Result check (Safety)</span><strong>{{ $detailValue($troubleshoot->result_check) }}</strong></div>
                                     <div class="line-detail-field"><span>PIC safety</span><strong>{{ $detailValue($troubleshoot->pic_safety) }}</strong></div>
-                                    <div class="line-detail-field"><span>PIC quality</span><strong>{{ $detailValue($troubleshoot->pic_quality) }}</strong></div>
+                                    <div class="line-detail-field"><span>Done by</span><strong>{{ $detailValue($troubleshoot->employee?->name ?? $troubleshoot->done_by) }}</strong></div>
                                     <div class="line-detail-field"><span>Waktu penanganan</span><strong>{{ \Carbon\Carbon::parse($troubleshoot->created_at)->translatedFormat('j F Y, H:i:s') }}</strong></div>
+                                    <div class="line-detail-field is-wide"><hr class="my-1"><strong class="small text-muted">Quality Inspection {{ $qualityInfo['state'] === 'legacy' ? '(Legacy)' : '' }}</strong></div>
+                                    <div class="line-detail-field"><span>Inspection report</span><strong>{{ $detailValue($qualityInfo['inspection_report']) }}</strong></div>
+                                    <div class="line-detail-field"><span>Part</span><strong>{{ $detailValue($qualityInfo['part']) }}</strong></div>
+                                    <div class="line-detail-field"><span>Before treatment</span><strong>{{ $detailValue($qualityInfo['before_treatment']) }}</strong></div>
+                                    <div class="line-detail-field"><span>After treatment</span><strong>{{ $detailValue($qualityInfo['after_treatment']) }}</strong></div>
+                                    <div class="line-detail-field"><span>PIC quality</span><strong>{{ $detailValue($qualityInfo['pic_quality']) }}</strong></div>
+                                    @if ($qualityInfo['approved_by'])
+                                        <div class="line-detail-field"><span>Disahkan Quality oleh</span><strong>{{ $qualityInfo['approved_by'] }} ({{ optional($qualityInfo['approved_at'])->translatedFormat('j M Y, H:i') }})</strong></div>
+                                    @endif
+                                    @if ($qApproval && ! $qApproval->is_legacy)
+                                        <div class="line-detail-field is-wide">
+                                            <span>Approval JP &amp; Mengetahui</span>
+                                            <div class="d-flex flex-wrap gap-2 mt-1">
+                                                <span class="badge {{ \App\Models\Approval::signed($qApproval->jp) ? 'bg-light-success text-success' : 'bg-light-secondary text-secondary' }}">JP: {{ $qApproval->jp ?: 'Menunggu' }}</span>
+                                                <span class="badge {{ \App\Models\Approval::signed($qApproval->ldr) ? 'bg-light-success text-success' : 'bg-light-secondary text-secondary' }}">LDR Mengetahui: {{ $qApproval->ldr ?: '—' }}</span>
+                                                <span class="badge {{ \App\Models\Approval::signed($qApproval->spv) ? 'bg-light-success text-success' : 'bg-light-secondary text-secondary' }}">SPV Mengetahui: {{ $qApproval->spv ?: '—' }}</span>
+                                                <span class="badge {{ \App\Models\Approval::signed($qApproval->mgr) ? 'bg-light-success text-success' : 'bg-light-secondary text-secondary' }}">MGR Mengetahui: {{ $qApproval->mgr ?: '—' }}</span>
+                                            </div>
+                                        </div>
+                                    @endif
                                     <div class="line-detail-field">
                                         <span>Dokumen penanganan</span>
                                         @if ($troubleshoot->photo)

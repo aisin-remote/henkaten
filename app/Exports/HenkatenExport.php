@@ -26,7 +26,7 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
 
     public function collection()
     {
-        return Henkaten::with(['line.origin', 'approval', 'henkatenManagement', 'troubleshoot', 'reference'])
+        return Henkaten::with(['line.origin', 'approval', 'qualityInspection', 'henkatenManagement', 'troubleshoot', 'reference'])
             ->withReportStatus()
             ->when($this->originId, function ($q) {
                 $q->whereHas('line', function ($query) {
@@ -57,10 +57,17 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
             'Part',
             'Before',
             'After',
+            'PIC Quality',
+            'Quality Status',
+            'Judgement Scope',
+            'Quality Approved By',
+            'Quality Approved At',
             'Done By',
-            'Leader Approval',
-            'Supervisor Approval',
-            'Manager Approval',
+            'JP Approval',
+            'Leader Approval / Mengetahui',
+            'Supervisor Approval / Mengetahui',
+            'Manager Approval / Mengetahui',
+            'Bypass Quality?',
             'Nomor Kasus',
             'Kode Mesin',
             'Nama Mesin',
@@ -70,6 +77,8 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
     public function map($h): array
     {
         $ts = $h->troubleshoot;
+        $quality = $h->qualitySummary();
+        $approval = $h->getRelation('approval');
 
         return [
             optional($h)->created_at ? $h->created_at->format('Y-m-d H:i:s') : null,
@@ -82,14 +91,21 @@ class HenkatenExport implements FromCollection, WithHeadings, WithMapping, WithS
             optional($ts)->created_at ? $ts->created_at->format('Y-m-d H:i:s') : null,
             Henkaten::reportStatusLabel($h->approval_lengkap, $h->sudah_ditangani),
             $ts?->result_check,
-            $ts?->inspection_report,
-            $ts?->part,
-            $ts?->before_treatment,
-            $ts?->after_treatment,
+            $quality['inspection_report'],
+            $quality['part'],
+            $quality['before_treatment'],
+            $quality['after_treatment'],
+            $quality['pic_quality'],
+            $quality['state'],
+            $quality['badge_label'],
+            $quality['approved_by'],
+            $quality['approved_at']?->format('Y-m-d H:i:s'),
             optional($ts?->employee)->name ?? $ts?->done_by,
-            $h->approval?->ldr,
-            $h->approval?->spv,
-            $h->approval?->mgr,
+            $approval?->jp,
+            $approval?->ldr,
+            $approval?->spv,
+            $approval?->mgr,
+            $approval?->approved_without_quality ? 'Ya (Notif MGR)' : 'Tidak',
             $h->case_number,
             $h->reference?->machine_code,
             $h->reference?->machine_name,
