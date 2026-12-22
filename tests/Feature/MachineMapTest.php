@@ -67,6 +67,32 @@ class MachineMapTest extends TestCase
         return $incident;
     }
 
+    public function test_live_map_only_sends_geometry_on_change_or_rotation_and_checks_origin(): void
+    {
+        $machine = $this->machine();
+        $url = route('line.map.live', $this->line);
+        $first = $this->getJson($url.'?arah=0')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('machines.0.history_url', route('machines.history', $machine));
+        $key = $first->json('scene');
+        $this->assertStringContainsString('data-arah="0"', $first->json('iso'));
+        $this->assertStringNotContainsString('id="henkatenHistory"', $first->getContent());
+
+        $incident = $this->incident($machine, 'stop');
+        $this->line->update(['status_method' => 'henkaten', 'status_material' => 'stop', 'status_man' => 'henkaten']);
+        $next = $this->getJson($url.'?arah=0&scene='.$key)->assertOk()
+            ->assertJsonPath('statuses.machine', 'stop')->assertJsonPath('statuses.method', 'henkaten')
+            ->assertJsonPath('statuses.material', 'stop')->assertJsonPath('statuses.man', 'henkaten')
+            ->assertJsonPath('overall', 'STOP')->assertJsonPath('machines.0.url', route('henkaten.show', $incident));
+        $this->assertArrayNotHasKey('iso', $next->json());
+        $this->assertStringContainsString('Test problem', $next->json('statusRows'));
+        $rotated = $this->getJson($url.'?arah=2&rotate=1&scene='.$key)->assertOk()
+            ->assertJsonPath('machines.0.status', 'stop')->assertJsonPath('scene', $key);
+        $this->assertStringContainsString('data-arah="2"', $rotated->json('iso'));
+        $this->getJson($url.'?arah=4')->assertUnprocessable();
+        $other = Line::create(['name' => 'Other', 'origin_id' => Origin::create(['name' => 'MA'])->id, 'photo' => 'AS1.png']);
+        $this->getJson(route('line.map.live', $other).'?arah=0')->assertForbidden();
+    }
+
     public function test_binding_object_zero_is_optional_reversible_and_shown_in_master(): void
     {
         $this->post(route('machines.store'), $this->payload($this->object(0)))

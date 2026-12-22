@@ -2,25 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Approval;
 use App\Models\Employee;
 use App\Models\EmployeeActive;
 use App\Models\Henkaten;
 use App\Models\HenkatenManagement;
 use App\Models\Line;
-use App\Models\Machine;
 use App\Models\MhActive;
 use App\Models\MinimumSkill;
 use App\Models\Origin;
 use App\Models\PicActive;
 use App\Models\Pivot;
 use App\Models\Shift;
-use App\Models\SystemSetting;
 use App\Models\Theme;
 use App\Models\Troubleshoot;
 use App\Models\Yell;
 use App\Services\CurrentAttendance;
 use App\Services\DashboardNotifier;
+use App\Services\LineMapSnapshot;
 use App\Services\LineStatusService;
 use App\Services\ManpowerReport;
 use App\Services\ReportDurations;
@@ -381,111 +379,19 @@ class DashboardController extends Controller
         ) + ['line' => $lineId]);
     }
 
-    public function dashboardLine(CurrentAttendance $currentAttendance, Line $lineId, $originId = null)
+    public function dashboardLine(LineMapSnapshot $snapshot, Line $lineId, $originId = null)
     {
-        // get origin id
-        if (json_decode(auth()->user()->origin_id)) {
-            if (count(json_decode(auth()->user()->origin_id)) == 1) {
-                $empOrigin = json_decode(auth()->user()->origin_id)[0]; // Get the first origin ID from the JSON field
-                $origins = Origin::where('id', $empOrigin)->first();
-            } else {
-                $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-                $origins = Origin::where('id', $empOrigin)->first();
-            }
-        } else {
-            $empOrigin = $originId ? $originId : auth()->user()->origin_id;
-            $origins = Origin::where('id', $empOrigin)->first();
-        }
-
-        // get user role
-        $role = auth()->user()->role;
-
+        $empOrigin = $lineId->origin_id;
+        abort_unless(in_array($empOrigin, auth()->user()->activeOriginIds(), true), 403);
+        abort_if($originId !== null && $originId !== $empOrigin, 403);
+        $origins = Origin::findOrFail($empOrigin);
+        $line = $lineId;
+        $version = $this->dashboardNotifier->version();
         $now = Carbon::now();
-        $incidents = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference', 'manPeriod'])
-            ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
-            ->where('line_id', $lineId->id)
-            ->visibleOnLine($now)
-            ->latest('date')
-            ->get();
-        $incidents->filter->isHandledMan()->load('operatorReplacements');
-        // Reflect an outstanding Leader approval even before the next scheduler tick.
-        foreach ($incidents->groupBy('4M') as $type => $cases) {
-            if ($type === 'man' || $lineId->{'status_'.$type} !== 'running') {
-                continue;
-            }
-            $open = $cases->filter(fn ($case) => $case->is_done === '0'
-                || ($case->troubleshoot && !Approval::signed($case->getRelation('approval')?->ldr)));
-            $lineId->{'status_'.$type} = LineStatusService::resolve($open->pluck('status'));
-        }
-        $histories = $incidents->map(function (Henkaten $incident) {
-            // View memakai baris approval; kejadian tanpa approval tetap harus terlihat.
-            $approval = $incident->getRelation('approval') ?? new Approval(['henkaten_id' => $incident->id]);
-            $incident->unsetRelation('approval');
-
-            return $approval->setRelation('henkaten', $incident);
-        });
-        $pendingHistoryCount = $histories->filter(fn ($history) => $history->henkaten->is_done === '0'
-            || !$history->henkaten->troubleshoot || !$history->henkaten->approval_lengkap
-            || ($history->henkaten->manPeriod?->isOpenAt($now)))->count();
-
-        $shifts = Shift::activeAt($now);
-
-        // get active employee
-        $activeEmployees = $currentAttendance->planning(EmployeeActive::with(['shift', 'employee', 'pos']), $now, $shifts)
-            ->select(['id', 'line_id', 'employee_id', 'shift_id', 'pos_id'])
-            ->where('line_id', $lineId->id)
-            ->whereHas('employee', function ($query) use ($empOrigin) {
-                $query->where('origin_id', $empOrigin);
-            })
-            ->get();
-        $originAssignments = $currentAttendance->planning(EmployeeActive::query(), $now, $shifts)
+        $data = $snapshot->load($line, $now, true);
+        $originAssignments = $this->currentAttendance->planning(EmployeeActive::query(), $now, $data['shifts'])
             ->whereHas('line', fn ($query) => $query->where('origin_id', $empOrigin)->where('is_active', true))
             ->get(['line_id', 'employee_id']);
-
-        // get active pic
-        $activePic = $currentAttendance->planning(PicActive::with(['shift', 'employee']), $now, $shifts)
-            ->where('line_id', $lineId->id)
-            ->first();
-
-        // get active mh
-        $activeMh = $currentAttendance->planning(MhActive::with(['shift', 'employee']), $now, $shifts)
-            ->where('line_id', $lineId->id)
-            ->first();
-
-        $manHenkaten = $shifts->isEmpty() ? collect() : Troubleshoot::with(['manAfter', 'picAfter'])
-            ->where(fn ($query) => $query->where(fn ($pair) => $pair->whereNotNull('employee_before_id')->whereNotNull('employee_after_id'))
-                ->orWhereNotNull('pic_after_id'))
-            ->whereHas('henkaten', function ($query) use ($lineId, $now, $shifts) {
-                $query->where('line_id', $lineId->id)->where('4M', 'man')
-                    ->where(fn ($query) => $query
-                        ->whereHas('manPeriod', fn ($period) => $period->activeAt($now))
-                        ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('manPeriod')
-                            ->where('is_done', '1')->where('date', '<=', $now)
-                            ->where(function ($occurrences) use ($now, $shifts) {
-                                foreach ($shifts as $shift) {
-                                    [$start] = $shift->boundsOn($shift->occurrenceDate($now));
-                                    $occurrences->orWhere(fn ($occurrence) => $occurrence
-                                        ->where('shift_id', $shift->id)->where('date', '>=', $start));
-                                }
-                            })));
-            })
-            ->orderBy('created_at')->orderBy('id')->get();
-        $manBorrowed = Troubleshoot::with('henkaten.line')
-            ->where(fn ($query) => $query->whereIn('employee_after_id', $activeEmployees->pluck('employee_id'))
-                ->orWhereIn('pic_after_id', $activeEmployees->pluck('employee_id')))
-            ->whereHas('henkaten', fn ($query) => $query->whereHas('manPeriod', fn ($period) => $period->activeAt($now)))
-            ->get()->flatMap(fn ($replacement) => collect([$replacement->employee_after_id, $replacement->pic_after_id])
-                ->filter()->mapWithKeys(fn ($id) => [$id => $replacement]));
-
-        $attendance = $currentAttendance->loadRecords($activeEmployees, $now)->flatMap->attendance;
-
-        $showUnscannedEmployeesOnMap = SystemSetting::boolean(
-            $empOrigin,
-            SystemSetting::SHOW_UNSCANNED_EMPLOYEES_ON_MAP,
-            $empOrigin === env('ORIGIN_BODY')
-        );
-
-        $line = $lineId;
 
         // dua kolom saja: dipakai untuk tombol tetangga dan kotak lompat line
         $daftarLine = Line::active()->where('origin_id', $empOrigin)
@@ -494,30 +400,16 @@ class DashboardController extends Controller
             ->values();
 
         [$lineSebelum, $lineSesudah] = Line::tetangga($daftarLine, $line->id);
-        $mapMachines = Machine::with('mapPosition')->where('line_id', $line->id)->where('origin_id', $empOrigin)->orderBy('code')->get();
 
-        return view('pages.website.line', [
+        return view('pages.website.line', $data + [
             'origin' => $origins,
-            'attendance' => $attendance,
-            'showUnscannedEmployeesOnMap' => $showUnscannedEmployeesOnMap,
-            'line' => $line,
             'lineMap' => $line,
             'employees' => Employee::active()->with('employeeSkill.skill')->where('origin_id', $empOrigin)->get(),
             'minimumSkills' => MinimumSkill::with('skill')->where('line_id', $line->id)->get(),
-            // 'employees' => Employee::doesntHave('employeeActive')
-            //     ->where('origin_id', $empOrigin)
-            //     ->get(),
-            'activeEmployees' => $activeEmployees,
             'originAssignments' => $originAssignments,
-            'manBorrowed' => $manBorrowed,
-            'activePic' => $activePic,
-            'activeMh' => $activeMh,
-            'histories' => $histories,
-            'pendingHistoryCount' => $pendingHistoryCount,
-            'manHenkaten' => $manHenkaten,
             'henkatenManagements' => HenkatenManagement::where('origin_id', $empOrigin)->get(),
-            'machines' => $mapMachines->where('is_active', true), 'mapMachines' => $mapMachines,
-            'machineMapVersion' => $this->dashboardNotifier->version(),
+            'machines' => $data['mapMachines']->where('is_active', true),
+            'machineMapVersion' => $version,
             'daftarLine' => $daftarLine,
             'lineSebelum' => $lineSebelum,
             'lineSesudah' => $lineSesudah,

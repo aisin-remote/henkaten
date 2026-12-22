@@ -55,6 +55,19 @@
    mesinnya supaya tidak perlu hover satu per satu. Tidak ikut berkedip --
    mesinnya sudah berkedip, teks berkedip malah susah dibaca. */
 .iso-callout-layer{pointer-events:none}
+.line-map-iso .peta-kontrol{position:static;width:fit-content;margin:0 0 6px auto}
+.line-map-iso .peta-kontrol button{width:36px;height:36px}
+.iso-callout[data-machine-id],.iso-equipment[data-machine-id]:not([data-machine-id=""]){cursor:pointer;pointer-events:visiblePainted}
+.iso-equipment[role="button"]:focus-visible{outline:2px solid var(--c-ink);outline-offset:3px}
+.machine-detail{margin-top:14px;padding-top:14px;border-top:1px solid var(--c-line);overflow-wrap:anywhere}
+.machine-detail header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.machine-detail header strong{margin-right:10px;font-size:1rem}
+.machine-detail header span,.machine-detail dt{color:var(--c-muted);font-weight:400}
+.machine-detail dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:10px;margin:14px 0}
+.machine-detail dt{font-size:.85rem}
+.machine-detail dd{font-weight:600;margin:2px 0 0}
+.machine-detail [data-machine-state]{color:var(--machine-alert,var(--c-ink))}
+.machine-detail[hidden],.machine-detail [hidden],[data-line-power][hidden]{display:none!important}
 .iso-callout-kotak{fill:var(--c-card,#fff);stroke:var(--machine-alert);stroke-width:1.5}
 .iso-callout-ekor{fill:none;stroke:var(--machine-alert);stroke-width:1.5}
 .iso-callout-teks{fill:var(--c-ink);font:700 13px/1 system-ui,sans-serif}

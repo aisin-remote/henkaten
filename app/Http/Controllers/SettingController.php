@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Origin;
 use App\Models\SystemSetting;
+use App\Services\DashboardNotifier;
 use Illuminate\Http\Request;
 
 class SettingController extends Controller
@@ -36,6 +37,7 @@ class SettingController extends Controller
             ],
             ['value' => (string) (int) $validated['show_unscanned_employees_on_map']]
         );
+        app(DashboardNotifier::class)->afterCommit();
 
         return redirect()
             ->route('settings.index', $origin->id)

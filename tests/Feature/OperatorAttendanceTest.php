@@ -79,6 +79,26 @@ class OperatorAttendanceTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_live_map_refreshes_both_views_on_check_in_and_check_out(): void
+    {
+        $line = $this->planning->line;
+        $line->update(['photo' => 'AS1.png']);
+        $url = route('line.map.live', $line).'?arah=1';
+        $before = $this->getJson($url)->assertOk();
+        $this->assertStringNotContainsString('Operator Test', $before->json('iso'));
+        $this->getJson(route('attendance.store', ['npk' => '003067']))->assertJsonPath('status', 'success');
+        $during = $this->getJson($url.'&scene='.$before->json('scene'))->assertOk();
+        $this->assertStringContainsString('Operator Test', $during->json('iso'));
+        $this->assertStringContainsString('Operator Test', $during->json('pins'));
+        $this->assertStringContainsString('Hadir', $during->json('people'));
+        $this->getJson(route('attendance.rollback', ['id' => Attendance::sole()->id, 'status' => 'Pulang']))
+            ->assertJsonPath('status', 'success');
+        $after = $this->getJson($url.'&scene='.$during->json('scene'))->assertOk();
+        $this->assertStringNotContainsString('Operator Test', $after->json('iso'));
+        $this->assertStringNotContainsString('Operator Test', $after->json('pins'));
+        $this->assertStringContainsString('Pulang', $after->json('people'));
+    }
+
     public function test_operator_yang_belum_hadir_bisa_ditandai_hadir(): void
     {
         $this->getJson(route('attendance.store', ['npk' => '003067']))

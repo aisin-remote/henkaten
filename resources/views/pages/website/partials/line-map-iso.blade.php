@@ -162,7 +162,7 @@
         </div>
         <svg xmlns="http://www.w3.org/2000/svg" data-mesin="{{ $line->status_machine ?? '' }}"
             data-method="{{ $line->status_method ?? '' }}" data-material="{{ $line->status_material ?? '' }}" class="iso-svg" viewBox="{{ $left }} {{ $top }} {{ $width }} {{ $height }}"
-            role="img" aria-label="Denah isometrik {{ $line->name }}, mengikuti tapak pada denah asli">
+            role="group" aria-label="Denah isometrik {{ $line->name }}, mengikuti tapak pada denah asli">
             <defs>
                 <clipPath id="{{ $key }}-floor"><path d="{{ $floorPath }}"/></clipPath>
                 {{-- arsir material; garisnya diwarnai CSS dari --material-alert --}}

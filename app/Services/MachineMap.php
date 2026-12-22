@@ -102,6 +102,7 @@ class MachineMap
                 'done_count' => $selesai->count(),
                 'since' => $sejak ? \Illuminate\Support\Carbon::parse($sejak->date)->toIso8601String() : null,
                 'label' => $machine->code.' · '.$machine->name.' · '.$stage.($riwayat->isEmpty() ? '' : ' · '.$riwayat->count().' kasus'),
+                'history_url' => route('machines.history', $machine),
                 'url' => $focus ? route('henkaten.show', $focus) : route('machines.history', $machine),
             ];
         })->filter()->values()->all();

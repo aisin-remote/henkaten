@@ -7,6 +7,7 @@ use App\Models\Line;
 use App\Models\Machine;
 use App\Models\Origin;
 use App\Services\DashboardNotifier;
+use App\Services\LineMapSnapshot;
 use App\Services\MachineMap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -112,6 +113,39 @@ class MachineController extends Controller
 
         return view('pages.website.machineHistory', ['machine' => $machine, 'origin' => $origin,
             'originId' => $origin->id, 'records' => $records]);
+    }
+
+    public function liveMap(Request $request, Line $line, LineMapSnapshot $snapshot)
+    {
+        $origin = $this->origin($line->origin_id);
+        $request->validate([
+            'arah' => 'required|integer|between:0,3',
+            'scene' => 'nullable|string|size:64',
+            'rotate' => 'sometimes|boolean',
+        ]);
+        $data = $snapshot->load($line, now());
+        $scene = LineMapSnapshot::scene($line, (int) $request->arah, $data['activeEmployees'], $data['attendance'],
+            $data['manHenkaten'], $data['manBorrowed'], $data['showUnscannedEmployeesOnMap'], $data['checkedOut']);
+        $summary = LineMapSnapshot::status($line);
+        $machines = MachineMap::markers($line, $scene['petaLayout'], $data['mapMachines'], $data['histories']->map->henkaten);
+        $view = $data + $scene + $summary + compact('origin');
+        $result = [
+            'machines' => $machines, 'statuses' => $summary['statuses'], 'scene' => $scene['sceneKey'],
+            'overall' => $summary['overall_status'], 'overallClass' => $summary['overallClass'],
+            'shape' => $summary['shape_status'], 'color' => $summary['color_status'], 'pending' => $data['pendingHistoryCount'],
+            'count' => $data['activeEmployees']->count(),
+            'statusRows' => view('pages.website.partials.line-map-status', $view)->render(),
+            'people' => view('pages.website.partials.line-map-people', $view)->render(),
+        ];
+        // Never resend the large SVG on a status-only event.
+        if ($request->boolean('rotate') || $request->scene !== $scene['sceneKey']) {
+            abort_unless($scene['petaLayout'], 409, 'Denah berubah. Muat ulang halaman.');
+            $result['iso'] = view('pages.website.partials.line-map-iso', $view)->render();
+            $result['pins'] = view('pages.website.partials.line-map-operators', $view)->render();
+            $result['image'] = $scene['petaGambar'];
+        }
+
+        return response()->json($result)->header('Cache-Control', 'no-store, private');
     }
 
     public function mapState(Line $line)

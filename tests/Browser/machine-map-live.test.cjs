@@ -9,11 +9,21 @@ function setup({trial=false,eventSource=true}={}) {
     const sync = {textContent:''};
     let timer = 0, fetches = 0, broken = false;
     const layer = {replaceChildren(){},setAttribute(){}};
-    const svg = {querySelector:()=>layer,append(){}};
-    const map = {dataset:{trial:trial?'1':'0',stateUrl:'/line/test/machines/map',streamUrl:'/dashboard/stream/test',version:'initial'},
-        querySelector:selector=>selector==='.machine-map-layer'?layer:svg,querySelectorAll:()=>[]};
+    const person = {dataset:{}};
+    const svg = {dataset:{},querySelector:()=>layer,querySelectorAll:()=>[person],append(){}};
+    const box = {dataset:{arah:'2'}};
+    const map = {dataset:{trial:trial?'1':'0',stateUrl:'/line/test/map/live',streamUrl:'/dashboard/stream/test',version:'initial',scene:'a'.repeat(64)},
+        querySelector:selector=>({'.machine-map-layer':layer,'.iso-svg':svg,'.line-map-iso':box})[selector],querySelectorAll:()=>[]};
+    const nodes = new Map();
+    function node(selector) {
+        if (!nodes.has(selector)) nodes.set(selector,{querySelector:node});
+        return nodes.get(selector);
+    }
+    const urls = [];
+    const state = {machines:[],scene:map.dataset.scene,statuses:{method:'stop',material:'henkaten',machine:'running',man:'stop'},
+        overall:'STOP',overallClass:'is-stop',shape:'x',color:'danger',pending:2,count:1,statusRows:'new rows',people:'new operators'};
     const motion = {addEventListener(){}};
-    const document = {hidden:false,querySelector(){},createElement(){throw new Error('Unexpected marker in this fixture');},
+    const document = {hidden:false,querySelector:node,querySelectorAll:()=>[],createElement(){throw new Error('Unexpected marker in this fixture');},
         getElementById:id=>({lineMachineMap:map,machineMapInitial:{textContent:'[]'},machineMapMotion:motion,machineMapSync:sync})[id],
         addEventListener:(name,callback)=>{documentEvents[name]=callback;}};
     class EventSource {
@@ -25,10 +35,28 @@ function setup({trial=false,eventSource=true}={}) {
     const context = {window,document,EventSource,URL,location:{origin:'http://localhost'},
         // Only track network polling, not the local elapsed-time labels.
         setInterval:callback=>{const id=++timer;if(callback.name!=='labelMesin') intervals.set(id,callback);return id;},clearInterval:id=>intervals.delete(id),
-        fetch:async()=>{fetches++;return {ok:true,redirected:false,json:async()=>broken?{}:{machines:[]}};}};
+        fetch:async url=>{fetches++;urls.push(url);return {ok:true,redirected:false,json:async()=>broken?{}:state};}};
     vm.runInNewContext(source,context);
-    return {document,documentEvents,windowEvents,streams,intervals,map,sync,get fetches(){return fetches;},breakResponse(){broken=true;}};
+    return {document,documentEvents,windowEvents,streams,intervals,map,sync,urls,svg,person,node,get fetches(){return fetches;},breakResponse(){broken=true;}};
 }
+
+test('SSE updates all four channels at the current angle without requesting a new SVG', async () => {
+    const page = setup();
+    assert.equal(page.fetches,0);
+    assert.equal(page.documentEvents.pointerover,undefined);
+    page.streams[0].listeners.DashboardUpdated({lastEventId:'change'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(page.sync.textContent,'');
+    assert.equal(page.urls.length,1);
+    assert.equal(page.urls[0].searchParams.get('arah'),'2');
+    assert.equal(page.urls[0].searchParams.get('scene'),page.map.dataset.scene);
+    assert.equal(page.urls[0].searchParams.has('rotate'),false);
+    assert.deepEqual(page.svg.dataset,{method:'stop',material:'henkaten',mesin:'running'});
+    assert.equal(page.person.dataset.st,'stop');
+    assert.equal(page.node('[data-line-status]').innerHTML,'new rows');
+    assert.equal(page.node('[data-line-people]').innerHTML,'new operators');
+    assert.equal(page.node('[data-power-save]').disabled,true);
+});
 
 test('live map pauses network work in hidden tabs and resumes after browser back', async () => {
     const page = setup();

@@ -157,6 +157,7 @@ Route::middleware(['auth', EnsureOriginAccess::class])->group(function () {
 
     // attendance
     Route::get('/line/{line}/machines/map', [MachineController::class, 'mapState'])->name('machines.map-state');
+    Route::get('/line/{line}/map/live', [MachineController::class, 'liveMap'])->name('line.map.live');
     Route::get('/machines/{machine}/history', [MachineController::class, 'history'])->name('machines.history');
     Route::patch('/machines/{machine}', [MachineController::class, 'update'])->name('machines.update');
     Route::post('/machines', [MachineController::class, 'store'])->name('machines.store');

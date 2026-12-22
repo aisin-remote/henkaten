@@ -264,6 +264,7 @@ class EmployeeController extends Controller
                 } else {
                     $assignment->attendance()->create(['time_in' => $now->format('H:i:s'), 'created_at' => $now]);
                 }
+                app(DashboardNotifier::class)->afterCommit();
 
                 return response()->json([
                     'status' => 'success', 'time' => $now->format('H:i:s'),
@@ -293,6 +294,7 @@ class EmployeeController extends Controller
 
             // Jika keduanya tidak ditemukan, kembalikan error
             if (!$attendance && !$picAttendance) {
+                DB::rollBack();
                 return response()->json([
                     'status' => 'error',
                     'message' => "Attendance record with ID $attendanceId not found."
@@ -324,6 +326,7 @@ class EmployeeController extends Controller
                 }
             }
 
+            app(DashboardNotifier::class)->afterCommit();
             DB::commit();
             return response()->json([
                 'status' => 'success',
@@ -687,6 +690,9 @@ class EmployeeController extends Controller
                 ]);
             }
 
+            if ($employees || $picId || $mhId) {
+                app(DashboardNotifier::class)->afterCommit();
+            }
             DB::commit();
             return redirect()->route('employeePlanning.index', [
                 'originId' => $empOrigin,
@@ -801,6 +807,7 @@ class EmployeeController extends Controller
                 }
 
                 $this->applyPlanningOperators($line, $shift, $scope + ['expired_at' => $expiredAt], $current, $data['pos_id'], $data['employee_id']);
+                app(DashboardNotifier::class)->afterCommit();
             }, 3);
 
             return back()->with('success', 'Operator planning berhasil diperbarui!');
@@ -948,6 +955,9 @@ class EmployeeController extends Controller
                     $changed = $changed || $removed->isNotEmpty() || $needsAssignment;
                 }
 
+                if ($changed) {
+                    app(DashboardNotifier::class)->afterCommit();
+                }
                 return $changed;
             }, 3);
         } catch (\DomainException $error) {
@@ -1418,6 +1428,7 @@ class EmployeeController extends Controller
             PicActive::where($kriteria)->delete();
             MhActive::where($kriteria)->delete();
 
+            app(DashboardNotifier::class)->afterCommit();
             DB::commit();
 
             return redirect()->to(url()->previous())
@@ -1453,6 +1464,7 @@ class EmployeeController extends Controller
                 $model::where($criteria)->delete();
             }
 
+            app(DashboardNotifier::class)->afterCommit();
             DB::commit();
             return redirect()->to(url()->previous())->with('success', 'Planning deleted successfully!');
         } catch (\Throwable $th) {

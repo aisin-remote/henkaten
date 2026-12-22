@@ -2,128 +2,12 @@
 
 @section('main')
     @php
-        $statusMappings = [
-            'running' => ['priority' => 1, 'overall' => 'RUNNING', 'shape' => 'circle', 'color' => 'success'],
-            'henkaten' => ['priority' => 2, 'overall' => 'HENKATEN', 'shape' => 'triangle', 'color' => 'warning'],
-            'stop' => ['priority' => 3, 'overall' => 'STOP', 'shape' => 'x', 'color' => 'danger'],
-            'off' => ['priority' => 0, 'overall' => 'OFF', 'shape' => 'zzz', 'color' => 'dark'],
-        ];
-
-        $worstPriority = -1;
-        $overall_status = $shape_status = $color_status = '';
-
-        foreach (['man', 'machine', 'method', 'material'] as $property) {
-            $status = $line->{"status_$property"};
-            if (isset($statusMappings[$status])) {
-                $priority = $statusMappings[$status]['priority'];
-                if ($priority > $worstPriority) {
-                    $worstPriority = $priority;
-                    $overall_status = $statusMappings[$status]['overall'];
-                    $shape_status = $statusMappings[$status]['shape'];
-                    $color_status = $statusMappings[$status]['color'];
-                }
-            }
-        }
-
-        if (!function_exists('mapStatus')) {
-            function mapStatus($status)
-            {
-                switch ($status) {
-                    case 'running':
-                        return 'NO HENKATEN';
-                    case 'henkaten':
-                        return 'HENKATEN';
-                    case 'stop':
-                        return 'STOP';
-                    default:
-                        return 'OFF';
-                }
-            }
-        }
-
-        if (!function_exists('mapStatusToShape')) {
-            function mapStatusToShape($status)
-            {
-                switch ($status) {
-                    case 'running':
-                        return 'circle';
-                    case 'henkaten':
-                        return 'triangle';
-                    case 'stop':
-                        return 'x';
-                    case 'off':
-                        return 'zzz';
-                    default:
-                        return '';
-                }
-            }
-        }
-
-        if (!function_exists('mapStatusToColor')) {
-            function mapStatusToColor($status)
-            {
-                switch ($status) {
-                    case 'running':
-                        return 'success';
-                    case 'henkaten':
-                        return 'warning';
-                    case 'stop':
-                        return 'danger';
-                    default:
-                        return 'dark';
-                }
-            }
-        }
-
-        $status_man = mapStatus($line->status_man);
-        $status_method = mapStatus($line->status_method);
-        $status_material = mapStatus($line->status_material);
-        $status_machine = mapStatus($line->status_machine);
-
-        $shape_man = mapStatusToShape($line->status_man);
-        $shape_method = mapStatusToShape($line->status_method);
-        $shape_material = mapStatusToShape($line->status_material);
-        $shape_machine = mapStatusToShape($line->status_machine);
-
-        $color_man = mapStatusToColor($line->status_man);
-        $color_method = mapStatusToColor($line->status_method);
-        $color_material = mapStatusToColor($line->status_material);
-        $color_machine = mapStatusToColor($line->status_machine);
-
-        $modals = [
-            [
-                'modalId' => 'methodModal',
-                'modalTitle' => 'Method Henkaten',
-                'title' => 'METHOD',
-                'color' => $color_method,
-                'status' => $status_method,
-                'shape' => $shape_method,
-            ],
-            [
-                'modalId' => 'manModal',
-                'modalTitle' => 'Man Henkaten',
-                'title' => 'MAN',
-                'color' => $color_man,
-                'status' => $status_man,
-                'shape' => $shape_man,
-            ],
-            [
-                'modalId' => 'materialModal',
-                'modalTitle' => 'Material Henkaten',
-                'title' => 'MATERIAL',
-                'color' => $color_material,
-                'status' => $status_material,
-                'shape' => $shape_material,
-            ],
-            [
-                'modalId' => 'machineModal',
-                'modalTitle' => 'Machine Henkaten',
-                'title' => 'MACHINE',
-                'color' => $color_machine,
-                'status' => $status_machine,
-                'shape' => $shape_machine,
-            ],
-        ];
+        $summary = \App\Services\LineMapSnapshot::status($line);
+        $modals = $summary['modals'];
+        $overall_status = $summary['overall_status'];
+        $shape_status = $summary['shape_status'];
+        $color_status = $summary['color_status'];
+        $overallClass = $summary['overallClass'];
     @endphp
 
     {{-- modal henkaten --}}
@@ -366,7 +250,7 @@
                     <span class="badge bg-light-info">{{ $lineShift->displayLabel() }}</span>
                 @endforeach
             </div>
-            <div class="sub">{{ $origin->name ?? 'Line' }} · {{ now()->translatedFormat('j M Y') }} · {{ $activeEmployees->count() }} operator</div>
+            <div class="sub">{{ $origin->name ?? 'Line' }} · {{ now()->translatedFormat('j M Y') }} · <span data-line-count>{{ $activeEmployees->count() }}</span> operator</div>
         </div>
         {{-- pindah ke line tetangga tanpa balik ke dashboard; tombolnya hilang
              di line pertama/terakhir, jadi posisi terbaca dari tombolnya sendiri --}}
@@ -395,16 +279,14 @@
             </a>
         @endif
         <a class="btn btn-light" href="{{ route('employeePlanning.index', $origin->id ?? null) }}"><i class="ti ti-calendar"></i> Planning</a>
-        @if ($overall_status === 'OFF' || $overall_status === 'RUNNING')
-            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#ModalStatus"><i class="ti ti-power"></i> Ubah status</button>
-        @endif
+        <button class="btn btn-primary" type="button" data-line-power data-bs-toggle="modal" data-bs-target="#ModalStatus"
+            @if (!in_array($overall_status, ['OFF', 'RUNNING'])) hidden @endif><i class="ti ti-power"></i> Ubah status</button>
     </div>
 
-    @php $overallClass = ['RUNNING' => 'is-run', 'HENKATEN' => 'is-hen', 'STOP' => 'is-stop', 'OFF' => 'is-off'][$overall_status] ?? 'is-off'; @endphp
     <section class="line-overview">
-    <div class="overall {{ $overallClass }}">
+    <div data-line-overall class="overall {{ $overallClass }}">
         <div class="bigstate"><i class="sh sh-{{ $shape_status }}"></i><div><div class="d-label">Status line</div><div class="overall-badge">{{ $overall_status }}</div></div></div>
-        <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Case Open</div><b>{{ $pendingHistoryCount }}</b></div></div>
+        <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b data-line-count>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Case Open</div><b data-line-pending>{{ $pendingHistoryCount }}</b></div></div>
     </div>
 
         <div class="shift-timeline" id="shiftTimeline" data-zone="{{ config('app.timezone') }}"
@@ -426,64 +308,11 @@
     </section>
 
     @php
-        $mapPath = public_path('assets/images/' . $lineMap->photo);
-        // ?arah=0..3: arah pandang peta ISO (tombol putar mengambil halaman ini dengan arah lain)
         $petaArah = max(0, min(3, (int) request('arah', 0)));
-        $petaLayout = \App\Services\LineMapLayout::forPhoto($lineMap->photo, $petaArah);
+        $scene = \App\Services\LineMapSnapshot::scene($line, $petaArah, $activeEmployees, $attendance,
+            $manHenkaten, $manBorrowed ?? collect(), $showUnscannedEmployeesOnMap, $checkedOut ?? collect());
+        $petaLayout = $scene['petaLayout'];
         $machineMarkers = \App\Services\MachineMap::markers($line, $petaLayout, $mapMachines ?? collect(), $histories->map->henkaten);
-        [$mapW, $mapH] = @getimagesize($mapPath) ?: [2617, 1745];
-        $vhPx = 10.8;
-        $pinStyle = function ($pos) use ($vhPx, $mapW, $mapH) {
-            return sprintf(
-                'left:%.4f%%;top:%.4f%%;width:%.4f%%',
-                $pos->left * $vhPx / $mapW * 100,
-                $pos->top * $vhPx / $mapH * 100,
-                ($pos->size ?: 5) * $vhPx / $mapW * 100,
-            );
-        };
-        $manAfterMap = $manHenkaten->filter(fn($man) => $man->manAfter)->pluck('manAfter', 'employee_before_id')->all();
-        $replacementPic = $manHenkaten->last(fn ($man) => $man->pic_after_id && $man->pic_before_id === $activePic?->employee_id)?->picAfter;
-        $isBody = $origin->id === env('ORIGIN_BODY');
-
-        /*
-         * Data untuk peta isometrik.
-         *
-         * Dihitung dari $pinStyle yang sama persis dengan pin 2D, lalu diubah ke
-         * titik TENGAH pin (pin 2D dipasang dari sudut kiri-atas, dan CSS-nya
-         * aspect-ratio:1 sehingga tingginya sama dengan lebarnya). Satu rumus,
-         * dua tampilan — tidak mungkin melenceng satu sama lain.
-         */
-        $petaIso = [];
-        foreach ($activeEmployees as $emp) {
-            if ((($manBorrowed ?? collect())->has($emp->employee_id) && !isset($manAfterMap[$emp->employee_id])) ||
-                (!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id) && !isset($manAfterMap[$emp->employee_id]))) {
-                continue;
-            }
-            $pos = $emp->pos;
-            if (!$pos) {
-                continue;
-            }
-            $sisiPx = ($pos->size ?: 5) * $vhPx;
-            /*
-             * Patung ISO seragam semua, jadi kartu "siapa ini" yang mengenali orangnya.
-             * Nama, NPK, dan fotonya dari orang yang SEKARANG di pos itu — sama dengan
-             * daftar man power, supaya kartu dan daftar tidak menyebut dua orang berbeda
-             * setelah henkaten man selesai.
-             */
-            $isoOrang = $manAfterMap[$emp->employee_id] ?? $emp->employee;
-            $isoFoto = optional($isoOrang)->photo;
-            $petaIso[] = [
-                'pos' => (string) $pos->pos,
-                'nama' => optional($isoOrang)->name ?? 'Operator',
-                'npk' => optional($isoOrang)->npk ?? '',
-                'foto' => $isoFoto && is_file(public_path('uploads/doc/'.$isoFoto)) ? asset('uploads/doc/'.$isoFoto) : '',
-                // sama dengan daftar man power: origin BODY tidak memakai scan
-                'hadir' => $isBody || isset($manAfterMap[$emp->employee_id]) || $attendance->contains('employee_active_id', $emp->id),
-                'status' => $line->status_man,
-                'fx' => round(($pos->left * $vhPx + $sisiPx / 2) / $mapW, 5),
-                'fy' => round(($pos->top * $vhPx + $sisiPx / 2) / $mapH, 5),
-            ];
-        }
     @endphp
 
     <div class="row g-3 mb-3">
@@ -504,15 +333,10 @@
             </div>
         </div>
         <div class="card-body" id="lineMachineMap" data-machine-paused="false"
-            data-state-url="{{ route('machines.map-state', $line) }}" data-stream-url="{{ route('dashboard.stream', $origin->id) }}"
+            data-scene="{{ $scene['sceneKey'] }}"
+            data-state-url="{{ route('line.map.live', $line) }}" data-stream-url="{{ route('dashboard.stream', $origin->id) }}"
             data-version="{{ $machineMapVersion ?? '0' }}" data-trial="{{ auth()->user()?->isTrial() ? '1' : '0' }}">
-            @include('pages.website.partials.line-map-iso', [
-                'petaIso' => $petaIso,
-                'petaLayout' => $petaLayout,
-                'petaArah' => $petaArah,
-                'petaGambar' => is_file($mapPath) ? asset('assets/images/' . $lineMap->photo) : null,
-                'petaMesin' => collect($machineMarkers)->keyBy('object_id'),
-            ])
+            @include('pages.website.partials.line-map-iso', $scene + ['petaMesin' => collect($machineMarkers)->keyBy('object_id')])
             <div class="line-map" @if ($petaLayout) hidden @endif>
                 <img src="{{ asset('assets/images/' . $lineMap->photo) }}" class="line-map-img" alt="Denah area {{ $line->name }}" loading="lazy">
                 <div class="machine-map-layer" aria-label="Mesin pada denah">
@@ -524,27 +348,30 @@
                             style="left:{{ $x0 * 100 }}%;top:{{ $y0 * 100 }}%;width:{{ ($x1 - $x0) * 100 }}%;height:{{ ($y1 - $y0) * 100 }}%"><span>{{ $marker['code'] }}</span></a>
                     @endforeach
                 </div>
-                @foreach ($activeEmployees as $emp)
-                    @continue((($manBorrowed ?? collect())->has($emp->employee_id) && !isset($manAfterMap[$emp->employee_id])) || (!$showUnscannedEmployeesOnMap && !$attendance->contains('employee_active_id', $emp->id) && !isset($manAfterMap[$emp->employee_id])))
-                    @php
-                        $pinEmployee = $manAfterMap[$emp->employee_id] ?? $emp->employee;
-                        $pinPhoto = optional($pinEmployee)->photo;
-                        $pinName = optional($pinEmployee)->name ?? 'Operator';
-                        $pinInitial = collect(explode(' ', $pinName))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
-                    @endphp
-                    <div class="line-map-pin {{ $line->status_man !== 'running' ? 'is-hen' : '' }}" style="{{ $pinStyle($emp->pos) }}" title="{{ $pinName }}">
-                        @if ($pinPhoto && is_file(public_path('uploads/doc/' . $pinPhoto)))
-                            <img src="{{ asset('uploads/doc/' . $pinPhoto) }}" alt="{{ $pinName }}" loading="lazy">
-                        @else
-                            <span class="av">{{ strtoupper($pinInitial) }}</span>
-                        @endif
-                    </div>
-                @endforeach
+                <div data-map-operators>
+                    @include('pages.website.partials.line-map-operators', $scene)
+                </div>
             </div>
             <div class="machine-map-controls" @if (!$petaLayout) hidden @endif>
                 <small class="text-muted">Mesin berkedip: kasus belum selesai. Kuning = Henkaten, merah = Stop. Hijau diam = sudah ditangani, bertahan sampai shift berganti. <span id="machineMapSync" role="status"></span></small>
                 <button type="button" class="btn btn-light btn-sm" id="machineMapMotion" aria-pressed="false">Jeda kedip</button>
             </div>
+            <section class="machine-detail" id="machineDetail" aria-labelledby="machineDetailTitle" hidden>
+                <header>
+                    <div><strong id="machineDetailTitle"></strong><span data-machine-name></span></div>
+                    <button type="button" class="btn btn-light btn-sm" aria-label="Tutup detail mesin" title="Tutup detail mesin" data-machine-close><i class="ti ti-x"></i></button>
+                </header>
+                <dl>
+                    <div><dt>Status</dt><dd data-machine-state></dd></div>
+                    <div><dt>Kasus aktif</dt><dd data-machine-count></dd></div>
+                    <div><dt>Durasi abnormal</dt><dd data-machine-time></dd></div>
+                    <div><dt>Tahapan</dt><dd data-machine-stage></dd></div>
+                </dl>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a class="btn btn-primary btn-sm" data-machine-case>Lihat Henkaten</a>
+                    <a class="btn btn-light btn-sm" data-machine-history><i class="ti ti-history"></i> Riwayat</a>
+                </div>
+            </section>
             <script type="application/json" id="machineMapInitial">@json($machineMarkers)</script>
         </div>
     </div>
@@ -557,39 +384,8 @@
                     <a class="btn btn-light replay-link" href="#lineReplay"><i class="ti ti-history" aria-hidden="true"></i> Putar ulang</a>
                 </div>
                 <div class="table-responsive">
-                    <table class="table"><tbody>
-                        @foreach ($modals as $modal)
-                            @php
-                                $target = '#'.$modal['modalId'];
-                                $shapeClass = ['circle' => 'sh-circle', 'triangle' => 'sh-triangle', 'x' => 'sh-x', 'zzz' => 'sh-zzz'][$modal['shape']] ?? 'sh-zzz';
-                                $nada = ['success' => 'ok', 'warning' => 'warn', 'danger' => 'ng'][$modal['color']] ?? 'off';
-                                $issues = $histories->filter(fn($history) => strtolower(optional($history->henkaten)->{'4M'} ?? '') === strtolower($modal['title']));
-                                $issue = $issues->first(fn($history) => $history->henkaten->is_done === '0' || !$history->henkaten->approval_lengkap) ?? $issues->first();
-                            @endphp
-                            <tr>
-                                <td style="width:110px"><b>{{ $modal['title'] }}</b></td>
-                                {{-- Chip berwarna, bukan tombol abu-abu: sebelumnya satu-satunya
-                                     yang berwarna cuma ikon 13px, jadi baris yang bermasalah
-                                     terbaca senetral baris yang normal. --}}
-                                <td style="width:170px">
-                                    <button type="button" class="st4m is-{{ $nada }}" data-bs-toggle="modal"
-                                        data-bs-target="{{ $target }}"
-                                        @disabled(!$line->is_active)
-                                        title="Catat abnormality {{ $modal['title'] }}">
-                                        <i class="sh {{ $shapeClass }}"></i>
-                                        <span>{{ $modal['status'] }}</span>
-                                    </button>
-                                </td>
-                                <td class="text-muted">
-                                    {{ optional($issue?->henkaten)->abnormality ?? '—' }}
-                                    @if ($issue && $issue->henkaten->troubleshoot && !$issue->henkaten->approval_lengkap)
-                                        <small class="d-block">Menunggu approval</small>
-                                    @elseif ($issue?->henkaten->is_done === '1' && $issue->henkaten->troubleshoot && !$issue->henkaten->manPeriod)
-                                        <small class="d-block">Selesai · tetap ditampilkan sampai akhir shift</small>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
+                    <table class="table"><tbody data-line-status>
+                        @include('pages.website.partials.line-map-status')
                     </tbody></table>
                 </div>
             </div>
@@ -634,46 +430,8 @@
                     </div>
                 </div>
             @endforeach
-            <div class="card mb-0">
-                <div class="card-header">
-                    @php $filledPositions = $activeEmployees->reject(fn ($emp) => ($manBorrowed ?? collect())->has($emp->employee_id) && !isset($manAfterMap[$emp->employee_id]))->count(); @endphp
-                    <div><h4 class="card-title">Man power</h4><p class="card-subtitle">{{ $filledPositions }} dari {{ $line->total_emp }} pos terisi</p></div>
-                    <span class="badge {{ $filledPositions >= $line->total_emp ? 'bg-light-success' : 'bg-light-warning' }}">{{ max(0, $line->total_emp - $filledPositions) }} pos kosong</span>
-                </div>
-                <div class="card-body pt-0" style="max-height:360px;overflow-y:auto">
-                    @forelse ($activeEmployees as $emp)
-                        @php
-                            $shownEmployee = $manAfterMap[$emp->employee_id] ?? $emp->employee;
-                            $shownName = optional($shownEmployee)->name ?? '-';
-                            $initials = collect(explode(' ', $shownName))->take(2)->map(fn($part) => mb_substr($part, 0, 1))->implode('');
-                            $positionLabel = 'Pos ' . optional($emp->pos)->pos;
-                            if ($line->name === 'DSAA01-02' && optional($emp->pos)->pos == '1') $positionLabel = 'HAITO';
-                            if ($origin->name === 'ELECTRIC' && substr($line->name, 0, 2) === 'AS' && substr($line->name, 2, 1) !== '0' && optional($emp->pos)->pos == $line->total_emp && $line->total_emp !== 1) $positionLabel = 'LAST MAN';
-                            $borrowed = isset($manAfterMap[$emp->employee_id]) ? null : ($manBorrowed ?? collect())->get($emp->employee_id);
-                            $present = $isBody || isset($manAfterMap[$emp->employee_id]) || $attendance->contains('employee_active_id', $emp->id);
-                        @endphp
-                        <div class="person">
-                            @if (optional($shownEmployee)->photo && is_file(public_path('uploads/doc/' . $shownEmployee->photo)))
-                                <img src="{{ asset('uploads/doc/' . $shownEmployee->photo) }}" alt="{{ $shownName }}" class="av" style="object-fit:cover">
-                            @else
-                                <span class="av">{{ strtoupper($initials) }}</span>
-                            @endif
-                            <div class="me-auto"><b>{{ $shownName }}</b><small>{{ $positionLabel }} · {{ optional($shownEmployee)->npk }}</small></div>
-                            @if ($borrowed)
-                                <span class="badge bg-light-warning">Backup · {{ $borrowed->henkaten->line->name }}</span>
-                            @else
-                                <span class="badge {{ $present ? 'bg-light-success' : 'bg-light-warning' }}">{{ $present ? 'Hadir' : 'Belum scan' }}</span>
-                            @endif
-                        </div>
-                    @empty
-                        <div class="empty py-4"><i class="ti ti-users-off"></i><p>Belum ada planning operator.</p><a class="btn btn-primary planning-link" href="{{ route('employeePlanning.index', $origin->id ?? null) }}">Buat planning</a></div>
-                    @endforelse
-
-                    <div class="d-flex gap-2 flex-wrap mt-3 pt-3" style="border-top:1px solid var(--c-line)">
-                        <span class="badge {{ $activePic ? 'bg-light-success' : 'bg-light-warning' }}">JP: {{ $replacementPic?->name ?? $activePic?->employee?->name ?? 'belum diisi' }}</span>
-                        <span class="badge {{ $activeMh ? 'bg-light-success' : 'bg-light-warning' }}">MH: {{ optional(optional($activeMh)->employee)->name ?? 'belum diisi' }}</span>
-                    </div>
-                </div>
+            <div class="card mb-0" data-line-people>
+                @include('pages.website.partials.line-map-people', $scene)
             </div>
     </div>
     </div>
@@ -1382,19 +1140,19 @@
                 <div class="modal-body">
                     <div class="align-item-center">
                         <p>Current status is :</p>
-                        <div class="card bg-{{ $color_status }} overflow-hidden card-hover">
+                        <div class="card bg-{{ $color_status }} overflow-hidden card-hover" data-power-card>
                             <div class="d-flex">
                                 <div class="p-3 ps-4 pt-4 text-center">
-                                    <h3 class="text-white mb-0 fs-6 fw-bolder">
+                                    <h3 class="text-white mb-0 fs-6 fw-bolder" data-power-status>
                                         {{ $overall_status }}
                                     </h3>
                                 </div>
                                 <div class="align-self-center me-3 ms-auto">
                                     <h2 class="fs-7 text-success mb-0"></h2>
                                 </div>
-                                <div class="p-4 bg-{{ $color_status }}">
+                                <div class="p-4">
                                     <h3 class="text-white box mb-0 fw-bolder">
-                                        <i class="ti ti-{{ $shape_status }}"></i>
+                                        <i data-power-shape class="ti ti-{{ $shape_status }}"></i>
                                     </h3>
                                 </div>
                             </div>
@@ -1402,7 +1160,6 @@
                     </div>
 
                     <form id="statusForm">
-                        @if ($overall_status === 'OFF' || $overall_status === 'RUNNING')
                             <div class="form-check mt-3">
                                 <input class="form-check-input" type="radio" id="OffSwitch" name="switchStatus"
                                     value="off">
@@ -1413,15 +1170,12 @@
                                     value="running">
                                 <label class="form-check-label" for="RunningSwitch">Running</label>
                             </div>
-                        @endif
                     </form>
 
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        @if ($overall_status === 'OFF' || $overall_status === 'RUNNING')
-                            <button type="submit" class="btn btn-primary" onclick="submitLineForm()">Save
-                                changes</button>
-                        @endif
+                        <button type="submit" class="btn btn-primary" data-power-save onclick="submitLineForm()"
+                            @disabled(!in_array($overall_status, ['OFF', 'RUNNING']))>Save changes</button>
                     </div>
                 </div>
             </div>
@@ -1527,6 +1281,7 @@
         this.classList.add('is-on');
         $('.line-map-iso').prop('hidden', !iso);
         $('.line-map').prop('hidden', iso);
+        if (iso) document.dispatchEvent(new Event('henkaten:map-visible'));
     });
 
     /*
@@ -1543,11 +1298,7 @@
      *   klik dua kali             kembali semula
      *
      * Zoom = mengubah viewBox SVG, tetap tajam di perbesaran berapa pun.
-     * Putar menempel per 90 derajat karena gambarnya dibangun offline per arah;
-     * arah lain diambil dari halaman ini sendiri (?arah=N) di latar begitu cursor
-     * pertama kali masuk ke peta, supaya seretan tidak menunggu jaringan.
-     * ponytail: satu halaman utuh per arah; endpoint khusus peta kalau ukurannya
-     * mulai terasa di jaringan pabrik.
+     * Arah lain dimuat saat diputar dan disimpan selama susunan operator sama.
      */
     (function() {
         const MAKS = 6;
@@ -1592,69 +1343,9 @@
         const svgDari = (el) => el && el.closest ? el.closest('.line-map-iso .iso-svg') : null;
 
         /* ---------- arah pandang ---------- */
-        const simpanan = new Map();
-        const diambil = new Map();
-        let sudahSiap = false;
-        const urlArah = (a) => { const u = new URL(location.href); u.searchParams.set('arah', a); return u; };
-        const bersih = (el) => {
-            const c = el.cloneNode(true);
-            const svg = c.querySelector('.iso-svg');
-            if (svg && svg.dataset.vbAsal) svg.setAttribute('viewBox', svg.dataset.vbAsal);
-            ['data-zoom', 'data-memuat', 'data-geser', 'data-putar'].forEach((a) => c.removeAttribute(a));
-            return c.outerHTML;
-        };
-        function ambil(a) {
-            if (simpanan.has(a)) return Promise.resolve();
-            if (!diambil.has(a)) {
-                diambil.set(a, fetch(urlArah(a), { credentials: 'same-origin' })
-                    .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
-                    .then((teks) => {
-                        const el = new DOMParser().parseFromString(teks, 'text/html').querySelector('.line-map-iso[data-arah]');
-                        if (!el) throw new Error('peta tidak ada di respons');
-                        simpanan.set(a, el.outerHTML);
-                    })
-                    .finally(() => diambil.delete(a)));
-            }
-            return diambil.get(a);
-        }
-        function siapkan(kotak) {
-            const kini = Number(kotak.dataset.arah || 0);
-            if (!simpanan.has(kini)) simpanan.set(kini, bersih(kotak));
-            if (sudahSiap) return;
-            sudahSiap = true;
-            [1, 2, 3].forEach((d) => ambil((kini + d) % 4).catch(() => {}));
-        }
-        function tukar(kotak, a) {
-            const wadah = document.createElement('div');
-            wadah.innerHTML = simpanan.get(a);
-            const el = wadah.firstElementChild;
-            el.hidden = kotak.hidden;
-            kotak.replaceWith(el);
-            history.replaceState(history.state, '', urlArah(a));
-            document.dispatchEvent(new Event('henkaten:map-rotated'));
-            return el;
-        }
-        async function putar(kotak, d) {
-            siapkan(kotak);
-            const a = (Number(kotak.dataset.arah || 0) + d + 4) % 4;
-            if (simpanan.has(a)) return tukar(kotak, a);
-            kotak.setAttribute('data-memuat', '');
-            try {
-                await ambil(a);
-                return kotak.isConnected ? tukar(kotak, a) : kotak;
-            } catch (err) {
-                kotak.removeAttribute('data-memuat');
-                if (typeof window.appToast === 'function') window.appToast('error', 'Gagal memutar peta. Coba lagi.');
-                return kotak;
-            }
-        }
+        const putar = (kotak, arah) => window.lineMapRotate?.(kotak, arah) ?? Promise.resolve(kotak);
 
         /* ---------- cursor ---------- */
-        document.addEventListener('pointerover', function(e) {
-            const svg = svgDari(e.target);
-            if (svg) siapkan(kotakDari(svg));
-        });
-
         document.addEventListener('wheel', function(e) {
             const svg = svgDari(e.target);
             if (!svg) return;
@@ -1676,7 +1367,6 @@
             const svg = svgDari(e.target);
             if (!svg || e.button === 1) return;
             if (e.pointerType === 'mouse') e.preventDefault();
-            siapkan(kotakDari(svg));
             svgAktif = svg;
             jari.set(e.pointerId, [e.clientX, e.clientY]);
             if (jari.size === 2) {
