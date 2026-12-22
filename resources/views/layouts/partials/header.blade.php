@@ -38,6 +38,7 @@
 
     <div class="ms-auto topbar-tools">
         <div class="topbar-actions">
+            @include('layouts.partials.global-search')
             <button type="button" class="btn btn-light btn-sm topbar-icon-btn" id="themeToggle"
                 title="Ganti tema" aria-label="Ganti tema">
                 <i class="ti ti-moon"></i>

@@ -3,10 +3,20 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../../public/js/trial-model.js', import.meta.url), 'utf8');
-const { seedTrial, reduceTrial, normalizeTrial, incidentStage, lineJudgement, reportMetrics } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { seedTrial, reduceTrial, normalizeTrial, incidentStage, lineJudgement, reportMetrics, trialTimeline } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 const now = new Date('2026-11-19T08:00:00+07:00');
 const act = (state, action, payload) => reduceTrial(state, action, payload, now);
+
+test('timeline uses only local trial cases for the requested line', () => {
+    const at = new Date(2026,10,19,10,45);
+    const state = seedTrial(at);
+    const snapshot = trialTimeline(state,'line-1',at);
+    assert.deepEqual(snapshot.segments.map(s=>s.status),['running','stop']);
+    assert.equal(snapshot.segments[1].to-snapshot.segments[1].from,7200);
+    assert.deepEqual(snapshot.segments[1].ids,['issue-1']);
+    assert.deepEqual(Object.keys(snapshot.cases),['issue-1']);
+});
 
 test('case numbers are stable, use Jakarta recording date, and do not reuse a deleted number', () => {
     assert.throws(() => normalizeTrial(null), /Data trial/);

@@ -1,5 +1,5 @@
 const version=new URL(import.meta.url).searchParams.get('v') || '1';
-const [{normalizeTrial,lineJudgement,incidentStage,today},{openTrialStore},{readTrialSpreadsheet}]=await Promise.all([
+const [{normalizeTrial,lineJudgement,incidentStage,today,trialTimeline},{openTrialStore},{readTrialSpreadsheet}]=await Promise.all([
     import('./trial-model.js?v='+version),import('./trial-storage.js?v='+version),import('./trial-import.js?v='+version),
 ]);
 
@@ -234,6 +234,7 @@ function exportCsv() {
     const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'})); const a=document.createElement('a'); a.href=url;a.download='history-trial.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 window.trialHost={
+    timeline:lineId=>trialTimeline(state,lineId),
     get state(){ return structuredClone(state); }, route, navigate, request, render, exportCsv,
     ready(){ loading.hidden=true; },
     context:async keyValues=>{await save('context',keyValues); if(keyValues.originId) location.hash='dashboard'; await render();},

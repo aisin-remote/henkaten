@@ -199,7 +199,7 @@ class Henkaten extends Model
 
         // troubleshoot & henkatenManagement ikut dimuat: kartunya merender modal
         // detail untuk tiap baris, dan tanpa ini jadi N+1
-        $incidents = static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference', 'manPeriod'])
+        $incidents = static::with(['line:id,name', 'shift', 'troubleshoot', 'henkatenManagement', 'reference'])
             ->withExists([
                 'troubleshoot as sudah_ditangani',
                 'approval as approval_lengkap' => fn ($q) => $q->lengkap(),
@@ -209,6 +209,7 @@ class Henkaten extends Model
             ->orderByDesc('date')
             ->get();
 
+        $incidents->where('4M', 'man')->load('manPeriod');
         $incidents->filter->isHandledMan()->load('operatorReplacements');
 
         return $incidents->groupBy(fn ($h) => $h->shift

@@ -141,6 +141,7 @@
             stream = new EventSource(url);
             stream.addEventListener('DashboardUpdated',event => {
                 map.dataset.version = event.lastEventId || map.dataset.version;
+                document.dispatchEvent?.(new Event('henkaten:line-updated'));
                 refresh();
             });
         }

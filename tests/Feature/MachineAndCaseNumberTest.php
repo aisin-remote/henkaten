@@ -107,6 +107,64 @@ class MachineAndCaseNumberTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_search_is_scoped_and_returns_links_for_all_four_entities(): void
+    {
+        $this->submit(['machine_id' => $this->machine->id]);
+        $incident = Henkaten::sole();
+        $other = Origin::create(['name' => 'MA']);
+        $foreign = $this->line('DCAA09', $other);
+        $employee = Employee::create(['name' => 'Ayu', 'npk' => '003158', 'role' => 'Operator',
+            'status' => 'active', 'origin_id' => $this->origin->id, 'photo' => 'x.png']);
+        $url = route('global.search', $this->origin->id);
+        $this->getJson($url.'?q=dc')->assertOk()->assertJsonCount(1, 'Line')
+            ->assertJsonPath('Line.0.url', route('dashboard.line', [$this->line, $this->origin]))
+            ->assertJsonPath('Mesin.0.url', route('machines.history', $this->machine));
+        $this->getJson($url.'?q=0031')->assertOk()->assertJsonPath('Karyawan.0.url', route('detailEmployee', $employee));
+        $this->getJson($url.'?q=hk-20261124')->assertOk()->assertJsonPath('Kasus.0.url', route('henkaten.show', $incident));
+        $this->getJson($url.'?q=%25%25')->assertOk()->assertJsonCount(0, 'Line');
+        $this->getJson($url.'?q=x')->assertUnprocessable();
+        $this->getJson(route('global.search', $other).'?q=dc')->assertForbidden();
+        $this->getJson(route('line.replay.timeline', $foreign))->assertNotFound();
+        $this->get(route('dashboard.line', [$this->line, $this->origin]))->assertOk()
+            ->assertSee('id="hkSearch"', false)->assertSee('id="shiftTimeline"', false);
+    }
+
+    public function test_timeline_preserves_gaps_and_links_stop_to_the_retained_henkaten(): void
+    {
+        $this->travel(15)->minutes();
+        $this->submit(['status' => 'stop']);
+        $incident = Henkaten::sole();
+        $this->travel(30)->minutes();
+        $incident->update(['is_done' => '1']);
+        $this->line->refresh()->update(['status_machine' => 'henkaten']);
+        $this->travel(10)->minutes();
+        $data = $this->getJson(route('line.replay.timeline', $this->line))->assertOk()->json();
+        $this->assertSame(['unknown', 'running', 'stop', 'henkaten'], array_column($data['segments'], 'status'));
+        $this->assertSame(1800, $data['segments'][2]['to'] - $data['segments'][2]['from']);
+        $this->assertSame([$incident->id], $data['segments'][2]['ids']);
+        $this->assertSame([$incident->id], $data['segments'][3]['ids']);
+        $this->assertSame($incident->case_number, $data['cases'][$incident->id]['number']);
+    }
+
+    public function test_overnight_timeline_merges_overlapping_changes_and_resets_at_next_shift(): void
+    {
+        Shift::create(['name' => 'Shift 3', 'time_start' => '22:15:00', 'time_end' => '06:00:00']);
+        $this->travelTo(now()->setTime(21, 0));
+        $this->line->update(['status_man' => 'henkaten']);
+        $this->travelTo(now()->setTime(23, 0));
+        $this->line->update(['status_machine' => 'stop']);
+        $this->travel(30)->minutes();
+        $this->line->update(['status_man' => 'running']);
+        $this->travel(1)->hour();
+        $url = route('line.replay.timeline', $this->line);
+        $result = $this->getJson($url)->assertOk()->json();
+        $this->assertSame(['henkaten', 'stop'], array_column($result['segments'], 'status'));
+        $this->assertSame(5400, $result['now'] - $result['segments'][1]['from']);
+        $this->travelTo(now()->setTime(6, 10));
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'segments')
+            ->assertJsonPath('segments.0.status', 'stop')->assertJsonPath('shift', 'Shift 1');
+    }
+
     public static function optionalMachine(): array
     {
         return [['machine', []], ['machine', ['machine_id' => '']], ['machine', ['machine_id' => null]],

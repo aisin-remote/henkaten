@@ -64,6 +64,7 @@ Route::middleware(['auth', EnsureOriginAccess::class])->group(function () {
     Route::post('/trial/render', [TrialController::class, 'render'])
         ->withoutMiddleware(EnsureOriginAccess::class)->name('trial.render');
     Route::get('/operational-context/{originId}', [OperationalContextController::class, 'show'])->name('operational.context');
+    Route::get('/search/{originId}', \App\Http\Controllers\GlobalSearchController::class)->name('global.search');
 
     // default routes
     // Route::get('/', [DashboardController::class, 'index']);
@@ -84,6 +85,7 @@ Route::middleware(['auth', EnsureOriginAccess::class])->group(function () {
     // /line/{lineId}/{originId?} — kalau sesudah, "riwayat" akan tertangkap
     // sebagai originId dan tidak pernah sampai ke sini.
     Route::get('/line/{lineId}/riwayat/state', [LineReplayController::class, 'state'])->name('line.replay.state');
+    Route::get('/line/{lineId}/riwayat/timeline', [LineReplayController::class, 'timeline'])->name('line.replay.timeline');
     Route::get('/line/{lineId}/riwayat/range', [LineReplayController::class, 'range'])->name('line.replay.range');
     Route::get('/line/{lineId}/man/assignments', [DashboardController::class, 'manAssignments'])->name('line.man.assignments');
 

@@ -1,6 +1,7 @@
 @extends('layouts.root.kiosk')
 
 @section('kiosk-actions')
+    @include('layouts.partials.global-search')
     @if (auth()->user()->canManageOrigins())
         <a class="btn btn-light btn-sm text-nowrap" href="{{ route('origins.index') }}">
             <i class="ti ti-database" aria-hidden="true"></i> Master Origin

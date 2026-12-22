@@ -7,6 +7,7 @@ use App\Models\Line;
 use App\Models\Shift;
 use App\Services\CurrentAttendance;
 use App\Services\LineStatusHistory;
+use App\Services\ShiftTimeline;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,14 @@ class LineReplayController extends Controller
         private LineStatusHistory $riwayat,
         private CurrentAttendance $attendance,
     ) {
+    }
+
+    public function timeline(Request $request, string $lineId, ShiftTimeline $timeline): JsonResponse
+    {
+        $line = $this->lineFor($request, $lineId);
+
+        return response()->json($timeline->forLine($line, now()))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function state(Request $request, string $lineId): JsonResponse

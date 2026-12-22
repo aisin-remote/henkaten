@@ -135,6 +135,44 @@ export function lineJudgement(state, lineId, now = new Date()) {
     return { types: result, status: Object.values(result).sort((a, b) => rank[b] - rank[a])[0] };
 }
 
+// Trial has no server-side status log. Reconstruct the sample from local incidents.
+export function trialTimeline(state, lineId, at = new Date()) {
+    const [day, shiftId] = shiftKey(state, at).split(':');
+    const shift = state.shifts.find(s => s.id === shiftId);
+    const seconds = value => Math.floor(new Date(value).getTime()/1000);
+    const start = seconds(day+'T'+shift.start);
+    let end = seconds(day+'T'+shift.end);
+    if (end <= start) end += 86400;
+    const now = Math.min(end, seconds(at));
+    const changes = new Set([start, now]);
+    const cases = {};
+    const rows = state.incidents.filter(r => r.lineId === lineId).map(row => {
+        const p = row.manPeriod;
+        const begin = seconds(p ? p.startsAt+'+07:00' : row.date);
+        const finish = p ? Math.min(seconds(p.expectedEndAt+'+07:00'), p.endedAt ? seconds(p.endedAt) : end) : end;
+        for (const t of [begin, finish]) if (t > start && t < now) changes.add(t);
+        cases[row.id] = {number:row.caseNumber, type:row.type, text:row.abnormality, url:'/henkaten/'+row.id};
+        return {row, begin, finish};
+    });
+    const points = [...changes].sort((a,b)=>a-b);
+    const segments = [];
+    for (let i=1;i<points.length;i++) {
+        const from = points[i-1], to = points[i];
+        const incidents = rows.filter(r => r.begin <= from && from < r.finish)
+            .map(r => r.row).filter(r => r.manPeriod || !incidentStage(r).done || shiftKey(state,r.closedAt) === shiftKey(state,at));
+        const fallback = state.lines.find(line => line.id === lineId)?.off ? 'off' : 'running';
+        const status = fallback === 'off' ? fallback : incidents.reduce((worst, r) =>
+            rank[r.status] > rank[worst] ? r.status : worst, fallback);
+        const ids = incidents.filter(r=>r.status===status).map(r=>r.id);
+        const last = segments.at(-1);
+        if (last?.status === status) {
+            last.to = to;
+            last.ids = [...new Set([...last.ids,...ids])];
+        } else segments.push({status,from,to,types:[],ids});
+    }
+    return {shift:shift.name,start,end,now,active:now<end,segments,cases};
+}
+
 export function plannedOperators(state, now = new Date()) {
     const date = today(now);
     return state.planning.filter(plan => plan.from <= date && plan.to >= date && plan.shiftId === state.shiftId)

@@ -9,7 +9,7 @@
             'off' => ['priority' => 0, 'overall' => 'OFF', 'shape' => 'zzz', 'color' => 'dark'],
         ];
 
-        $worstPriority = 0;
+        $worstPriority = -1;
         $overall_status = $shape_status = $color_status = '';
 
         foreach (['man', 'machine', 'method', 'material'] as $property) {
@@ -401,10 +401,29 @@
     </div>
 
     @php $overallClass = ['RUNNING' => 'is-run', 'HENKATEN' => 'is-hen', 'STOP' => 'is-stop', 'OFF' => 'is-off'][$overall_status] ?? 'is-off'; @endphp
+    <section class="line-overview">
     <div class="overall {{ $overallClass }}">
         <div class="bigstate"><i class="sh sh-{{ $shape_status }}"></i><div><div class="d-label">Status line</div><div class="overall-badge">{{ $overall_status }}</div></div></div>
         <div class="ms-auto d-facts"><div><div class="d-label">Operator</div><b>{{ $activeEmployees->count() }}</b></div><div><div class="d-label">Case Open</div><b>{{ $pendingHistoryCount }}</b></div></div>
     </div>
+
+        <div class="shift-timeline" id="shiftTimeline" data-zone="{{ config('app.timezone') }}"
+            @if ($trialFrame ?? false) data-trial-line="{{ $line->id }}"
+            @else data-url="{{ route('line.replay.timeline', $line->id) }}" @endif>
+            <div class="st-heading">
+                <h2>Timeline shift <small data-period></small></h2>
+                <div class="st-totals"></div>
+            </div>
+            <div class="st-track" role="group" aria-label="Perubahan status line" hidden></div>
+            <div class="st-controls" hidden>
+                <button type="button" class="btn btn-sm btn-light" aria-label="Periode sebelumnya"><i class="ti ti-chevron-left"></i></button>
+                <span></span>
+                <button type="button" class="btn btn-sm btn-light" aria-label="Periode berikutnya"><i class="ti ti-chevron-right"></i></button>
+            </div>
+            <div class="st-info" aria-live="polite" hidden></div>
+            <div class="st-note" role="status">Memuat riwayat status…</div>
+        </div>
+    </section>
 
     @php
         $mapPath = public_path('assets/images/' . $lineMap->photo);
@@ -1455,6 +1474,7 @@
 @push('scripts')
     <script src="{{ asset('js/henkaten-photo-upload.js') }}?v={{ filemtime(public_path('js/henkaten-photo-upload.js')) }}"></script>
     <script src="{{ asset('js/machine-map-live.js') }}?v={{ filemtime(public_path('js/machine-map-live.js')) }}"></script>
+    <script src="{{ asset('js/shift-timeline.js') }}?v={{ filemtime(public_path('js/shift-timeline.js')) }}"></script>
     <script>
         /*
          * Dipasang lewat jQuery, bukan addEventListener: select2 memicu event
@@ -1916,12 +1936,12 @@
                 const remaining = refreshAt - Date.now();
                 if (remaining > 0) {
                     setTimeout(refreshMan, Math.min(remaining, 2147483647));
-                } else if (document.querySelector('.modal.show, [data-man-extend].show') || document.hidden) {
+                } else if (document.querySelector('.modal.show, [data-man-extend].show, #hkSearch[open]') || document.hidden) {
                     setTimeout(refreshMan, 5000);
                 } else if (document.body.hasAttribute('data-trial-account') && window.parent.trialHost) {
                     window.parent.trialHost.render();
                 } else {
-                    location.reload();
+                    window.appReloadWithToast('Data line diperbarui mengikuti periode MAN.');
                 }
             };
             refreshMan();
