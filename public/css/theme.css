@@ -2985,7 +2985,11 @@ a.line-tv-alert:focus-visible { outline: 2px solid var(--c-ink); outline-offset:
     text-align: left;
     white-space: normal;
 }
-.hk-search::backdrop { background: rgb(12 12 10 / .42); }
+.hk-search::backdrop {
+    background: rgb(12 12 10 / .42);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}
 .hk-search-input, .hk-search-foot, .hk-search-results a { display: flex; align-items: center; gap: 12px; }
 .hk-search-input { padding: 18px 20px; border-bottom: 1px solid var(--c-line); }
 .hk-search-input i { font-size: 22px; }

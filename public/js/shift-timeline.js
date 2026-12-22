@@ -24,21 +24,27 @@
         node.textContent = text;
         return node;
     };
-    let data, selected, caseIndex = 0, currentIndex = 0;
-    previous.onclick = () => show(currentIndex-1);
+    let data, selected, caseIndex = 0, currentIndex = -1;
+    previous.onclick = () => show(currentIndex < 0 ? data.segments.length-1 : currentIndex-1);
     nextPeriod.onclick = () => show(currentIndex+1);
     const describe = s => time(s.from)+' – '+(data.active && s.to === data.now ? 'sekarang' : time(s.to))+' · '+duration(s.to-s.from);
 
     function show(index) {
-        const segment = data.segments[index];
-        if (!segment) return;
         currentIndex = index;
         previous.disabled = index === 0;
         nextPeriod.disabled = index === data.segments.length-1;
+        track.querySelectorAll('button').forEach((b,i) => b.setAttribute('aria-pressed', String(i === index)));
+        if (index < 0) {
+            selected = null;
+            controls.querySelector('span').textContent = data.segments.length+' periode';
+            info.hidden = true;
+            info.replaceChildren();
+            return;
+        }
+        const segment = data.segments[index];
         controls.querySelector('span').textContent = (index+1)+' / '+data.segments.length;
         if (selected !== segment.from) caseIndex = 0;
         selected = segment.from;
-        track.querySelectorAll('button').forEach((b,i) => b.setAttribute('aria-pressed', String(i === index)));
         const {status, ids, types} = segment;
         if (caseIndex >= ids.length) caseIndex = 0;
         info.hidden = false;
@@ -51,7 +57,6 @@
             next.type = 'button';
             next.setAttribute('aria-label','Kasus terkait berikutnya');
             next.onclick = () => {
-                selected = segment.from;
                 caseIndex = (caseIndex+1)%ids.length;
                 show(index);
                 info.querySelector('button').focus();
@@ -76,8 +81,8 @@
                 }
             };
             info.append(link);
-        } else {
-            const fallback = {running:'Line berstatus Running.', off:'Line dinonaktifkan.', unknown:'Belum ada riwayat untuk periode ini.'};
+        } else if (status !== 'running') {
+            const fallback = {off:'Line dinonaktifkan.', unknown:'Belum ada riwayat untuk periode ini.'};
             body.append(element('div','',fallback[status] || 'Status 4M · '+types.join(', ').toUpperCase()));
         }
     }
@@ -105,7 +110,7 @@
             b.style.width = percent(seconds);
             b.setAttribute('aria-label',labels[s.status]+' '+describe(s));
             b.title = b.getAttribute('aria-label');
-            b.onclick = () => show(i);
+            b.onclick = () => show(i === currentIndex ? -1 : i);
             track.append(b);
         }
         for (const [key,label] of Object.entries(labels)) {
@@ -137,10 +142,7 @@
             note.textContent = 'Shift baru dimulai.';
             return;
         }
-        const i = segments.findIndex(s => s.from === selected);
-        show(i < 0 ? segments.length-1 : i);
-        // Follow the latest status until the user explicitly selects a period.
-        if (i < 0) selected = null;
+        show(segments.findIndex(s => s.from === selected));
         const latest = segments[segments.length-1].status;
         const banner = root.closest('.line-overview').querySelector('.overall-badge');
         if (data.active && latest !== 'unknown' && latest !== banner.textContent.trim().toLowerCase()) {
