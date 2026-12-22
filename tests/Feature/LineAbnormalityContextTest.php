@@ -173,9 +173,10 @@ class LineAbnormalityContextTest extends TestCase
     public function test_pending_leader_approval_restores_a_stop_even_after_a_shift_reset(): void
     {
         Queue::fake();
-        Carbon::setTestNow('2026-12-22 08:17:00');
+        Carbon::setTestNow('2026-12-22 06:00:00');
         $this->line->update(['name' => 'DCAA04', 'status_machine' => 'running',
             'status_shift_key' => Shift::currentProductionAt(now())->occurrenceKey(now())]);
+        Carbon::setTestNow('2026-12-22 08:34:00');
         $case = $this->incident('Pembacaan die lube', '2026-12-15 12:49:53', true, '2026-12-15 13:00:00');
         $case->update(['status' => 'stop', 'updated_at' => '2026-12-15 13:01:00']);
         $case->approval()->update(['status' => 'Leader', 'ldr' => '', 'spv' => null, 'mgr' => null]);
@@ -186,21 +187,47 @@ class LineAbnormalityContextTest extends TestCase
             ->assertViewHas('line', fn ($line) => $line->status_machine === 'stop')
             ->assertSeeText('Pembacaan die lube')->assertSeeText('Menunggu approval Leader')
             ->assertSee('class="btn-aksi is-menunggu approve"', false);
+        $url = route('line.replay.timeline', $this->line);
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'segments')
+            ->assertJsonPath('segments.0.status', 'stop')
+            ->assertJsonPath('segments.0.from', now()->setTime(6, 0)->timestamp)
+            ->assertJsonPath('segments.0.to', now()->timestamp)
+            ->assertJsonPath('segments.0.ids', [$case->id]);
         $this->artisan('line-status:sync-shift')->assertSuccessful();
         $this->assertSame('stop', $this->line->fresh()->status_machine);
-        Carbon::setTestNow('2026-12-22 08:18:00');
+        Carbon::setTestNow('2026-12-22 08:35:00');
         $this->artisan('line-status:sync-shift')->expectsOutput('Synchronized line statuses; 0 line(s) changed.');
-        $timeline = $this->getJson(route('line.replay.timeline', $this->line))->assertOk()->json('segments');
-        $this->assertSame([$case->id], end($timeline)['ids']);
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'segments')
+            ->assertJsonPath('segments.0.ids', [$case->id]);
 
         $this->post(route('dashboard.troubleshootApproval'), ['henkaten_id' => $case->id])->assertSessionMissing('error');
         $this->assertFalse(Henkaten::pendingThisMonth(now())->whereKey($case->id)->exists());
         $this->getLine()->assertOk()->assertViewHas('pendingHistoryCount', 0)
             ->assertViewHas('histories', fn ($rows) => $rows->count() === 1);
+        Carbon::setTestNow('2026-12-22 08:36:00');
+        $this->getJson($url)->assertOk()->assertJsonCount(2, 'segments')
+            ->assertJsonPath('segments.0.status', 'stop')
+            ->assertJsonPath('segments.1.from', now()->setTime(8, 35)->timestamp)
+            ->assertJsonPath('segments.1.status', 'henkaten');
         Carbon::setTestNow('2026-12-22 14:16:00');
         $this->artisan('line-status:sync-shift')->assertSuccessful();
         $this->assertSame('running', $this->line->fresh()->status_machine);
         $this->getLine()->assertOk()->assertViewHas('histories', fn ($rows) => $rows->isEmpty());
+    }
+
+    public function test_timeline_fills_only_the_affected_minutes_when_status_events_are_missing(): void
+    {
+        Carbon::setTestNow('2026-11-03 06:00:00');
+        $this->line->update(['status_machine' => 'running']);
+        Carbon::setTestNow('2026-11-03 08:34:00');
+        $henkaten = $this->incident('Cek sensor', '2026-11-03 07:15:00');
+        $stop = $this->incident('Sensor rusak', '2026-11-03 07:30:00', true, '2026-11-03 08:10:00');
+        $stop->update(['status' => 'stop', 'updated_at' => '2026-11-03 08:11:00']);
+
+        $segments = $this->getJson(route('line.replay.timeline', $this->line))->assertOk()->json('segments');
+        $this->assertSame(['running', 'henkaten', 'stop', 'henkaten'], array_column($segments, 'status'));
+        $this->assertSame([75, 15, 41, 23], array_map(fn ($s) => ($s['to'] - $s['from']) / 60, $segments));
+        $this->assertSame([[], [$henkaten->id], [$stop->id], [$henkaten->id]], array_column($segments, 'ids'));
     }
 
     public function test_later_approval_remains_in_detail_without_restarting_a_stop(): void

@@ -47,17 +47,38 @@ class ShiftTimeline
             ->with('reference')->latest('date')->get();
         $cases->where('4M', 'man')->load('manPeriod');
 
+        // Apply all changes in a second together. Never invent a zero-length STOP.
+        $changesAt = $events->groupBy(fn ($e) => $e->changed_at->timestamp)->all();
+        $windows = [];
+        foreach ($cases as $case) {
+            $period = $case->{'4M'} === 'man' ? $case->manPeriod : null;
+            $began = ($period?->starts_at ?? Carbon::parse($case->date))->timestamp;
+            $awaitingLeader = $case->{'4M'} !== 'man' && $case->handled && !$case->leader_signed;
+            $closed = $period ? ($period->ended_at ?? $period->expected_end_at)->timestamp
+                : ($case->is_done === '1' && !$awaitingLeader ? $case->updated_at?->timestamp : null);
+            $windows[] = [$case, $began, $closed];
+
+            // An incident can start or receive approval without a corresponding
+            // status event, e.g. when a shift reset incorrectly recorded RUNNING.
+            if ($case->{'4M'} !== 'man') {
+                foreach ([$began, $closed] as $boundary) {
+                    if ($boundary !== null && $boundary > $start->timestamp && $boundary < $until->timestamp) {
+                        $changesAt[$boundary] ??= [];
+                    }
+                }
+            }
+        }
+        ksort($changesAt, SORT_NUMERIC);
         $segments = [];
         $from = $start->timestamp;
-        // Apply all changes in a second together. Never invent a zero-length STOP.
-        foreach ($events->groupBy(fn ($e) => $e->changed_at->timestamp) as $at => $changes) {
-            $this->append($segments, $state, $from, $at, $cases);
+        foreach ($changesAt as $at => $changes) {
+            $this->append($segments, $state, $from, $at, $windows);
             foreach ($changes as $change) {
                 $state[$change->type] = $change->to_status;
             }
             $from = $at;
         }
-        $this->append($segments, $state, $from, $until->timestamp, $cases);
+        $this->append($segments, $state, $from, $until->timestamp, $windows);
         $relatedIds = array_flip(array_merge(...array_column($segments, 'ids')));
 
         return [
@@ -71,12 +92,27 @@ class ShiftTimeline
         ];
     }
 
-    private function append(array &$segments, array $state, int $from, int $to, iterable $cases): void
+    private function append(array &$segments, array $state, int $from, int $to, array $windows): void
     {
         if ($from >= $to) {
             return;
         }
         $known = array_filter($state);
+        // Use the same non-MAN fallback as the line banner. Keep recorded
+        // OFF and abnormal states, and never change the underlying event log.
+        $open = [];
+        foreach ($windows as [$case, $began, $closed]) {
+            $type = $case->{'4M'};
+            if ($type === 'man' || ($known[$type] ?? 'running') !== 'running'
+                || $began > $from || ($closed !== null && $closed <= $from)
+                || !in_array($case->status, ['stop', 'henkaten'], true)) {
+                continue;
+            }
+            $open[$type][] = $case->status;
+        }
+        foreach ($open as $type => $statuses) {
+            $known[$type] = LineStatusService::resolve($statuses);
+        }
         $status = $known ? LineStatusHistory::worst($known) : 'unknown';
         $i = array_key_last($segments);
         if ($i === null || $segments[$i]['status'] !== $status) {
@@ -92,21 +128,17 @@ class ShiftTimeline
         $segment['types'] = array_values(array_unique(array_merge($segment['types'], $types)));
         // Status events have no case ID. Show related cases by 4M and overlap,
         // including a completed STOP retained as Henkaten until shift change.
-        foreach ($cases as $case) {
+        foreach ($windows as [$case, $began, $closed]) {
             if (!in_array($case->{'4M'}, $types, true)) {
                 continue;
             }
-            $period = $case->{'4M'} === 'man' ? $case->manPeriod : null;
-            $began = $period?->starts_at ?? Carbon::parse($case->date);
-            $awaitingLeader = $case->{'4M'} !== 'man' && $case->handled && !$case->leader_signed;
-            $closed = $period ? ($period->ended_at ?? $period->expected_end_at)
-                : ($case->is_done === '1' && !$awaitingLeader ? $case->updated_at : null);
-            if ($began->timestamp >= $to || ($closed && $closed->timestamp < $from)) {
+            if ($began >= $to || ($closed !== null && $closed < $from)) {
                 continue;
             }
-            $retained = !$period && $status === 'henkaten' && $case->status === 'stop'
-                && $closed && $closed->timestamp === $from;
-            if (($retained || ($case->status === $status && (!$closed || $closed->timestamp > $from)))
+            $retained = ($case->{'4M'} !== 'man' || !$case->manPeriod)
+                && ($state[$case->{'4M'}] ?? null) === 'henkaten'
+                && $case->status === 'stop' && $closed === $from;
+            if (($retained || ($case->status === $status && ($closed === null || $closed > $from)))
                 && !in_array($case->id, $segment['ids'], true)) {
                 $segment['ids'][] = $case->id;
             }
