@@ -13,9 +13,9 @@ return new class extends Migration
      */
     public function up()
     {
-        Schema::create('Opl', function (Blueprint $table) {
-            $table->uuid('id', 191)->primary();
-            $table->string('file', 191)->nullable('false');
+        Schema::create('opl', function (Blueprint $table) { // Changed 'Opl' to 'opl'
+            $table->uuid('id')->primary();
+            $table->string('file', 191)->nullable(false);
             $table->timestamps();
         });
     }
@@ -27,6 +27,6 @@ return new class extends Migration
      */
     public function down()
     {
-        //
+        Schema::dropIfExists('opl');
     }
 };

@@ -8,6 +8,7 @@ use App\Services\OperationalContext;
 use App\Observers\LineStatusObserver;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema; // <-- Added
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        Schema::defaultStringLength(191); // <-- Added
+
         // Mencatat perpindahan status 4M. Dipasang di model, bukan di
         // LineStatusService: service-nya tidak menyimpan, dan penyimpanannya
         // tersebar di lima tempat.
