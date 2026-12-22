@@ -35,11 +35,16 @@ class OperationalContext
             return $next->greaterThan($now) ? $next : $next->addDay();
         })->sortBy(fn ($next) => $next->getTimestamp())->first();
 
-        $actions = Henkaten::query()->whereHas('line', fn ($line) => $line->where('origin_id', $originId))
-            ->needsActionFor($user->role);
+        $baseOrigin = Henkaten::query()->whereHas('line', fn ($line) => $line->where('origin_id', $originId));
+        $actions = (clone $baseOrigin)->needsActionFor($user->role);
         $troubleshoot = (clone $actions)->whereDoesntHave('troubleshoot')->count();
-        $approval = (clone $actions)->whereHas('troubleshoot')->count();
-
+        $approval = (clone $actions)->whereHas('troubleshoot')
+            ->when($user->role === 'JP', fn ($q) => $q->whereDoesntHave('approval', fn ($a) => $a->where('is_legacy', false)->whereNotNull('jp')->whereNotIn('jp', ['', '0'])))
+            ->count();
+        $quality = $user->canApproveQuality()
+            ? (clone $baseOrigin)->needsQualityAction()->count()
+            : 0;
+        $totalActions = (clone $actions)->count();
         $activeShifts = $shifts->filter(fn (Shift $item) => $item->isActiveAt($now));
         $plannedJps = $this->currentAttendance->planning(PicActive::query(), $now, $activeShifts)
             ->select('employee_id')->whereHas('line', fn ($line) => $line->active()->where('origin_id', $originId));
@@ -60,9 +65,11 @@ class OperationalContext
             'jp_names' => $jpNames,
             'supervisor' => $supervisor?->origin_id === $originId ? $supervisor->name : null,
             'role_label' => ['JP' => 'JP', 'LDR' => 'Leader', 'SPV' => 'Supervisor', 'MGR' => 'Manager'][$user->role] ?? $user->role,
-            'actions' => ['total' => $troubleshoot + $approval,
+            'actions' => ['total' => $totalActions,
                 'troubleshoot' => ['count' => $troubleshoot, 'url' => $historyUrl('troubleshoot')],
-                'approval' => ['count' => $approval, 'url' => $historyUrl('approval')], 'url' => $historyUrl()],
+                'approval' => ['count' => $approval, 'url' => $historyUrl('approval')],
+                'quality' => ['count' => $quality, 'url' => route('history', ['originId' => $originId, 'status' => 'quality_pending'])],
+                'url' => $historyUrl()],
             'refresh_url' => route('operational.context', ['originId' => $originId]),
             'generated_at' => $now->toIso8601String(),
         ];

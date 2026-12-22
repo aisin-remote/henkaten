@@ -43,18 +43,25 @@ class SendWhatsapp extends Command
                 ->whereHas('line', fn ($query) => $query->where('origin_id', $originId))
                 ->get();
 
-            $pending = Henkaten::with(['line', 'troubleshoot', 'approval', 'reference'])
-                ->where('is_done', '0')
-                ->whereDoesntHave('approval', fn ($query) => $query->lengkap())
+            $pending = Henkaten::with(['line', 'troubleshoot', 'approval', 'qualityInspection', 'reference'])
                 ->whereHas('line', fn ($query) => $query->where('origin_id', $originId))
+                ->where(function ($q) {
+                    $q->whereDoesntHave('approval', fn ($approval) => $approval->lengkap())
+                        ->orWhere(fn ($new) => $new->needsQualityAction());
+                })
                 ->get()
                 ->map(function ($incident) {
                     // Ada kolom lama bernama approval juga; ambil relasinya secara eksplisit.
                     $approval = $incident->getRelation('approval');
+                    $isLegacy = (bool) $approval?->is_legacy;
+                    $qi = $incident->qualityInspection;
                     $stage = 'Waiting Troubleshoot';
                     $since = $incident->created_at ?? $incident->date;
 
-                    if ($incident->troubleshoot) {
+                    if (! $incident->troubleshoot) {
+                        $stage = 'Waiting Troubleshoot';
+                        $since = $incident->created_at ?? $incident->date;
+                    } elseif ($isLegacy) {
                         $stage = 'Waiting Approval LDR';
                         $since = $incident->troubleshoot->created_at;
                         if (filled($approval?->ldr)) {
@@ -63,6 +70,12 @@ class SendWhatsapp extends Command
                             // bukan timestamp per tanda tangan. Gunakan perubahan terakhir.
                             $since = $approval->updated_at;
                         }
+                    } elseif (! filled($approval?->jp)) {
+                        $stage = 'Waiting Approval JP';
+                        $since = $incident->troubleshoot->created_at;
+                    } elseif (! $qi || $qi->status === 'pending') {
+                        $stage = 'Pending Quality Approval';
+                        $since = $qi?->inspected_at ?? $approval?->jp_approved_at ?? $incident->troubleshoot->created_at;
                     }
 
                     return [

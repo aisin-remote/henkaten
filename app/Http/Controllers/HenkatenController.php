@@ -1199,7 +1199,11 @@ class HenkatenController extends Controller
                 $historyQuery->whereDoesntHave('troubleshoot');
             }
             if (request('action') === 'approval') {
-                $historyQuery->whereHas('troubleshoot');
+                $historyQuery->whereHas('troubleshoot')
+                    ->when(auth()->user()->role === 'JP', fn ($q) => $q->whereDoesntHave('approval', fn ($a) => $a->where('is_legacy', false)->whereNotNull('jp')->whereNotIn('jp', ['', '0'])));
+            }
+            if (request('action') === 'quality') {
+                $historyQuery->needsQualityAction();
             }
         } elseif (request('status') === 'belum') {
             $historyQuery->whereDoesntHave('troubleshoot');

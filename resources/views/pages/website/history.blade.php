@@ -347,12 +347,16 @@
                             <td class="text-center">{{ $quality['before_treatment'] ? strtoupper($quality['before_treatment']) : 'N/A' }}</td>
                             <td class="text-center">{{ $quality['after_treatment'] ? strtoupper($quality['after_treatment']) : 'N/A' }}</td>
                             <td class="text-center">
+                                @php $hasQualityDraft = $quality['source'] === 'quality_table' && $quality['state'] === 'pending'; @endphp
                                 <span class="badge {{ $qBadgeClass }} mb-1">{{ $quality['badge_label'] }}</span>
+                                @if ($hasQualityDraft)
+                                    <div><span class="badge bg-light-secondary text-secondary mb-1">Draft tersimpan</span></div>
+                                @endif
                                 @if ($canQuality && ! $isLegacy)
                                     <div class="mt-1">
                                         <button type="button" class="btn btn-outline-primary btn-sm"
                                             data-bs-toggle="modal" data-bs-target="#qualityInspection-{{ $henkaten->id }}">
-                                            <i class="ti ti-shield-check"></i> {{ $quality['state'] === 'pending' ? 'Isi Quality' : 'Ubah Quality' }}
+                                            <i class="ti ti-shield-check"></i> {{ $hasQualityDraft ? 'Lanjutkan Draft' : ($quality['state'] === 'pending' ? 'Isi Quality' : 'Ubah Quality') }}
                                         </button>
                                     </div>
                                 @endif

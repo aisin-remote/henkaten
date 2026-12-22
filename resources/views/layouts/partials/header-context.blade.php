@@ -9,7 +9,8 @@
         <div class="dropdown-menu dropdown-menu-end notification-menu" id="headerActionNotifications" role="region" aria-label="Notifikasi tindakan saya">
             <div class="notification-menu-header"><div><strong>Notifikasi</strong><small>Tindakan saya · <span data-header-role>{{ $headerContext['role_label'] }}</span></small></div></div>
             <div class="notification-list" data-header-actions @if(!$headerContext['actions']['total']) hidden @endif>
-                @foreach(['troubleshoot' => ['Menunggu troubleshoot', 'ti-tool'], 'approval' => ['Menunggu approval', 'ti-clipboard-check']] as $key => [$label, $icon])
+                @foreach(['troubleshoot' => ['Menunggu troubleshoot', 'ti-tool'], 'approval' => ['Menunggu approval', 'ti-clipboard-check'], 'quality' => ['Menunggu Quality', 'ti-shield-check']] as $key => [$label, $icon])
+                    @continue($key === 'quality' && !isset($headerContext['actions']['quality']))
                     <a class="notification-item" data-header-action="{{ $key }}" href="{{ $headerContext['actions'][$key]['url'] }}" @if(!$headerContext['actions'][$key]['count']) hidden @endif>
                         <span class="notification-item-icon is-warning"><i class="ti {{ $icon }}" aria-hidden="true"></i></span>
                         <span class="notification-item-copy"><b>{{ $label }}</b><small><span data-header-count="{{ $key }}">{{ $headerContext['actions'][$key]['count'] }}</span> tindakan</small></span>

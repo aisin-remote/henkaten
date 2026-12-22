@@ -44,7 +44,8 @@
                 </div>
                 <div class="operational-action-heading"><h3>Tindakan saya</h3><span data-context-role>{{ $notch['role_label'] }}</span></div>
                 <div data-context-actions @if(!$notch['actions']['total']) hidden @endif>
-                    @foreach(['troubleshoot' => ['Menunggu troubleshoot', 'Belum ada penanganan', 'ti-tool'], 'approval' => ['Menunggu approval', 'Persetujuan sesuai peranmu', 'ti-clipboard-check']] as $key => [$label, $hint, $icon])
+                    @foreach(['troubleshoot' => ['Menunggu troubleshoot', 'Belum ada penanganan', 'ti-tool'], 'approval' => ['Menunggu approval', 'Persetujuan sesuai peranmu', 'ti-clipboard-check'], 'quality' => ['Menunggu Quality', 'Quality Inspection & Approval', 'ti-shield-check']] as $key => [$label, $hint, $icon])
+                        @continue($key === 'quality' && !isset($notch['actions']['quality']))
                         <a class="operational-action is-{{ $key }}" data-context-action="{{ $key }}" href="{{ $notch['actions'][$key]['url'] }}"
                             @if(!$notch['actions'][$key]['count']) aria-disabled="true" tabindex="-1" @endif>
                             <span class="operational-action-icon"><i class="ti {{ $icon }}" aria-hidden="true"></i></span>

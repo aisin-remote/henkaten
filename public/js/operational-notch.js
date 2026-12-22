@@ -42,15 +42,22 @@
             header.querySelector('[data-header-empty]').hidden=!!context.actions.total;
             header.querySelector('[data-header-all]').href=context.actions.url;
         }
-        for(const key of ['troubleshoot','approval']){
-            const action=notch.querySelector('[data-context-action="'+key+'"]');action.href=context.actions[key].url;
-            action.setAttribute('aria-disabled',String(!context.actions[key].count));
-            if(context.actions[key].count) action.removeAttribute('tabindex');else action.tabIndex=-1;
-            notch.querySelector('[data-context-count="'+key+'"]').textContent=context.actions[key].count;
+        for(const key of ['troubleshoot','approval','quality']){
+            const data=context.actions[key];
+            if(!data) continue;
+            const action=notch.querySelector('[data-context-action="'+key+'"]');
+            if(action){
+                action.href=data.url;
+                action.setAttribute('aria-disabled',String(!data.count));
+                if(data.count) action.removeAttribute('tabindex');else action.tabIndex=-1;
+                notch.querySelector('[data-context-count="'+key+'"]').textContent=data.count;
+            }
             if(header){
                 const link=header.querySelector('[data-header-action="'+key+'"]');
-                link.href=context.actions[key].url;link.hidden=!context.actions[key].count;
-                header.querySelector('[data-header-count="'+key+'"]').textContent=context.actions[key].count;
+                if(link){
+                    link.href=data.url;link.hidden=!data.count;
+                    header.querySelector('[data-header-count="'+key+'"]').textContent=data.count;
+                }
             }
         }
         if(select){

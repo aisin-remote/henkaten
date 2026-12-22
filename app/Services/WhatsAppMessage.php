@@ -27,8 +27,9 @@ class WhatsAppMessage
 
     public static function progress(Henkaten $incident, string $pic): string
     {
-        $incident->loadMissing(['line', 'troubleshoot']);
+        $incident->loadMissing(['line.origin', 'troubleshoot', 'qualityInspection', 'approval']);
         $troubleshoot = $incident->troubleshoot;
+        $quality = $incident->qualitySummary();
         $hasManPeriod = $incident->{'4M'} === 'man' && $incident->manPeriod;
         $lines = [self::HEADER, '', '```'];
         array_push($lines, ...self::incidentDetails($incident, $pic));
@@ -41,11 +42,17 @@ class WhatsAppMessage
             : null);
         self::append($lines, 'RESULT CHECK', $troubleshoot?->result_check);
         self::append($lines, 'PIC SAFETY', $troubleshoot?->pic_safety);
-        self::append($lines, 'INSPECTION REPORT', $troubleshoot?->inspection_report);
-        self::append($lines, 'PART', $troubleshoot?->part);
-        self::append($lines, 'BEFORE TREATMENT', $troubleshoot?->before_treatment);
-        self::append($lines, 'AFTER TREATMENT', $troubleshoot?->after_treatment);
-        self::append($lines, 'PIC QUALITY', $troubleshoot?->pic_quality);
+        self::append($lines, 'INSPECTION REPORT', $quality['inspection_report']);
+        self::append($lines, 'PART', $quality['part']);
+        self::append($lines, 'BEFORE TREATMENT', $quality['before_treatment']);
+        self::append($lines, 'AFTER TREATMENT', $quality['after_treatment']);
+        self::append($lines, 'PIC QUALITY', $quality['pic_quality']);
+        if ($quality['state'] !== 'legacy') {
+            self::append($lines, 'QUALITY SCOPE', $quality['badge_label']);
+            if ($quality['approved_by']) {
+                self::append($lines, 'QUALITY APPROVED', $quality['approved_by']);
+            }
+        }
         self::append($lines, 'DONE BY', $troubleshoot?->employee?->name ?? $troubleshoot?->done_by);
 
         if ($incident->{'4M'} === 'man') {
