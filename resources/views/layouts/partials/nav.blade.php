@@ -16,19 +16,7 @@
     $lineMenu = $originAktif && !$isGlobalMaster
         ? App\Models\Line::active()->where('origin_id', $originAktif)
             ->select(['id', 'name'])
-            ->withCount(['henkaten as open_problems_count' => function ($query) {
-                // Bulan berjalan saja. Tanpa batas waktu angkanya cuma bisa naik
-                // dan jadi hiasan; yang berguna di sidebar adalah "masih perlu
-                // dikerjakan sekarang".
-                //
-                // "lengkap" mengikuti level di kolom status, bukan selalu tiga
-                // tanda tangan — lihat Approval::scopeLengkap()
-                $query->where('date', '>=', now()->startOfMonth())
-                    ->where(function ($problem) {
-                        $problem->whereDoesntHave('troubleshoot')
-                            ->orWhereDoesntHave('approval', fn ($approval) => $approval->lengkap());
-                    });
-            }])
+            ->withCount(['henkaten as open_problems_count' => fn ($query) => $query->pendingThisMonth(now())])
             ->get()
             ->sort(fn ($a, $b) => strnatcasecmp($a->name, $b->name))
             ->map(fn ($line) => [$line->name, '/line/' . $line->id . '/' . $originAktif, '/line/' . $line->id, $line->open_problems_count])

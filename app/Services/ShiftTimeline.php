@@ -37,12 +37,14 @@ class ShiftTimeline
             ->where('changed_at', '>', $start)->where('changed_at', '<=', $until)
             ->orderBy('changed_at')->orderBy('id')->get(['changed_at', 'type', 'to_status']);
 
-        $cases = Henkaten::where('line_id', $line->id)->where('date', '<=', $until)
+        $cases = Henkaten::select(['id', '4M', 'date', 'status', 'is_done', 'updated_at', 'abnormality'])
+            ->where('line_id', $line->id)->where('date', '<=', $until)
             ->where(fn ($q) => $q->where('is_done', '0')->orWhere('updated_at', '>=', $start)
                 ->orWhere('date', '>=', $start)
+                ->orWhere(fn ($pending) => $pending->awaitingLineApproval())
                 ->orWhereHas('manPeriod', fn ($p) => $p->where('expected_end_at', '>', $start)))
-            ->with('reference')->latest('date')
-            ->get(['id', '4M', 'date', 'status', 'is_done', 'updated_at', 'abnormality']);
+            ->withExists(['troubleshoot as handled', 'approval as leader_signed' => fn ($a) => $a->leaderSigned()])
+            ->with('reference')->latest('date')->get();
         $cases->where('4M', 'man')->load('manPeriod');
 
         $segments = [];
@@ -96,8 +98,9 @@ class ShiftTimeline
             }
             $period = $case->{'4M'} === 'man' ? $case->manPeriod : null;
             $began = $period?->starts_at ?? Carbon::parse($case->date);
+            $awaitingLeader = $case->{'4M'} !== 'man' && $case->handled && !$case->leader_signed;
             $closed = $period ? ($period->ended_at ?? $period->expected_end_at)
-                : ($case->is_done === '1' ? $case->updated_at : null);
+                : ($case->is_done === '1' && !$awaitingLeader ? $case->updated_at : null);
             if ($began->timestamp >= $to || ($closed && $closed->timestamp < $from)) {
                 continue;
             }

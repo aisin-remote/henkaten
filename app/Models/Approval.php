@@ -20,6 +20,16 @@ class Approval extends Model
         return $this->belongsTo(Henkaten::class, 'henkaten_id');
     }
 
+    public static function signed($value): bool
+    {
+        return filled($value) && $value !== '0';
+    }
+
+    public function scopeLeaderSigned($query)
+    {
+        return $query->whereNotNull('ldr')->whereNotIn('ldr', ['', '0']);
+    }
+
     /**
      * Approval yang sudah lengkap MENURUT LEVELNYA SENDIRI.
      *
@@ -38,15 +48,13 @@ class Approval extends Model
      */
     public function scopeLengkap($query)
     {
-        $terisi = fn ($q, $kolom) => $q->whereNotNull($kolom)->where($kolom, '!=', '');
+        $terisi = fn ($q, $kolom) => $q->whereNotNull($kolom)->whereNotIn($kolom, ['', '0']);
 
-        return $query->where(function ($q) use ($terisi) {
-            $q->where(function ($a) use ($terisi) {
-                $terisi($a->where('status', 'Leader'), 'ldr');
+        return $query->leaderSigned()->where(function ($q) use ($terisi) {
+            $q->where('status', 'Leader')->orWhere(function ($a) use ($terisi) {
+                $terisi($a->where('status', 'Supervisor'), 'spv');
             })->orWhere(function ($a) use ($terisi) {
-                $terisi($terisi($a->where('status', 'Supervisor'), 'ldr'), 'spv');
-            })->orWhere(function ($a) use ($terisi) {
-                $terisi($terisi($terisi($a->where('status', 'Manager'), 'ldr'), 'spv'), 'mgr');
+                $terisi($terisi($a->where('status', 'Manager'), 'spv'), 'mgr');
             });
         });
     }

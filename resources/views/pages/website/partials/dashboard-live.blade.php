@@ -179,7 +179,7 @@
                                 @forelse ($lineProblems as $problem)
                                     <p>
                                         <span>{{ $problem->abnormality ?: 'Abnormality belum diberi keterangan' }}</span>
-                                        @if ($problem->is_done === '1')
+                                        @if ($problem->is_done === '1' && $problem->sudah_ditangani && $problem->approval_lengkap)
                                             <span class="badge bg-light-success">Selesai</span>
                                             <small>Status dipertahankan sampai akhir shift.</small>
                                         @endif

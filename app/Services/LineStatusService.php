@@ -24,12 +24,7 @@ class LineStatusService
             throw new InvalidArgumentException("Unknown 4M type [$type].");
         }
 
-        $incidents = Henkaten::where('line_id', $line->id)->where('4M', $type);
-        if ($type === 'man') {
-            $incidents->operationallyOpen($at);
-        } else {
-            $incidents->where('is_done', '0');
-        }
+        $incidents = Henkaten::where('line_id', $line->id)->where('4M', $type)->operationallyOpen($at);
         $status = self::resolve($incidents->pluck('status'), $fallback);
 
         $line->setAttribute('status_'.$type, $status);
@@ -112,16 +107,26 @@ class LineStatusService
                 $updatedStatuses += $this->endManPeriod($period->incident, $at, true);
             }
         }
-        $activeManLines = Henkaten::whereIn('id', HenkatenManPeriod::activeAt($at)->select('henkaten_id'))
-            ->distinct()->pluck('line_id');
-        foreach ($activeManLines as $lineId) {
-            $updatedStatuses += DB::transaction(function () use ($lineId, $at) {
+        // Repair a stale RUNNING status even if this shift was already synced.
+        // Only revisit affected types so a retained status elsewhere is untouched.
+        $activeTypes = Henkaten::operationallyOpen($at)
+            ->where(function ($cases) {
+                $cases->whereHas('manPeriod');
+                foreach (['machine', 'method', 'material'] as $type) {
+                    $cases->orWhere(fn ($q) => $q->where('4M', $type)
+                        ->whereHas('line', fn ($line) => $line->where('status_'.$type, 'running')));
+                }
+            })->distinct()->get(['line_id', '4M'])->groupBy('line_id');
+        foreach ($activeTypes as $lineId => $cases) {
+            $updatedStatuses += DB::transaction(function () use ($lineId, $cases, $at) {
                 $line = Line::whereKey($lineId)->lockForUpdate()->first();
                 if (!$line) {
                     return 0;
                 }
-                $this->sync($line, 'man', $line->status_man, $at);
-                if (!$line->isDirty('status_man')) {
+                foreach ($cases->pluck('4M') as $type) {
+                    $this->sync($line, $type, $line->{'status_'.$type}, $at);
+                }
+                if (!$line->isDirty()) {
                     return 0;
                 }
                 $line->save();

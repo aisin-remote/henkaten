@@ -258,6 +258,7 @@ class DashboardController extends Controller
             'is_done'
         )
             ->with(['shift', 'line.origin', 'manPeriod'])
+            ->withReportStatus()
             ->visibleDuringShift($now)
             ->whereHas('line', fn ($line) => $line->where('origin_id', $empOrigin))
             ->latest()
@@ -403,10 +404,19 @@ class DashboardController extends Controller
         $incidents = Henkaten::with(['troubleshoot.employee', 'henkatenManagement', 'approval', 'reference', 'manPeriod'])
             ->withExists(['approval as approval_lengkap' => fn ($query) => $query->lengkap()])
             ->where('line_id', $lineId->id)
-            ->visibleDuringShift($now)
+            ->visibleOnLine($now)
             ->latest('date')
             ->get();
         $incidents->filter->isHandledMan()->load('operatorReplacements');
+        // Reflect an outstanding Leader approval even before the next scheduler tick.
+        foreach ($incidents->groupBy('4M') as $type => $cases) {
+            if ($type === 'man' || $lineId->{'status_'.$type} !== 'running') {
+                continue;
+            }
+            $open = $cases->filter(fn ($case) => $case->is_done === '0'
+                || ($case->troubleshoot && !Approval::signed($case->getRelation('approval')?->ldr)));
+            $lineId->{'status_'.$type} = LineStatusService::resolve($open->pluck('status'));
+        }
         $histories = $incidents->map(function (Henkaten $incident) {
             // View memakai baris approval; kejadian tanpa approval tetap harus terlihat.
             $approval = $incident->getRelation('approval') ?? new Approval(['henkaten_id' => $incident->id]);

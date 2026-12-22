@@ -14,6 +14,7 @@ use App\Models\Troubleshoot;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class LineAbnormalityContextTest extends TestCase
@@ -167,6 +168,63 @@ class LineAbnormalityContextTest extends TestCase
     private function getLine()
     {
         return $this->get(route('dashboard.line', ['lineId' => $this->line->id, 'originId' => $this->line->origin_id]));
+    }
+
+    public function test_pending_leader_approval_restores_a_stop_even_after_a_shift_reset(): void
+    {
+        Queue::fake();
+        Carbon::setTestNow('2026-12-22 08:17:00');
+        $this->line->update(['name' => 'DCAA04', 'status_machine' => 'running',
+            'status_shift_key' => Shift::currentProductionAt(now())->occurrenceKey(now())]);
+        $case = $this->incident('Pembacaan die lube', '2026-12-15 12:49:53', true, '2026-12-15 13:00:00');
+        $case->update(['status' => 'stop', 'updated_at' => '2026-12-15 13:01:00']);
+        $case->approval()->update(['status' => 'Leader', 'ldr' => '', 'spv' => null, 'mgr' => null]);
+        auth()->user()->update(['role' => 'LDR']);
+
+        $this->assertTrue(Henkaten::pendingThisMonth(now())->whereKey($case->id)->exists());
+        $this->getLine()->assertOk()->assertViewHas('pendingHistoryCount', 1)
+            ->assertViewHas('line', fn ($line) => $line->status_machine === 'stop')
+            ->assertSeeText('Pembacaan die lube')->assertSeeText('Menunggu approval Leader')
+            ->assertSee('class="btn-aksi is-menunggu approve"', false);
+        $this->artisan('line-status:sync-shift')->assertSuccessful();
+        $this->assertSame('stop', $this->line->fresh()->status_machine);
+        Carbon::setTestNow('2026-12-22 08:18:00');
+        $this->artisan('line-status:sync-shift')->expectsOutput('Synchronized line statuses; 0 line(s) changed.');
+        $timeline = $this->getJson(route('line.replay.timeline', $this->line))->assertOk()->json('segments');
+        $this->assertSame([$case->id], end($timeline)['ids']);
+
+        $this->post(route('dashboard.troubleshootApproval'), ['henkaten_id' => $case->id])->assertSessionMissing('error');
+        $this->assertFalse(Henkaten::pendingThisMonth(now())->whereKey($case->id)->exists());
+        $this->getLine()->assertOk()->assertViewHas('pendingHistoryCount', 0)
+            ->assertViewHas('histories', fn ($rows) => $rows->count() === 1);
+        Carbon::setTestNow('2026-12-22 14:16:00');
+        $this->artisan('line-status:sync-shift')->assertSuccessful();
+        $this->assertSame('running', $this->line->fresh()->status_machine);
+        $this->getLine()->assertOk()->assertViewHas('histories', fn ($rows) => $rows->isEmpty());
+    }
+
+    public function test_later_approval_remains_in_detail_without_restarting_a_stop(): void
+    {
+        $case = $this->incident('Menunggu supervisor', '2026-11-01 12:00:00', true, '2026-11-01 13:00:00');
+        $case->update(['status' => 'stop', 'updated_at' => '2026-11-01 13:01:00']);
+        $case->approval()->update(['status' => 'Supervisor', 'spv' => '0', 'mgr' => null]);
+        $this->line->update(['status_machine' => 'running']);
+        $this->artisan('line-status:sync-shift')->assertSuccessful();
+        $this->getLine()->assertOk()->assertViewHas('pendingHistoryCount', 1)
+            ->assertViewHas('line', fn ($line) => $line->status_machine === 'running')
+            ->assertSeeText('Menunggu approval SPV');
+    }
+
+    public function test_missing_approval_row_does_not_hide_a_handled_henkaten_at_shift_change(): void
+    {
+        $case = $this->incident('Periksa sensor', '2026-11-01 12:00:00', true, '2026-11-01 13:00:00');
+        $case->approval()->delete();
+        $this->line->update(['status_machine' => 'running']);
+        Carbon::setTestNow('2026-11-02 14:16:00');
+        $this->artisan('line-status:sync-shift')->assertSuccessful();
+        $this->assertSame('henkaten', $this->line->fresh()->status_machine);
+        $this->getLine()->assertOk()->assertViewHas('pendingHistoryCount', 1)
+            ->assertSeeText('Periksa sensor')->assertSeeText('Menunggu approval Leader');
     }
 
     private function incident(string $description, string $date, bool $done = false, ?string $completedAt = null): Henkaten

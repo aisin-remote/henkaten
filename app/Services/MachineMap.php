@@ -113,7 +113,7 @@ class MachineMap
         // visibleDuringShift: jendela yang sama dengan halaman line. Kasus terbuka
         // selalu ikut; yang sudah selesai ikut hanya selama shift ini.
         $incidents = Henkaten::with('reference')->where('line_id', $line->id)->where('4M', 'machine')
-            ->visibleDuringShift()
+            ->visibleOnLine(now())
             ->withExists(['troubleshoot as sudah_ditangani', 'approval as approval_lengkap' => fn ($a) => $a->lengkap()])->get();
 
         return self::markers($line, LineMapLayout::forPhoto($line->photo), $machines, $incidents);

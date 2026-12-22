@@ -564,7 +564,7 @@
                                 $shapeClass = ['circle' => 'sh-circle', 'triangle' => 'sh-triangle', 'x' => 'sh-x', 'zzz' => 'sh-zzz'][$modal['shape']] ?? 'sh-zzz';
                                 $nada = ['success' => 'ok', 'warning' => 'warn', 'danger' => 'ng'][$modal['color']] ?? 'off';
                                 $issues = $histories->filter(fn($history) => strtolower(optional($history->henkaten)->{'4M'} ?? '') === strtolower($modal['title']));
-                                $issue = $issues->first(fn($history) => $history->henkaten->is_done === '0') ?? $issues->first();
+                                $issue = $issues->first(fn($history) => $history->henkaten->is_done === '0' || !$history->henkaten->approval_lengkap) ?? $issues->first();
                             @endphp
                             <tr>
                                 <td style="width:110px"><b>{{ $modal['title'] }}</b></td>
@@ -582,7 +582,9 @@
                                 </td>
                                 <td class="text-muted">
                                     {{ optional($issue?->henkaten)->abnormality ?? '—' }}
-                                    @if ($issue?->henkaten->is_done === '1' && !$issue->henkaten->manPeriod)
+                                    @if ($issue && $issue->henkaten->troubleshoot && !$issue->henkaten->approval_lengkap)
+                                        <small class="d-block">Menunggu approval</small>
+                                    @elseif ($issue?->henkaten->is_done === '1' && $issue->henkaten->troubleshoot && !$issue->henkaten->manPeriod)
                                         <small class="d-block">Selesai · tetap ditampilkan sampai akhir shift</small>
                                     @endif
                                 </td>
@@ -724,11 +726,9 @@
                                 $isSupervisor = $userRole === 'SPV';
                                 $isManager = $userRole === 'MGR';
 
-                                $ldrApproved = $history->ldr !== null;
-                                $spvApproved = $history->spv !== null;
-                                $mgrApproved = $history->mgr !== null;
-
-                                $currentStatus = $history->status ?? null;
+                                $ldrApproved = \App\Models\Approval::signed($history->ldr);
+                                $spvApproved = \App\Models\Approval::signed($history->spv);
+                                $mgrApproved = \App\Models\Approval::signed($history->mgr);
                             @endphp
                             <tr>
                                 <td>
@@ -826,22 +826,8 @@
                                 @else
                                     <td class="text-center">{{ $history->henkaten->troubleshoot->troubleshoot }}</td>
                                     <td>
-                                        @if ($history->henkaten->is_done === '0')
-                                            @if ($history->henkaten->manPeriod && !$ldrApproved)
-                                                <span class="mb-1 badge bg-light-warning text-warning">Waiting Approval LDR</span>
-                                            @elseif ($currentStatus === 'Leader')
-                                                <span class="mb-1 badge bg-light-warning text-warning">
-                                                    Waiting Approval SPV
-                                                </span>
-                                            @elseif($currentStatus === null)
-                                                <span class="mb-1 badge bg-light-warning text-warning">
-                                                    Waiting Approval LDR
-                                                </span>
-                                            @elseif($currentStatus === 'Supervisor')
-                                                <span class="mb-1 badge bg-light-warning text-warning">
-                                                    Waiting Approval MGR
-                                                </span>
-                                            @endif
+                                        @if (!$history->henkaten->approval_lengkap)
+                                            <span class="mb-1 badge bg-light-warning text-warning">Menunggu approval {{ !$ldrApproved ? 'Leader' : (!$spvApproved ? 'SPV' : 'MGR') }}</span>
                                         @elseif ($history->henkaten->manPeriod?->isOpenAt(now()))
                                             <span class="mb-1 badge bg-light-warning">{{ $history->henkaten->manPeriod->starts_at->isFuture() ? 'Terjadwal' : 'Periode berlangsung' }}</span>
                                         @else

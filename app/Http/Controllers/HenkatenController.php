@@ -913,14 +913,13 @@ class HenkatenController extends Controller
             };
             $approval = $lockedHenkaten->approval()->lockForUpdate()->first()
                 ?? new Approval(['henkaten_id' => $lockedHenkaten->id]);
-            $signed = fn ($value) => filled($value) && $value !== '0';
-            if (($user->role !== 'LDR' && !$signed($approval->ldr))
-                || ($user->role === 'MGR' && !$signed($approval->spv))) {
+            if (($user->role !== 'LDR' && !Approval::signed($approval->ldr))
+                || ($user->role === 'MGR' && !Approval::signed($approval->spv))) {
                 DB::rollBack();
 
                 return back()->with('error', 'Persetujuan tahap sebelumnya belum tercatat.');
             }
-            if ($signed($approval->{$field})) {
+            if (Approval::signed($approval->{$field})) {
                 DB::rollBack();
 
                 return back()->with('error', 'Persetujuan tahap ini sudah tercatat.');
@@ -931,6 +930,8 @@ class HenkatenController extends Controller
 
             if ($user->role === 'LDR') {
                 $lockedHenkaten->is_done = '1';
+                // Record the actual approval shift even when is_done was already set.
+                $lockedHenkaten->updated_at = now();
                 if (!$lockedHenkaten->save()) {
                     throw new \RuntimeException('Status kasus gagal disimpan.');
                 }

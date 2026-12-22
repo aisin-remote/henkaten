@@ -16,9 +16,9 @@
     $troubleshoot = $henkaten->troubleshoot;
     $approvalRecord = $approvalRecord ?? null;
     $approvalComplete = match ($approvalRecord?->status) {
-        'Leader' => filled($approvalRecord->ldr),
-        'Supervisor' => filled($approvalRecord->ldr) && filled($approvalRecord->spv),
-        'Manager' => filled($approvalRecord->ldr) && filled($approvalRecord->spv) && filled($approvalRecord->mgr),
+        'Leader' => \App\Models\Approval::signed($approvalRecord->ldr),
+        'Supervisor' => \App\Models\Approval::signed($approvalRecord->ldr) && \App\Models\Approval::signed($approvalRecord->spv),
+        'Manager' => \App\Models\Approval::signed($approvalRecord->ldr) && \App\Models\Approval::signed($approvalRecord->spv) && \App\Models\Approval::signed($approvalRecord->mgr),
         default => false,
     };
     $approvalColumn = match ($approvalRecord?->status) {

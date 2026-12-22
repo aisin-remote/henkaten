@@ -81,11 +81,28 @@ class Henkaten extends Model
         return $this->hasOne(HenkatenManPeriod::class);
     }
 
+    public function scopePendingThisMonth($query, Carbon $at)
+    {
+        return $query->whereBetween('date', [$at->copy()->startOfMonth(), $at])
+            ->where(fn ($pending) => $pending->whereDoesntHave('troubleshoot')
+                ->orWhereDoesntHave('approval', fn ($approval) => $approval->lengkap()));
+    }
+
+    // A stale is_done flag must not close a handled case before Leader approval.
+    // MAN follows its own period. Later approval stages do not prolong a STOP.
+    public function scopeAwaitingLineApproval($query)
+    {
+        return $query->where('4M', '!=', 'man')->whereHas('troubleshoot')
+            ->whereDoesntHave('approval', fn ($approval) => $approval->leaderSigned());
+    }
+
     public function scopeOperationallyOpen($query, $at = null)
     {
-        return $query->where(fn ($open) => $open
+        $at ??= now();
+        return $query->where('date', '<=', $at)->where(fn ($open) => $open
             ->where(fn ($legacy) => $legacy->where('is_done', '0')->whereDoesntHave('manPeriod'))
-            ->orWhereHas('manPeriod', fn ($period) => $period->activeAt($at ?? now())));
+            ->orWhere(fn ($pending) => $pending->awaitingLineApproval())
+            ->orWhereHas('manPeriod', fn ($period) => $period->activeAt($at)));
     }
 
     public function operatorReplacements()
@@ -139,6 +156,12 @@ class Henkaten extends Model
         return $approvalComplete ? 'Selesai' : ($handled ? 'Menunggu approval' : 'Menunggu troubleshoot');
     }
 
+    public function scopeVisibleOnLine($query, Carbon $at)
+    {
+        return $query->where(fn ($cases) => $cases->visibleDuringShift($at)
+            ->orWhere(fn ($pending) => $pending->pendingThisMonth($at)));
+    }
+
     public function scopeVisibleDuringShift($query, ?Carbon $at = null)
     {
         $at ??= Carbon::now();
@@ -150,6 +173,7 @@ class Henkaten extends Model
         return $query->where('date', '<=', $at)
             ->where(function ($query) use ($start, $at) {
                 $query->where('is_done', '0')
+                    ->orWhere(fn ($pending) => $pending->awaitingLineApproval())
                     ->orWhereHas('manPeriod', fn ($period) => $period->activeAt($at))
                     ->orWhere(function ($done) use ($start, $at) {
                         // Kasus lama yang baru selesai tetap menjadi konteks status shift ini.

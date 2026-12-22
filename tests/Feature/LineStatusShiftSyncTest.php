@@ -80,6 +80,13 @@ class LineStatusShiftSyncTest extends TestCase
             $table->timestamps();
         });
         (require database_path('migrations/2026_12_17_000002_create_henkaten_man_periods.php'))->up();
+        Schema::create('troubleshoots', function (Blueprint $table) {
+            $table->string('henkaten_id');
+        });
+        Schema::create('approvals', function (Blueprint $table) {
+            $table->string('henkaten_id');
+            $table->string('ldr')->nullable();
+        });
     }
 
     public function test_all_origins_keep_unsolved_status_and_reset_after_it_is_solved(): void
