@@ -75,12 +75,12 @@
         </div>
 
         <div class="seg" role="group" aria-label="Saring status">
-            <button type="button" class="{{ request('status') === 'mine' ? 'on' : '' }}" data-saring="mine">Perlu tindakan saya <span class="badge bg-light-warning">{{ $myActionTotal }}</span></button>
+            <button type="button" class="{{ request('status') === 'mine' ? 'on' : '' }}" data-saring="mine">Perlu tindakan saya @if ($myActionTotal > 0)<span class="badge bg-light-warning">{{ $myActionTotal }}</span>@endif</button>
             <button type="button" class="{{ request('status') ? '' : 'on' }}" data-saring="">Semua</button>
             <button type="button" class="{{ request('status') === 'belum' ? 'on' : '' }}" data-saring="belum">Belum selesai</button>
             <button type="button" class="{{ request('status') === 'approval' ? 'on' : '' }}" data-saring="approval">Menunggu approval</button>
-            <button type="button" class="{{ request('status') === 'quality_pending' ? 'on' : '' }}" data-saring="quality_pending">Perlu Quality <span class="badge bg-light-warning">{{ $qualityPendingTotal }}</span></button>
-            <button type="button" class="{{ request('status') === 'plant_only' ? 'on' : '' }}" data-saring="plant_only">Internal Only <span class="badge bg-light-danger">{{ $plantOnlyTotal }}</span></button>
+            <button type="button" class="{{ request('status') === 'quality_pending' ? 'on' : '' }}" data-saring="quality_pending">Perlu Quality @if ($qualityPendingTotal > 0)<span class="badge bg-light-warning">{{ $qualityPendingTotal }}</span>@endif</button>
+            <button type="button" class="{{ request('status') === 'plant_only' ? 'on' : '' }}" data-saring="plant_only">Internal Only @if ($plantOnlyTotal > 0)<span class="badge bg-light-danger">{{ $plantOnlyTotal }}</span>@endif</button>
         </div>
     </div>
 
@@ -350,7 +350,7 @@
                                 <span class="badge {{ $qBadgeClass }} mb-1">{{ $quality['badge_label'] }}</span>
                                 @if ($canQuality && ! $isLegacy)
                                     <div class="mt-1">
-                                        <button type="button" class="btn btn-outline-primary btn-sm"
+                                        <button type="button" class="btn btn-primary btn-sm"
                                             data-bs-toggle="modal" data-bs-target="#qualityInspection-{{ $henkaten->id }}">
                                             <i class="ti ti-shield-check"></i> {{ $quality['state'] === 'pending' ? 'Isi Quality' : 'Ubah Quality' }}
                                         </button>

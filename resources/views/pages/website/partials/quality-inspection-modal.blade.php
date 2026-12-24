@@ -8,8 +8,7 @@
     $badgeTone = match ($summary['state']) {
         'approved' => 'bg-light-success text-success',
         'ng_hold' => 'bg-light-danger text-danger',
-        'legacy' => 'bg-light-secondary text-secondary',
-        default => 'bg-light-warning text-warning',
+        default => 'bg-light-secondary text-secondary',
     };
 @endphp
 
@@ -40,7 +39,7 @@
                 </div>
 
                 @if ($summary['is_plant_only'])
-                    <div class="alert alert-warning py-2 px-3 small mb-3" role="status">
+                    <div class="alert bg-light-secondary border py-2 px-3 small mb-3" role="status">
                         <i class="ti ti-alert-triangle me-1"></i>
                         Selama Quality belum approve dengan hasil <strong>OK</strong>, judgement dibatasi hanya untuk <strong>INTERNAL {{ $originLabel }} ONLY</strong> (tidak bisa cross-plant).
                     </div>
