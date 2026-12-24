@@ -18,7 +18,6 @@
         <form action="{{ route('henkaten.quality.store', $henkaten->id) }}" method="POST" class="modal-content">
             @csrf
             <input type="hidden" name="quality_henkaten_id" value="{{ $henkaten->id }}">
-            <input type="hidden" name="action" value="save">
 
             <div class="modal-header">
                 <div>
@@ -125,12 +124,7 @@
 
             <div class="modal-footer hk-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
-                <button type="submit" class="btn btn-outline-primary"
-                    onclick="this.form.querySelector('input[name=action]').value='save'">
-                    Simpan Draft
-                </button>
-                <button type="submit" class="btn btn-primary"
-                    onclick="this.form.querySelector('input[name=action]').value='approve'">
+                <button type="submit" class="btn btn-primary">
                     <i class="ti ti-shield-check me-1"></i> Simpan &amp; Approve Quality
                 </button>
             </div>
