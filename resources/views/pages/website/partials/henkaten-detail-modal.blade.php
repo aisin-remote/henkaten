@@ -14,13 +14,26 @@
     $hid = $henkaten->id;
     $isHenkaten = $henkaten->status === 'henkaten';
     $troubleshoot = $henkaten->troubleshoot;
-    $approvalRecord = $approvalRecord ?? null;
-    $approvalComplete = match ($approvalRecord?->status) {
-        'Leader' => \App\Models\Approval::signed($approvalRecord->ldr),
-        'Supervisor' => \App\Models\Approval::signed($approvalRecord->ldr) && \App\Models\Approval::signed($approvalRecord->spv),
-        'Manager' => \App\Models\Approval::signed($approvalRecord->ldr) && \App\Models\Approval::signed($approvalRecord->spv) && \App\Models\Approval::signed($approvalRecord->mgr),
-        default => false,
-    };
+    $approvalRecord = $approvalRecord ?? $henkaten->getRelation('approval');
+    $qualityInfo = $henkaten->qualitySummary();
+    $isLegacy = (bool) $approvalRecord?->is_legacy;
+    $originLabel = mb_strtoupper(trim((string) ($qualityInfo['origin_name'] ?? 'PLANT')));
+    $doneByName = $troubleshoot?->employee?->name ?? $troubleshoot?->done_by ?? 'petugas line';
+
+    $jpSigned = \App\Models\Approval::signed($approvalRecord?->jp);
+    $ldrSigned = \App\Models\Approval::signed($approvalRecord?->ldr);
+    $spvSigned = \App\Models\Approval::signed($approvalRecord?->spv);
+    $mgrSigned = \App\Models\Approval::signed($approvalRecord?->mgr);
+
+    $approvalComplete = $isLegacy
+        ? match ($approvalRecord?->status) {
+            'Leader' => $ldrSigned,
+            'Supervisor' => $ldrSigned && $spvSigned,
+            'Manager' => $ldrSigned && $spvSigned && $mgrSigned,
+            default => false,
+        }
+        : $jpSigned;
+
     $approvalColumn = match ($approvalRecord?->status) {
         'Leader' => 'ldr',
         'Supervisor' => 'spv',
@@ -28,6 +41,7 @@
         default => null,
     };
     $approvalName = $approvalColumn ? ($approvalRecord->{$approvalColumn} ?? null) : null;
+
     $timelineItems = [
         [
             'title' => 'Abnormality dicatat',
@@ -37,36 +51,142 @@
         ],
     ];
 
-    if ($troubleshoot) {
-        $timelineItems[] = [
-            'title' => 'Penanganan dilakukan',
-            'time' => $troubleshoot->created_at,
-            'description' => 'Ditangani oleh ' . ($troubleshoot->employee->name ?? 'petugas line') . '.',
-            'state' => 'done',
-        ];
-        $timelineItems[] = [
-            'title' => 'Menunggu approval',
-            'time' => null,
-            'timeLabel' => $approvalComplete ? 'Tahap sebelumnya' : 'Tahap saat ini',
-            'description' => $approvalComplete ? 'Kasus diteruskan ke proses approval.' : 'Penanganan sudah dicatat dan menunggu persetujuan.',
-            'state' => $approvalComplete ? 'done' : 'current',
-        ];
-
-        if ($approvalComplete) {
+    if ($isLegacy) {
+        if ($troubleshoot) {
             $timelineItems[] = [
-                'title' => 'Approval selesai',
-                'time' => $approvalRecord->updated_at,
-                'description' => $approvalName ? 'Disetujui oleh ' . $approvalName . '.' : 'Persetujuan sudah lengkap.',
+                'title' => 'Penanganan dilakukan',
+                'time' => $troubleshoot->created_at,
+                'description' => 'Ditangani oleh ' . $doneByName . '.',
                 'state' => 'done',
+            ];
+            $timelineItems[] = [
+                'title' => 'Menunggu approval',
+                'time' => null,
+                'timeLabel' => $approvalComplete ? 'Tahap sebelumnya' : 'Tahap saat ini',
+                'description' => $approvalComplete ? 'Kasus diteruskan ke proses approval (alur legacy).' : 'Penanganan sudah dicatat dan menunggu persetujuan berjenjang LDR → SPV → MGR.',
+                'state' => $approvalComplete ? 'done' : 'current',
+            ];
+
+            if ($approvalComplete) {
+                $timelineItems[] = [
+                    'title' => 'Approval selesai (Legacy)',
+                    'time' => $approvalRecord->updated_at,
+                    'description' => $approvalName ? 'Disetujui oleh ' . $approvalName . '.' : 'Persetujuan sudah lengkap.',
+                    'state' => 'done',
+                ];
+            }
+        } else {
+            $timelineItems[] = [
+                'title' => 'Menunggu troubleshoot',
+                'time' => null,
+                'timeLabel' => 'Tahap saat ini',
+                'description' => 'Belum ada penanganan yang tersimpan untuk masalah ini.',
+                'state' => 'current',
             ];
         }
     } else {
+        // 2. Penanganan Produksi & Safety
+        if ($troubleshoot) {
+            $timelineItems[] = [
+                'title' => 'Penanganan Produksi & Safety',
+                'time' => $troubleshoot->created_at,
+                'description' => 'Ditangani oleh ' . $doneByName . ' (Result Check Safety: ' . strtoupper((string) $troubleshoot->result_check) . ').',
+                'state' => 'done',
+            ];
+        } else {
+            $timelineItems[] = [
+                'title' => 'Menunggu troubleshoot Produksi',
+                'time' => null,
+                'timeLabel' => 'Tahap saat ini',
+                'description' => 'Belum ada penanganan Produksi & Safety yang tersimpan.',
+                'state' => 'current',
+            ];
+        }
+
+        // 3. Quality Inspection & Approval (bisa dilakukan sebelum atau sesudah Approval JP)
+        $qiState = $qualityInfo['state'];
+        $timelineItems[] = match ($qiState) {
+            'approved' => [
+                'title' => 'Quality Inspection disetujui (OK)',
+                'time' => $qualityInfo['approved_at'],
+                'description' => 'Disahkan oleh ' . ($qualityInfo['approved_by'] ?: $qualityInfo['pic_quality'] ?: 'Quality')
+                    . ' · Judgement berlaku Cross-Plant OK.',
+                'state' => 'done',
+            ],
+            'ng_hold' => [
+                'title' => 'Quality Inspection: NG HOLD',
+                'time' => $qualityInfo['approved_at'],
+                'description' => 'Diperiksa oleh ' . ($qualityInfo['approved_by'] ?: $qualityInfo['pic_quality'] ?: 'Quality')
+                    . " · Hasil NG, dibatasi INTERNAL {$originLabel} ONLY (tidak bisa cross-plant).",
+                'state' => 'current',
+            ],
+            default => [
+                'title' => 'Menunggu Quality Inspection',
+                'time' => null,
+                'timeLabel' => 'Tahap saat ini',
+                'description' => "Belum disahkan Quality · Judgement sementara dibatasi INTERNAL {$originLabel} ONLY.",
+                'state' => 'current',
+            ],
+        };
+
+        // 4. Approval Operasional (JP)
+        if ($jpSigned) {
+            $jpDesc = 'Disetujui secara operasional oleh ' . $approvalRecord->jp . '.';
+            if ($approvalRecord->approved_without_quality) {
+                $jpDesc .= " Di-approve tanpa menunggu Quality/Manager (INTERNAL {$originLabel} ONLY · eskalasi dikirim ke Manager).";
+            }
+            $timelineItems[] = [
+                'title' => $approvalRecord->approved_without_quality
+                    ? 'Approval JP (tanpa Quality)'
+                    : 'Approval operasional JP',
+                'time' => $approvalRecord->jp_approved_at ?? $approvalRecord->updated_at,
+                'description' => $jpDesc,
+                'state' => 'done',
+            ];
+        } elseif ($troubleshoot) {
+            $timelineItems[] = [
+                'title' => 'Menunggu approval JP',
+                'time' => null,
+                'timeLabel' => 'Tahap saat ini',
+                'description' => $qiState === 'pending'
+                    ? "Siap di-approve JP (bila lanjut tanpa Quality, dibatasi INTERNAL {$originLabel} ONLY & notif dikirim ke Manager)."
+                    : 'Penanganan & Quality sudah tercatat; menunggu approval operasional JP.',
+                'state' => 'current',
+            ];
+        } else {
+            $timelineItems[] = [
+                'title' => 'Approval operasional JP',
+                'time' => null,
+                'timeLabel' => 'Menunggu',
+                'description' => 'Dilakukan oleh JP setelah penanganan Produksi selesai.',
+                'state' => 'pending',
+            ];
+        }
+
+        // 5. Status Mengetahui LDR / SPV / MGR (non-blocking)
+        $ackSummary = collect([
+            ['LDR', $ldrSigned, $approvalRecord?->ldr, $approvalRecord?->ldr_ack_at],
+            ['SPV', $spvSigned, $approvalRecord?->spv, $approvalRecord?->spv_ack_at],
+            ['MGR', $mgrSigned, $approvalRecord?->mgr, $approvalRecord?->mgr_ack_at],
+        ]);
+        $ackCount = $ackSummary->where(1, true)->count();
+        $ackParts = $ackSummary->map(function (array $row) {
+            [$label, $done, $name, $at] = $row;
+            if (! $done) {
+                return "{$label}: belum";
+            }
+            $timeText = $at ? ' (' . \Carbon\Carbon::parse($at)->translatedFormat('j M H:i') . ')' : '';
+
+            return "{$label}: {$name}{$timeText}";
+        })->implode(' · ');
+
+        $latestAckAt = $ackSummary->pluck(3)->filter()->sortDesc()->first();
         $timelineItems[] = [
-            'title' => 'Menunggu troubleshoot',
-            'time' => null,
-            'timeLabel' => 'Tahap saat ini',
-            'description' => 'Belum ada penanganan yang tersimpan untuk masalah ini.',
-            'state' => 'current',
+            'title' => $ackCount === 3 ? 'Mengetahui lengkap (LDR, SPV, MGR)' : "Mengetahui ({$ackCount}/3 · non-blocking)",
+            'time' => $ackCount === 3 ? $latestAckAt : null,
+            'timeLabel' => $ackCount === 3 ? null : ($jpSigned ? 'Non-blocking' : 'Menunggu JP'),
+            'description' => $ackParts,
+            'state' => $ackCount === 3 ? 'done' : ($jpSigned ? 'current' : 'pending'),
         ];
     }
 
@@ -224,8 +344,7 @@
                                         </div>
                                     @endif
                                     @php
-                                        $qualityInfo = $henkaten->qualitySummary();
-                                        $qApproval = $approvalRecord ?? $henkaten->getRelation('approval');
+                                        $qApproval = $approvalRecord;
                                         $qTone = match ($qualityInfo['state']) {
                                             'approved' => 'bg-light-success text-success',
                                             'ng_hold' => 'bg-light-danger text-danger',
